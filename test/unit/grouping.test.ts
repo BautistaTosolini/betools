@@ -7,42 +7,42 @@ const session = (id: string, cwd: string): Session => ({ id, name: id, cwd, crea
 
 describe('folders', () => {
   const clients = folder('clients', '/w/clients')
-  const globex = folder('globex', '/w/clients/globex/', ['/w/infra/globex'])
-  const folders = [clients, globex]
+  const acme = folder('acme', '/w/clients/acme/', ['/w/infra/acme'])
+  const folders = [clients, acme]
 
   it('picks the folder with the longest matching path, including extra paths', () => {
-    expect(folderFor(session('a', '/w/clients/globex/api'), folders)?.id).toBe('globex')
-    expect(folderFor(session('b', '/w/clients/initech'), folders)?.id).toBe('clients')
-    expect(folderFor(session('c', '/w/infra/globex/tf'), folders)?.id).toBe('globex')
+    expect(folderFor(session('a', '/w/clients/acme/api'), folders)?.id).toBe('acme')
+    expect(folderFor(session('b', '/w/clients/globex'), folders)?.id).toBe('clients')
+    expect(folderFor(session('c', '/w/infra/acme/tf'), folders)?.id).toBe('acme')
     expect(folderFor(session('d', '/w/clientsX'), folders)).toBeUndefined()
     expect(folderFor(session('e', '/w/clients'), folders)?.id).toBe('clients')
   })
 
   it('returns the base path used for the relative display', () => {
-    expect(basePathFor('/w/infra/globex/tf', globex)).toBe('/w/infra/globex')
-    expect(basePathFor('/w/clients/globex', globex)).toBe('/w/clients/globex')
-    expect(basePathFor('/other', globex)).toBeNull()
+    expect(basePathFor('/w/infra/acme/tf', acme)).toBe('/w/infra/acme')
+    expect(basePathFor('/w/clients/acme', acme)).toBe('/w/clients/acme')
+    expect(basePathFor('/other', acme)).toBeNull()
   })
 
   it('groups in folder order and puts loose sessions last, only if any', () => {
-    const groups = groupSessions([session('a', '/w/clients/globex/x'), session('b', '/tmp'), session('c', '/w/clients/q')], folders)
+    const groups = groupSessions([session('a', '/w/clients/acme/x'), session('b', '/tmp'), session('c', '/w/clients/q')], folders)
     expect(groups.map((g) => [g.folder?.id ?? null, g.sessions.map((s) => s.id)])).toEqual([
       ['clients', ['c']],
-      ['globex', ['a']],
+      ['acme', ['a']],
       [null, ['b']]
     ])
-    expect(groupSessions([session('a', '/w/clients/x')], folders).map((g) => g.folder?.id)).toEqual(['clients', 'globex'])
+    expect(groupSessions([session('a', '/w/clients/x')], folders).map((g) => g.folder?.id)).toEqual(['clients', 'acme'])
   })
 })
 
 describe('titles with Jira keys', () => {
   it.each([
-    ['INFRA-43 deploy codebuild', 'INFRA-43', ['INFRA-43'], 'deploy codebuild'],
-    ['INFRA-43 INFRA-46 deploy codebuild', 'INFRA-43', ['INFRA-43', 'INFRA-46'], 'deploy codebuild'],
+    ['ACME-43 deploy codebuild', 'ACME-43', ['ACME-43'], 'deploy codebuild'],
+    ['ACME-43 ACME-46 deploy codebuild', 'ACME-43', ['ACME-43', 'ACME-46'], 'deploy codebuild'],
     ['OPS-1526, OPS-1588: fabric', 'OPS-1526', ['OPS-1526', 'OPS-1588'], 'fabric'],
     ['ops-1526 conexiones', 'OPS-1526', ['OPS-1526'], 'conexiones'],
-    ['DATA-14', 'DATA-14', ['DATA-14'], null],
-    ['DATA-14 DATA-14 dup', 'DATA-14', ['DATA-14'], 'dup']
+    ['GLX-14', 'GLX-14', ['GLX-14'], null],
+    ['GLX-14 GLX-14 dup', 'GLX-14', ['GLX-14'], 'dup']
   ])('%s', (title, ticket, tickets, summary) => {
     expect(parseTitle(title)).toEqual({ ticket, tickets, summary })
   })

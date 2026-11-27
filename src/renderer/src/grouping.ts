@@ -45,7 +45,7 @@ export function groupSessions(sessions: Session[], folders: Folder[]): Group[] {
 }
 
 // Título "<KEY> [<KEY>…] <resumen>": una o más keys de Jira al principio (la primera es la principal).
-// "INFRA-43 INFRA-46 deploy codebuild" → { ticket: "INFRA-43", tickets: ["INFRA-43", "INFRA-46"], summary: "deploy codebuild" }
+// "ACME-43 ACME-46 deploy codebuild" → { ticket: "ACME-43", tickets: ["ACME-43", "ACME-46"], summary: "deploy codebuild" }
 // El estándar separa las keys con espacios; también se aceptan ",", "+", "/" y "&" por tolerancia.
 const KEY = '[A-Za-z][A-Za-z0-9]{1,9}-\\d+'
 const TITLE_RE = new RegExp(`^(${KEY}(?:\\s*[,+/&]?\\s*${KEY})*)\\b[\\s:·—,.-]*(.*)$`)
