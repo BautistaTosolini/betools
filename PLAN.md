@@ -298,6 +298,12 @@ clawhip/
   misma ventana solo sube; se ignoran lecturas de una ventana ya vencida; una ventana nueva reemplaza.
 - Tokens del día: escaneo cada 10 s (antes 30 s).
 
+## v0.20.3 — Resumen del título escrito por Claude en el traspaso
+
+- Traspaso: además del traspaso, Claude escribe un resumen de 2 a 4 palabras de la tarea (línea `Title:` al
+  principio, que se saca del traspaso). Si el título quedó vacío o solo con tickets, la sesión nueva se llama con
+  los tickets y ese resumen; el tema recortado queda solo si Claude no lo escribe.
+
 ## v0.20.2 — El título de la sesión nueva no se pisa
 
 - Claude guarda el --name de una sesión nueva en su historial como un /rename, y betools lo tomaba como un
