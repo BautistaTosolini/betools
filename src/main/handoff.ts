@@ -54,3 +54,15 @@ export function handoffPrompt(o: { from: string; focus: string; text: string; fi
     'Start by saying in a few lines what you understood and your first step, and wait for my go-ahead.'
   ].join('\n')
 }
+
+// Título de la sesión nueva: el que se escribió; si quedó vacío o solo con tickets, se completa con el tema
+// del traspaso (recortado), para que no herede el nombre de la sesión de origen.
+export function handoffTitle(title: string, focus: string): string {
+  const t = title.replace(/\s+/g, ' ').trim()
+  const words = t ? t.split(' ') : []
+  const onlyTickets = words.every((w) => /^[A-Z][A-Z0-9]+-\d+$/.test(w))
+  if (t && !onlyTickets) return t
+  let f = focus.replace(/\s+/g, ' ').trim()
+  if (f.length > 48) f = f.slice(0, 47).replace(/\s+\S*$/, '') + '…'
+  return [...words, f].join(' ')
+}

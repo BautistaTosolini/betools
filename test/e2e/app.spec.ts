@@ -371,6 +371,9 @@ test('slash autocomplete also in the middle of a message, completing only that w
   ctx = await launch()
   const p = ctx.page
   const c = composer(p)
+  // Lista completa (las skills llegan después de los comandos base y la reordenan).
+  await c.fill('/fake-init')
+  await expect(p.locator('.slash-name').first()).toHaveText('/fake-init-skill')
   await c.fill('please run ')
   await c.pressSequentially('/res')
   await expect(p.locator('.slash-name').first()).toHaveText('/resume')
@@ -1096,6 +1099,11 @@ test.describe('Continue in new session', () => {
     await expect.poll(() => starts().length, { timeout: 15_000 }).toBe(2)
     const second = starts()[1]
     expect(second.sessionId).not.toBe(ctx.id)
+    // Claude guarda el --name en el historial: no debe pisar el título.
+    expect(second.args).toContain('ACME-8 healthz')
+    await p.waitForTimeout(2500)
+    await expect(p.locator('.sidebar .session.selected .ticket')).toHaveText('ACME-8')
+    await expect(p.locator('.sidebar .session.selected .summary')).toHaveText('healthz')
     expect(second.args[0]).toContain('This session continues work handed off from another session')
     expect(second.args[0]).toContain('Echo: [betools handoff')
     expect(second.args[0]).toContain('Work on: the healthz endpoint')

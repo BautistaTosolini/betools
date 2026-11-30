@@ -14,7 +14,7 @@ import { discoverSessions } from './discover'
 import { migrateLegacyData } from './migrate'
 import { TabTitles } from './titles'
 import { writeResumeTitle } from './resume-title'
-import { handoffFile, handoffPrompt, handoffReply, handoffRequest } from './handoff'
+import { handoffFile, handoffPrompt, handoffReply, handoffRequest, handoffTitle } from './handoff'
 import { findTranscript } from './claude-paths'
 import { DailyTokenCounter, StatusLineWatcher } from './usage'
 import { INTERRUPTED } from './transcript-parser'
@@ -214,7 +214,8 @@ function onTranscriptTitle(id: string): void {
   const known = seenCustom.has(id)
   const prev = seenCustom.get(id) ?? null
   seenCustom.set(id, c)
-  if (known && c && c !== prev && c !== titles.get(id)) titles.set(id, c)
+  // El nombre que betools le pasó con --name al crearla no es un /rename (Claude lo guarda igual).
+  if (known && c && c !== prev && c !== titles.get(id) && c !== store.find(id)?.name) titles.set(id, c)
   else syncResumeTitle(id)
   emitTitle(id)
 }
@@ -494,8 +495,9 @@ function registerIpc(): void {
     writeFileSync(file, handoffFile({ from: fromLabel, fromId, focus: job.focus, text, at: new Date().toISOString() }))
     const now = new Date().toISOString()
     ptys.setFirstPrompt(id, handoffPrompt({ from: fromLabel, focus: job.focus, text, file }))
-    const session = addSession({ id, name: from.name, cwd: from.cwd, createdAt: now, lastActiveAt: now })
-    if (job.title.trim()) titles.set(id, job.title)
+    const title = handoffTitle(job.title, job.focus)
+    const session = addSession({ id, name: title, cwd: from.cwd, createdAt: now, lastActiveAt: now })
+    titles.set(id, title)
     handoffs.delete(fromId)
     emitHandoff(fromId)
     send('handoff:done', fromId, session)
@@ -766,7 +768,8 @@ app.whenReady().then(() => {
     resolveEnv: (session) => resolveEnv(envLayers(session), secrets),
     // Nombre en claude.ai/el teléfono: el título de betools (ticket + resumen). Sin título, Claude lo nombra
     // con la conversación.
-    remoteControlName: (session) => (settings.get().remoteControl ? displayTitle(session.id) ?? '' : null)
+    remoteControlName: (session) => (settings.get().remoteControl ? displayTitle(session.id) ?? '' : null),
+    displayName: (session) => titles.get(session.id) ?? session.name
   })
   shells = new ShellManager({
     onData: (key, data) => send('pty:data', key, data),

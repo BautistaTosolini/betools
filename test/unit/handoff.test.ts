@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationItem } from '../../src/shared/types'
-import { handoffFile, handoffPrompt, handoffReply, handoffRequest } from '../../src/main/handoff'
+import { handoffFile, handoffPrompt, handoffReply, handoffRequest, handoffTitle } from '../../src/main/handoff'
 
 const item = (kind: ConversationItem['kind'], text: string): ConversationItem => ({ kind, text, at: '2026-11-27T00:00:00Z' })
 
@@ -38,5 +38,20 @@ describe('handoff', () => {
     expect(p).toContain('("ACME-7 api")')
     expect(p).toContain('/h/x.md')
     expect(p).toContain('ctx\n\n---\nWork on: healthz')
+  })
+})
+
+describe('handoffTitle', () => {
+  it('keeps a written title', () => {
+    expect(handoffTitle(' ACME-7  mongo conn ', 'x')).toBe('ACME-7 mongo conn')
+  })
+  it('completes an empty title or one with only tickets with the focus', () => {
+    expect(handoffTitle('', 'the healthz endpoint')).toBe('the healthz endpoint')
+    expect(handoffTitle('ACME-5 ACME-6 ', 'mongo connection')).toBe('ACME-5 ACME-6 mongo connection')
+  })
+  it('shortens a long focus at a word boundary', () => {
+    const t = handoffTitle('', 'the Mongo connection of the extraction pipeline and its retries in production')
+    expect(t.length).toBeLessThanOrEqual(49)
+    expect(t.endsWith('…')).toBe(true)
   })
 })

@@ -452,6 +452,12 @@ function interactive() {
   }
 
   hook('SessionStart')
+  // Como Claude Code: una sesión nueva con --name guarda ese nombre en el historial, igual que /rename.
+  const name = flag('--name')
+  if (name && !flag('--resume')) {
+    write({ type: 'custom-title', customTitle: name })
+    write({ type: 'agent-name', agentName: name })
+  }
   write({ type: 'system', subtype: 'informational', content: 'Fake session started', isMeta: true, level: 'notice' })
   render()
 }

@@ -48,6 +48,8 @@ export interface PtyEvents {
   resolveEnv(session: Session): Promise<ResolvedEnv>
   // Remote Control: null = apagado; '' = encendido sin nombre; texto = nombre visible en claude.ai/el teléfono.
   remoteControlName(session: Session): string | null
+  // Nombre para --name de una sesión nueva: el título de betools si tiene (si no, el nombre interno).
+  displayName?(session: Session): string
 }
 
 // Instrucción para Claude cuando la sesión tiene variables con secretos.
@@ -132,7 +134,9 @@ export class PtyManager {
   private spawn(session: Session, cols: number, rows: number, resolved: ResolvedEnv): void {
     // Sesión con historial → --resume. Sesión nueva (o sin mensajes todavía) → --session-id.
     const resume = transcriptExists(session.cwd, session.id)
-    const args = resume ? ['--resume', session.id] : ['--session-id', session.id, '--name', session.name]
+    const args = resume
+      ? ['--resume', session.id]
+      : ['--session-id', session.id, '--name', this.events.displayName?.(session) || session.name]
     // Prompt inicial (posicional): primero, para que ningún flag con valor opcional lo tome como suyo.
     const first = this.firstPrompt.get(session.id)
     this.firstPrompt.delete(session.id)
