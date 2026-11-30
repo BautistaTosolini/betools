@@ -298,6 +298,15 @@ clawhip/
   misma ventana solo sube; se ignoran lecturas de una ventana ya vencida; una ventana nueva reemplaza.
 - Tokens del día: escaneo cada 10 s (antes 30 s).
 
+## v0.20.2 — El título de la sesión nueva no se pisa
+
+- Claude guarda el --name de una sesión nueva en su historial como un /rename, y betools lo tomaba como un
+  renombre: el título se reemplazaba por el nombre interno (en un traspaso, el de la sesión de origen). Ahora
+  --name lleva el título de betools y ese nombre no cuenta como renombre.
+- Traspaso: la sesión nueva se llama como su título; si quedó vacío o solo con tickets, se completa con el tema.
+- El Claude falso de las pruebas guarda el --name como Claude Code (la prueba lo detecta).
+- Pruebas: Vitest 509 y Playwright 48.
+
 ## v0.20.1 — Traspaso en cola y con estado visible
 
 - "Continue in new session" no bloquea: el diálogo se cierra y el traspaso sigue en segundo plano. Si Claude
