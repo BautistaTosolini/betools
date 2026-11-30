@@ -1,6 +1,6 @@
 {
   "name": "betools",
-  "version": "0.20.5",
+  "version": "0.20.6",
   "private": true,
   "description": "Claude Code sessions in one window",
   "main": "out/main/index.js",
@@ -11,7 +11,7 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "postinstall": "electron-rebuild -f -w node-pty",
-    "dist": "npm run build && electron-builder --linux deb",
+    "dist": "npm run build && electron-builder --linux",
     "build:web": "vite build -c web/vite.config.ts && vite build -c web/vite.server.config.ts",
     "start:web": "node web-dist/server.mjs",
     "test": "vitest run",
@@ -83,7 +83,10 @@
     ],
     "linux": {
       "target": [
-        "deb"
+        "deb",
+        "rpm",
+        "pacman",
+        "AppImage"
       ],
       "icon": "resources/icon-512.png",
       "category": "Development",

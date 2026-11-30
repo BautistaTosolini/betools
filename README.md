@@ -96,21 +96,29 @@ From the session's ⋮ menu, **Continue in new session…** asks what the new se
 
 ## Installation
 
-Download the `.deb` from the [latest release](https://github.com/BautistaTosolini/betools/releases/latest) and install it:
+Download the package for your distribution from the [latest release](https://github.com/BautistaTosolini/betools/releases/latest):
 
-```bash
-sudo apt install ./betools_<version>_amd64.deb
-```
+| Distribution | Package | Install |
+|---|---|---|
+| Debian, Ubuntu and derivatives | `betools_<version>_amd64.deb` | `sudo apt install ./betools_<version>_amd64.deb` |
+| Fedora, RHEL, openSUSE | `betools-<version>.x86_64.rpm` | `sudo dnf install ./betools-<version>.x86_64.rpm` |
+| Arch and derivatives | `betools-<version>.pacman` | `sudo pacman -U ./betools-<version>.pacman` |
+| Any (no install) | `betools-<version>.AppImage` | `chmod +x betools-<version>.AppImage && ./betools-<version>.AppImage` |
+
+The AppImage needs FUSE 2 (`libfuse2`, not installed by default on recent Ubuntu); without it, run it with
+`--appimage-extract-and-run`. Environment variables are stored encrypted in the system keyring, so a keyring
+(GNOME Keyring or KWallet) must be available.
 
 Or build it yourself. Requirements:
 
-- Linux with `apt` (it is packaged as a `.deb`);
+- Linux, x64;
 - Node.js;
-- the [Claude Code](https://code.claude.com/docs) CLI installed and logged in.
+- the [Claude Code](https://code.claude.com/docs) CLI installed and logged in;
+- `rpm` and `bsdtar` (Debian/Ubuntu: `sudo apt install rpm libarchive-tools`) to build the `.rpm` and `.pacman`.
 
 ```bash
 npm install
-npm run dist
+npm run dist          # all four packages in dist/
 sudo apt install "$PWD/dist/betools_<version>_amd64.deb"
 ```
 

@@ -302,6 +302,13 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.20.6 — rpm, pacman and AppImage packages
+
+- `build.linux.target` in `package.json` lists `deb`, `rpm`, `pacman` and `AppImage`; `npm run dist` runs
+  `electron-builder --linux` and builds them all. `rpm` needs `rpmbuild` and `pacman` needs `bsdtar` on the
+  build machine.
+- The AppImage needs FUSE 2 at run time; `--appimage-extract-and-run` works without it.
+
 ### v0.20.5 — Variables and Commands as one group
 
 - `.tb-actions` wraps the Variables button and the Commands `Kebab` (styles in `theme.css`). Icons are inline

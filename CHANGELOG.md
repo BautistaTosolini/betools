@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [0.20.6] - 2026-11-30
+
+### Added
+
+- Packages for other distributions: `.rpm` (Fedora, RHEL, openSUSE), `.pacman` (Arch) and `.AppImage` (any
+  distribution, no install), alongside the `.deb`. `npm run dist` builds all four.
+
 ## [0.20.5] - 2026-11-30
 
 ### Added
@@ -325,6 +332,7 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
+[0.20.6]: https://github.com/BautistaTosolini/betools/compare/v0.20.5...v0.20.6
 [0.20.5]: https://github.com/BautistaTosolini/betools/compare/v0.20.4...v0.20.5
 [0.20.4]: https://github.com/BautistaTosolini/betools/compare/v0.20.3...v0.20.4
 [0.20.3]: https://github.com/BautistaTosolini/betools/compare/v0.20.2...v0.20.3
