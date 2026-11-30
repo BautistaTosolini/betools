@@ -1,6 +1,6 @@
 {
   "name": "betools",
-  "version": "0.20.3",
+  "version": "0.20.4",
   "private": true,
   "description": "Claude Code sessions in one window",
   "main": "out/main/index.js",
@@ -65,7 +65,9 @@
       "buildResources": "resources"
     },
     "files": [
-      "out/**",
+      "out/main/**",
+      "out/preload/**",
+      "out/renderer/**",
       "package.json"
     ],
     "extraResources": [
