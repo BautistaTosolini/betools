@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [0.20.5] - 2026-11-30
+
+### Added
+
+- `npm run test:e2e:bg` and `npm run shots` run the e2e tests and the README screenshots in a virtual display
+  (Xvfb), without opening windows on the screen.
+
+### Changed
+
+- **Variables** and **Commands**, to the right of the tabs, are now one joined group with icons. Commands shows
+  a caret to signal that it opens a menu, and stays highlighted while the menu is open.
+
+### Removed
+
+- "Environment variables…" in the session ⋮ menu: the **Variables** button does the same. The folder ⋮ menu
+  keeps it.
+
 ## [0.20.4] - 2026-11-30
 
 ### Fixed
@@ -308,6 +325,7 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
+[0.20.5]: https://github.com/BautistaTosolini/betools/compare/v0.20.4...v0.20.5
 [0.20.4]: https://github.com/BautistaTosolini/betools/compare/v0.20.3...v0.20.4
 [0.20.3]: https://github.com/BautistaTosolini/betools/compare/v0.20.2...v0.20.3
 [0.20.2]: https://github.com/BautistaTosolini/betools/compare/v0.20.1...v0.20.2

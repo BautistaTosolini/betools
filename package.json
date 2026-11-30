@@ -1,6 +1,6 @@
 {
   "name": "betools",
-  "version": "0.20.4",
+  "version": "0.20.5",
   "private": true,
   "description": "Claude Code sessions in one window",
   "main": "out/main/index.js",
@@ -17,7 +17,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test -c test/e2e/playwright.config.ts",
-    "test:all": "npm run typecheck && npm test && npm run test:e2e"
+    "test:all": "npm run typecheck && npm test && npm run test:e2e",
+    "test:e2e:bg": "npm run build && xvfb-run -a -s '-screen 0 2560x1440x24' playwright test -c test/e2e/playwright.config.ts",
+    "shots": "README_SHOTS=1 npm run test:e2e:bg -- readme-shots"
   },
   "dependencies": {
     "node-pty": "^1.1.0",

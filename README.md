@@ -35,7 +35,7 @@ Each session has three tabs:
 - **Terminal**: a shell in the session folder, with the session variables.
 - **CLI**: the Claude Code TUI as is, for anything else.
 
-To the right of the tabs are the **Variables** button (the session variables) and **▶ Commands** (saved commands).
+To the right of the tabs are the **Variables** button (the session variables) and **Commands** (saved commands).
 
 The top bar shows the model, context usage, the plan's 5-hour and weekly limits, and today's tokens.
 
@@ -84,7 +84,7 @@ Each folder and each session can have variables that reach the Claude process. A
 
 ### Saved commands
 
-Commands you run with one click from **▶ Commands**, in the session's Terminal tab and with its variables (e.g. `aws sso login --profile $AWS_PROFILE`). They can be **global**, offered in every session, or **folder** commands, offered in that folder's sessions. Each one can be moved between global and any folder from "Edit commands…". No secrets go in the command: use variables (`$NAME`).
+Commands you run with one click from **Commands**, in the session's Terminal tab and with its variables (e.g. `aws sso login --profile $AWS_PROFILE`). They can be **global**, offered in every session, or **folder** commands, offered in that folder's sessions. Each one can be moved between global and any folder from "Edit commands…". No secrets go in the command: use variables (`$NAME`).
 
 ![Folder and global commands menu](docs/screenshots/commands-menu.png)
 
@@ -123,14 +123,15 @@ npm run dev          # the app with hot reload
 npm run typecheck
 npm test             # Vitest
 npm run test:e2e     # Playwright on the built app, with a fake "claude"
+npm run test:e2e:bg  # the same, in a virtual display (Xvfb): no windows open on your screen
 ```
 
 The e2e tests use a fake HOME, data folder and `claude` (`test/e2e/fake-claude.mjs`): they do not touch `~/.claude` or call any model.
 
-To regenerate this README's screenshots with the same fictional data:
+To regenerate this README's screenshots with the same fictional data, in a virtual display (needs `xvfb-run`):
 
 ```bash
-npm run build && README_SHOTS=1 npx playwright test -c test/e2e/playwright.config.ts readme-shots
+npm run shots
 ```
 
 Changes per version are in [CHANGELOG.md](CHANGELOG.md); the design and decisions, in [PLAN.md](PLAN.md).

@@ -486,15 +486,6 @@ export function App() {
               <Kebab
                 title="Session actions"
                 items={[
-                  {
-                    label: 'Environment variables…',
-                    onClick: () =>
-                      setEnvFor({
-                        title: `Variables for ${selTitle.tickets.join(' ') || selTitle.summary || selected.name}`,
-                        scope: { kind: 'session', id: selected.id },
-                        sessionId: selected.id
-                      })
-                  },
                   { label: 'Continue in new session…', onClick: () => setHandoffFrom(selected) },
                   {
                     label: 'Restart session',
@@ -549,8 +540,9 @@ export function App() {
                 ))}
               </div>
               <span style={{ flex: 1 }} />
+              <div className="tb-actions">
               <button
-                className="btn-sm"
+                className="tb-action"
                 title="Environment variables of this session (and the ones it inherits from its folder)"
                 onClick={() =>
                   setEnvFor({
@@ -560,17 +552,32 @@ export function App() {
                   })
                 }
               >
-                Variables
+                <svg className="tb-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M5.5 2.5c-1.5 0-2 .7-2 2v1.6c0 .9-.5 1.4-1.5 1.4v1c1 0 1.5.5 1.5 1.4v1.6c0 1.3.5 2 2 2M10.5 2.5c1.5 0 2 .7 2 2v1.6c0 .9.5 1.4 1.5 1.4v1c-1 0-1.5.5-1.5 1.4v1.6c0 1.3-.5 2-2 2" />
+                </svg>
+                <span>Variables</span>
               </button>
               <Kebab
                 title="Saved commands (folder and global)"
-                label="▶ Commands"
+                btnClass="tb-action"
+                label={
+                  <>
+                    <svg className="tb-icon" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M3 4.5l3.5 3.5L3 11.5M8.5 12h4.5" />
+                    </svg>
+                    <span>Commands</span>
+                    <svg className="tb-caret" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M4.5 6.5L8 10l3.5-3.5" />
+                    </svg>
+                  </>
+                }
                 items={[
                   ...commandItems(selFolder?.name ?? null, selFolder?.commands ?? [], (c) => runCommand(selected.id, c)),
                   ...commandItems('Global', globalCommands, (c) => runCommand(selected.id, c)),
                   { label: 'Edit commands…', onClick: () => setCommandsFor({ folder: selFolder ?? null }) }
                 ]}
               />
+              </div>
             </div>
           )}
           <div className="terminals">
@@ -680,7 +687,7 @@ export function App() {
   )
 }
 
-// Ítems del menú ▶ Commands de un grupo (carpeta o globales), con su título si tiene comandos.
+// Ítems del menú Commands de un grupo (carpeta o globales), con su título si tiene comandos.
 function commandItems(title: string | null, list: SavedCommand[], run: (command: string) => void): KebabItem[] {
   if (!list.length) return []
   return [

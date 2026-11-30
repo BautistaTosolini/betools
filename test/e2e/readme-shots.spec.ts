@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 
 // Capturas del README (docs/screenshots). No es una prueba: solo corre con README_SHOTS=1.
 //   README_SHOTS=1 npm run test:e2e -- readme-shots
+// o, sin abrir ventanas en la pantalla (Xvfb, 2560×1440 para que entre la ventana de 1920×1080): npm run shots
 // Todo es ficticio (clientes, sesiones, variables, conversación) y aislado como en app.spec.ts: HOME, datos de la
 // app y "claude" falsos. Nunca usa datos reales.
 
@@ -249,7 +250,7 @@ test('README screenshot: command panel', async () => {
   await expect.poll(() => started(log)).toBe(true)
   statusBar(statusLine)
   // Comandos guardados: los de la carpeta y los globales, en el menú y en su diálogo.
-  await p.locator('.tabbar .kebab button', { hasText: '▶ Commands' }).click()
+  await p.locator('.tabbar .kebab button', { hasText: 'Commands' }).click()
   await expect(p.locator('.menu .menu-heading')).toHaveText(['Acme', 'Global'])
   await shot(p, 'commands-menu')
   await p.locator('.menu-item', { hasText: 'Edit commands…' }).click()

@@ -14,7 +14,7 @@ const newId = () => Math.random().toString(36).slice(2, 10)
 const GLOBAL = 'global'
 
 // Comandos guardados: los globales se ofrecen en todas las sesiones y los de una carpeta, en las sesiones de esa
-// carpeta. Se corren con ▶ Commands en la terminal de la sesión, con sus variables. Cada uno se puede mover a
+// carpeta. Se corren con Commands en la terminal de la sesión, con sus variables. Cada uno se puede mover a
 // global o a otra carpeta; todo se guarda junto con Save.
 export function CommandsDialog({ folder, folders, global, onSaved, onClose }: Props) {
   const [lists, setLists] = useState<Record<string, SavedCommand[]>>(() => ({
@@ -102,7 +102,7 @@ export function CommandsDialog({ folder, folders, global, onSaved, onClose }: Pr
       <div className="modal wide" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
         <h2>Commands</h2>
         <p className="muted small">
-          They run from ▶ Commands in the Terminal tab of the session, with its environment variables. Global ones are
+          They run from Commands in the Terminal tab of the session, with its environment variables. Global ones are
           offered in every session; folder ones, in the sessions of that folder. For AWS SSO, set <code>AWS_PROFILE</code>{' '}
           as a visible folder variable and save <code>aws sso login</code>. Do not write secrets here: use variables (
           <code>$NAME</code>).

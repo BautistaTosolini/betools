@@ -531,3 +531,17 @@ button.danger.solid { background: var(--danger); border-color: var(--danger); co
 .handoff-chip { font-family: 'Inter Variable', 'Ubuntu Sans', 'Noto Sans', system-ui, sans-serif; }
 .handoff-foot button { white-space: nowrap; flex: none; }
 .handoff-foot > .muted { min-width: 0; }
+
+/* Acciones de la barra de pestañas (Variables, Commands): grupo segmentado, ícono + texto, sin relleno. */
+.tb-actions { display: flex; align-items: center; border: 1px solid var(--btn-border); background: var(--card); }
+.tb-actions .kebab { display: flex; }
+.tb-action {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; line-height: 24px; padding: 0 10px;
+  font-size: 12px; font-weight: 500; color: var(--text-2); background: transparent; border: none;
+}
+.tb-actions > .tb-action + .kebab, .tb-actions > .kebab + .tb-action { border-left: 1px solid var(--btn-border); }
+.tb-action:hover, .tb-action.open { background: var(--hover); color: var(--text); border-color: transparent; }
+.tb-action:hover .tb-icon, .tb-action.open .tb-icon { stroke: var(--fc, var(--text)); }
+.tb-icon, .tb-caret { width: 14px; height: 14px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; transition: stroke 0.12s; }
+.tb-caret { width: 12px; height: 12px; margin-left: -2px; }
+.tabbar .tb-actions .kebab .menu { right: -1px; }

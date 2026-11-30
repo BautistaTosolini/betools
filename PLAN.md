@@ -302,6 +302,14 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.20.5 — Variables and Commands as one group
+
+- `.tb-actions` wraps the Variables button and the Commands `Kebab` (styles in `theme.css`). Icons are inline
+  SVG drawn with a stroke in `--muted`; on hover, or while the menu is open, they take the folder color (`--fc`).
+- `Kebab` takes `label` as a `ReactNode` and a `btnClass` for the labelled button, which gets `open` while the
+  menu is shown.
+- The session ⋮ menu no longer has "Environment variables…"; e2e opens the session dialog from the button.
+
 ### v0.20.4 — Package only the current build
 
 - The .deb included all of `out/`, also an old build left there (`out/tauri`, from before client references were

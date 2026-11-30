@@ -408,7 +408,7 @@ test.describe('Saved commands', () => {
       globalCommands: [{ id: 'g1', name: 'Global hello', command: 'echo e2e-global-ran' }]
     })
     const p = ctx.page
-    await p.locator('.tabbar .kebab button', { hasText: '▶ Commands' }).click()
+    await p.locator('.tabbar .kebab button', { hasText: 'Commands' }).click()
     await expect(p.locator('.menu .menu-heading')).toHaveText(['Client', 'Global'])
     // El atajo Ctrl+1…9 ya no se muestra al lado de cada sesión.
     await expect(p.locator('.sidebar .shortcut')).toHaveCount(0)
@@ -421,7 +421,7 @@ test.describe('Saved commands', () => {
   test('commands move between the folder and global and are saved together', async () => {
     ctx = await launch({ folderCommands: [{ id: 'c1', name: 'Login', command: 'aws sso login' }] })
     const p = ctx.page
-    await p.locator('.tabbar .kebab button', { hasText: '▶ Commands' }).click()
+    await p.locator('.tabbar .kebab button', { hasText: 'Commands' }).click()
     await p.locator('.menu-item', { hasText: 'Edit commands…' }).click()
     const sections = p.locator('.modal .cmd-section')
     await expect(sections.locator('h3')).toHaveText([/^Client/, /^Global/])
@@ -658,8 +658,7 @@ test.describe('Environment variables', () => {
   const starts = (c: Ctx) => events(c).filter((e) => e.ev === 'start')
   const stored = (c: Ctx) => JSON.parse(readFileSync(join(c.home, '..', 'userdata', 'sessions.json'), 'utf8'))
   const openSessionEnv = async (p: Page) => {
-    await p.locator('.kebab-btn[title="Session actions"]').click()
-    await p.locator('.menu-item', { hasText: 'Environment variables…' }).click()
+    await p.locator('.tabbar .tb-action', { hasText: /^Variables$/ }).click()
     await expect(p.locator('.modal h2')).toContainText('Variables for')
   }
 

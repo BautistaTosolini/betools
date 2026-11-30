@@ -14,12 +14,15 @@ export function Kebab({
   children,
   title = "More actions",
   label,
+  btnClass,
 }: {
   items?: KebabItem[];
   children?: ReactNode;
   title?: string;
-  // Si viene, el botón muestra este texto en vez de ⋮.
-  label?: string;
+  // Si viene, el botón muestra este contenido en vez de ⋮.
+  label?: ReactNode;
+  // Clase del botón cuando tiene label (por defecto, btn-sm).
+  btnClass?: string;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -45,7 +48,7 @@ export function Kebab({
   return (
     <div className="kebab" ref={ref}>
       <button
-        className={label ? "btn-sm" : "icon-btn kebab-btn"}
+        className={label ? (btnClass ?? "btn-sm") + (open ? " open" : "") : "icon-btn kebab-btn"}
         title={title}
         onClick={() => setOpen((v) => !v)}
       >
