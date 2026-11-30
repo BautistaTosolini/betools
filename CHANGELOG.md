@@ -1,0 +1,331 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
+no tag or release.
+
+## [0.20.4] - 2026-11-30
+
+### Fixed
+
+- The `.deb` included all of `out/`, including an old build left there (`out/tauri`). It now packages only
+  `out/main`, `out/preload` and `out/renderer`.
+
+## [0.20.3] - 2026-11-30
+
+### Added
+
+- Handoff: Claude also writes a 2 to 4 word summary of the task. If the title was left empty or only has
+  tickets, the new session is named with the tickets and that summary.
+
+## [0.20.2] - 2026-11-30
+
+### Fixed
+
+- The new session's title was replaced by its internal name: Claude stores `--name` in its history like a
+  `/rename`, and betools took it as one. `--name` now carries the betools title and does not count as a rename.
+- Handoff: the new session no longer inherits the source session's name. If the title is empty or only has
+  tickets, it is completed with the focus.
+
+## [0.20.1] - 2026-11-27
+
+### Changed
+
+- "Continue in new session" no longer blocks: the dialog closes and the handoff goes on in the background. If
+  Claude is busy, it waits in a queue until the turn ends.
+- Redesigned handoff dialog: source session, the three steps and a queue notice.
+- e2e tests run on a virtual display (`xvfb-run`, 1920×1080) so they do not take focus.
+
+### Added
+
+- Handoff state on the session ("Handoff queued", "Writing handoff", error) and in the sidebar, with Cancel.
+  When it finishes, if you are still on the source session, the new one opens.
+
+### Fixed
+
+- Command panels highlighted two rows at once.
+
+## [0.20.0] - 2026-11-27
+
+### Changed
+
+- Claude Code panels (`/usage`, `/status`, `/config`, `/mcp`, `/hooks`, `/memory`, `/permissions`, `/stats`…)
+  are shown as an interface: tabs, search box, On/Off settings, usage bars, key/value data and lists with state
+  icons. "Terminal view" shows the panel exactly as Claude Code draws it.
+- Default zoom: 110% for the window and 90% for the chat. Ctrl+0 and Ctrl+Shift+0 go back to those values.
+
+### Added
+
+- Buttons for key hints the parser did not recognize, such as "Esc to close".
+
+## [0.19.1] - 2026-11-27
+
+### Changed
+
+- The `/` autocomplete appears for the word at the cursor anywhere in the message, not only when the message
+  starts with it. Paths like `/home/x` do not open it.
+
+## [0.19.0] - 2026-11-27
+
+### Added
+
+- "Continue in new session…" in the session menu: the current session writes a handoff focused on what the new
+  one will work on, betools saves it in `~/.claude/handoffs/<id>.md` and opens a new session in the same
+  directory that starts from it. Folder variables are inherited; the session's own are not.
+
+## [0.18.2] - 2026-11-27
+
+### Removed
+
+- The CLI and Stop buttons in the chat footer: Esc stops Claude and the CLI tab opens the terminal.
+
+## [0.18.1] - 2026-11-27
+
+### Added
+
+- The sidebar title is written to Claude's history like `/rename`, so `claude --resume` shows the same name. A
+  `/rename` done in Claude updates the sidebar.
+
+### Changed
+
+- Confirmations use the betools interface instead of the system dialog: Enter accepts, Esc cancels, red button
+  for destructive actions.
+- "Move to…" and "Close session" name the session like the sidebar.
+
+## [0.18.0] - 2026-11-27
+
+### Added
+
+- Variables button next to ▶ Commands, which now shows up in every session.
+- Global commands, offered in every session. Commands can be moved between global and any folder.
+- A session's variables are split into "Folder" and "This session", marking the folder ones they override. A
+  folder also shows its sessions' own variables.
+
+### Changed
+
+- The sidebar no longer shows ^N next to each session; the shortcut is in the tooltip.
+
+## [0.17.1] - 2026-11-27
+
+### Changed
+
+- Ctrl+F in Rendered no longer searches the tools Claude used (commands, edits and results).
+
+## [0.17.0] - 2026-11-27
+
+### Added
+
+- Ctrl+F search in Rendered and in `.md` files, when viewing and editing (Visual and Source), with a counter,
+  Enter / Shift+Enter and Esc.
+- Markdown shortcuts in Visual and Source: Ctrl+B, Ctrl+I, Ctrl+E, Ctrl+Shift+X and Ctrl+K. The same shortcut
+  removes the formatting.
+
+### Fixed
+
+- Ctrl+Shift+V in the terminal pasted twice.
+- Document bar buttons wrapped onto two lines in narrow windows.
+- Copy/paste tests touched the system clipboard; they now use an in-memory one.
+
+## [0.16.2] - 2026-11-27
+
+### Changed
+
+- Interface examples, comments, tests and fixtures use fictional names and tickets (Acme, Globex, OPS-123…).
+  README with new full-window screenshots, with fictional data.
+
+## [0.16.1] - 2026-11-27
+
+### Fixed
+
+- Variables dialog: a long value squeezed the "visible" label to one letter per line; it now wraps.
+
+## [0.16.0] - 2026-11-27
+
+### Added
+
+- Visual Markdown editing on the rendered document, like in Notion (default mode). Source mode with preview is
+  still available, and the last mode used is remembered.
+- Saving keeps unchanged blocks byte-for-byte; only what was edited is rewritten. Front matter is kept.
+- Files with HTML blocks, link definitions, MDX or CRLF open in Source, with the reason.
+
+## [0.15.0] - 2026-11-26
+
+### Added
+
+- Command panels in Rendered (`/usage`, `/status`, `/config`, `/model`, `/mcp`, `/hooks`, `/memory`,
+  `/permissions`, `/plugin`, `/skills`, `/help`, `/theme`, `/resume`, `/export`, `/tasks` and rewind), usable
+  with the mouse and the keyboard.
+- Written answers to permissions ("No" with an instruction) and to AskUserQuestion.
+- Shift+Tab and clicking the mode in the footer change the permission mode; Esc Esc with an empty box opens
+  rewind.
+- Markdown editing with the source on the left and a live preview on the right; Ctrl+S saves. If the file changes
+  on disk while editing, it is not overwritten: you choose which version to keep.
+
+### Fixed
+
+- AskUserQuestion showed only "Chat about this" instead of all options.
+- Clicking "Type something." rejected the question.
+
+## [0.14.0] - 2026-11-26
+
+### Added
+
+- Rendered shows what the CLI shows while Claude works: tools with their state and result, edit diffs,
+  reasoning, notices, the live area (activity, todos, subagents) and the prompt box footer.
+- Environment variables can be moved between a session and its folder, both ways.
+- Vitest and Playwright test suites, with a fake `claude` and no model calls.
+
+### Fixed
+
+- Copy and paste failed silently (Electron 45 `clipboard` is undefined in the preload); they now go through the
+  main process. Terminal/CLI: Ctrl+Shift+C copies, Ctrl+Shift+V pastes and OSC 52 reaches the clipboard.
+- The "New MCP server found" menu could not be used.
+- Coming back to Rendered from Terminal/CLI did not stay at the bottom.
+- Importing sessions without `~/.claude/projects`, emptied transcripts and titles renamed before being watched.
+
+## [0.13.0] - 2026-11-25
+
+### Added
+
+- MCP server forms (elicitation) in Rendered, with one field per row, options, yes/no toggles and
+  Accept/Decline.
+- The header shows the installed version.
+
+### Changed
+
+- Faster `/` autocomplete: the instant list is shown first and the full one replaces it. Claude Code's own
+  commands updated, including interactive ones.
+
+### Fixed
+
+- Code blocks drew a border on every line.
+
+## [0.12.0] - 2026-11-24
+
+### Changed
+
+- Esc stops Claude (or closes the menu) from anywhere in Rendered.
+- Today's tokens are scanned every 10 s instead of 30 s.
+
+### Fixed
+
+- Interrupting Claude left the session as "working"; it now goes back to idle at once and Rendered shows
+  "Interrupted by user".
+- The 5-hour and weekly limits went up and down: an idle session overwrote them with an old reading.
+
+## 0.11.0 - 2026-11-24
+
+### Added
+
+- Every session starts with Remote Control and its betools title, so it shows up with its ticket on
+  claude.ai/code and in the phone app. It can be turned off in the settings.
+
+## 0.10.0 - 2026-11-24
+
+### Added
+
+- Claude's new replies appear word by word in Rendered, like in the CLI. No animation with "reduce motion".
+
+## 0.9.0 - 2026-11-24
+
+### Added
+
+- `/` autocomplete in Rendered: Claude Code commands, skills and custom commands.
+- Queued messages, answers to AskUserQuestion, local commands and the running status bar in Rendered.
+
+### Fixed
+
+- Choosing a menu option sometimes typed its number as text.
+
+## 0.8.0 - 2026-11-24
+
+### Added
+
+- Per-session draft in Rendered that survives switching tabs, sessions and restarts, and moves to the CLI prompt
+  and back.
+- Pasted content shown as an expandable "Pasted text" block.
+- Several tickets per session, one chip each.
+
+## 0.7.0 - 2026-11-24
+
+### Added
+
+- Markdown viewer: `.md` artifacts open as tabs in the center column and update when the file changes.
+- New logo.
+
+## [0.6.0] - 2026-11-24
+
+### Added
+
+- Whole-window zoom (Ctrl + / − / 0) and chat-only zoom (Ctrl+Shift + / − / 0), with a control in the title bar.
+
+## 0.5.0 - 2026-11-24
+
+### Added
+
+- Answer Claude from Rendered: a text box that writes to the same Claude process.
+- Permission, AskUserQuestion and picker menus as buttons in Rendered.
+
+### Changed
+
+- New interface theme.
+
+## 0.4.0 - 2026-11-24
+
+### Added
+
+- Rendered tab (default): the conversation read from the transcript, with Markdown.
+- Changing a variable restarts the affected sessions, waiting for Claude to finish its turn.
+
+## 0.3.0 - 2026-11-20
+
+### Added
+
+- Header with the model, context %, the plan's 5-hour and weekly limits and today's tokens.
+
+### Changed
+
+- The whole interface in English.
+
+## 0.2.0 - 2026-11-18
+
+### Changed
+
+- Renamed to betools. Data is copied from `~/.config/clawhip` on first launch.
+
+## [0.1.5] - 2026-11-18
+
+### Added
+
+- First version in git, as clawhip: several Claude Code sessions in one window, restored with `claude --resume`.
+- Artifacts panel with the files Claude wrote.
+- Session state, system notifications, tray and autostart.
+- Folders per client, tickets and summaries in the title.
+- Environment variables per folder and per session (visible, encrypted local, AWS Secrets Manager or SSM),
+  terminal per session and saved commands.
+- `.deb` package.
+- Web version for Raspberry Pi.
+
+[0.20.4]: https://github.com/BautistaTosolini/betools/compare/v0.20.3...v0.20.4
+[0.20.3]: https://github.com/BautistaTosolini/betools/compare/v0.20.2...v0.20.3
+[0.20.2]: https://github.com/BautistaTosolini/betools/compare/v0.20.1...v0.20.2
+[0.20.1]: https://github.com/BautistaTosolini/betools/compare/v0.20.0...v0.20.1
+[0.20.0]: https://github.com/BautistaTosolini/betools/compare/v0.19.1...v0.20.0
+[0.19.1]: https://github.com/BautistaTosolini/betools/compare/v0.19.0...v0.19.1
+[0.19.0]: https://github.com/BautistaTosolini/betools/compare/v0.18.2...v0.19.0
+[0.18.2]: https://github.com/BautistaTosolini/betools/compare/v0.18.1...v0.18.2
+[0.18.1]: https://github.com/BautistaTosolini/betools/compare/v0.18.0...v0.18.1
+[0.18.0]: https://github.com/BautistaTosolini/betools/compare/v0.17.1...v0.18.0
+[0.17.1]: https://github.com/BautistaTosolini/betools/compare/v0.17.0...v0.17.1
+[0.17.0]: https://github.com/BautistaTosolini/betools/compare/v0.16.2...v0.17.0
+[0.16.2]: https://github.com/BautistaTosolini/betools/compare/v0.16.1...v0.16.2
+[0.16.1]: https://github.com/BautistaTosolini/betools/compare/v0.16.0...v0.16.1
+[0.16.0]: https://github.com/BautistaTosolini/betools/compare/v0.15.0...v0.16.0
+[0.15.0]: https://github.com/BautistaTosolini/betools/compare/v0.14.0...v0.15.0
+[0.14.0]: https://github.com/BautistaTosolini/betools/compare/v0.13.0...v0.14.0
+[0.13.0]: https://github.com/BautistaTosolini/betools/compare/v0.12.0...v0.13.0
+[0.12.0]: https://github.com/BautistaTosolini/betools/compare/v0.6.0...v0.12.0
+[0.6.0]: https://github.com/BautistaTosolini/betools/compare/v0.1.5...v0.6.0
+[0.1.5]: https://github.com/BautistaTosolini/betools/releases/tag/v0.1.5

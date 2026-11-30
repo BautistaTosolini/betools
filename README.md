@@ -1,135 +1,136 @@
 # betools
 
-App de escritorio para Linux que reúne en una sola ventana varias sesiones de [Claude Code](https://code.claude.com/docs) en paralelo, agrupadas por cliente o proyecto.
+A Linux desktop app that brings several [Claude Code](https://code.claude.com/docs) sessions together in one window, running in parallel and grouped by client or project.
 
-Cada sesión corre el `claude` CLI real. Se conservan los slash commands, las skills, los permisos, los MCP y los plugins, y betools agrega encima:
+Each session runs the real `claude` CLI. Slash commands, skills, permissions, MCP servers and plugins all keep working, and betools adds on top:
 
-- una vista legible de la conversación;
-- los archivos que Claude escribió;
-- un editor de Markdown;
-- variables de entorno por carpeta y por sesión.
+- a readable view of the conversation;
+- the files Claude wrote;
+- a Markdown editor;
+- environment variables per folder and per session.
 
-> Las capturas usan datos ficticios: los clientes (Acme, Initech), las sesiones, las variables y la conversación son inventados.
+> The screenshots use fictional data: the clients (Acme, Initech), sessions, variables and conversation are made up.
 
-![Vista Rendered de una sesión](docs/screenshots/rendered.png)
+![Rendered view of a session](docs/screenshots/rendered.png)
 
-## Qué hace
+## What it does
 
-### Sesiones agrupadas por carpeta y con sus tickets
+### Sessions grouped by folder, with their tickets
 
-- La barra lateral agrupa las sesiones por carpeta (un cliente o un proyecto, con su color) y muestra el estado de cada una: trabajando, necesita tu respuesta o terminó.
-- Cada sesión muestra su ticket de Jira como etiqueta, teñida con el color de la carpeta. El título sigue el formato `<TICKET> [<TICKET>…] <resumen>`; por ejemplo, `ACME-118 ACME-121 nightly ETL retries` muestra dos etiquetas y el resumen debajo. El primer ticket es el principal y aparece también en el encabezado de la sesión.
-- El título se edita con doble clic en la sesión, o se lee de `~/.claude/tab-titles/<id de sesión>` si un hook lo escribe ahí. Sin título, se usa el de `/rename` o el que genera Claude. betools escribe el título en el historial de Claude, como `/rename`, para que `claude --resume` muestre el mismo nombre; un `/rename` hecho en Claude actualiza la barra lateral.
+- The sidebar groups sessions by folder (a client or a project, each with its color) and shows the state of each one: working, needs your answer, or done.
+- Each session shows its Jira ticket as a tag, tinted with the folder color. The title follows the format `<TICKET> [<TICKET>…] <summary>`; for example, `ACME-118 ACME-121 nightly ETL retries` shows two tags with the summary below. The first ticket is the main one and also appears in the session header.
+- Double-click a session to edit its title, or have a hook write it to `~/.claude/tab-titles/<session id>`. Without a title, the one from `/rename` or the one Claude generates is used. betools writes the title to Claude's history, like `/rename`, so `claude --resume` shows the same name; a `/rename` done in Claude updates the sidebar.
 
-<img src="docs/screenshots/sidebar.png" alt="Barra lateral con carpetas, sesiones y sus tickets" width="320">
+<img src="docs/screenshots/sidebar.png" alt="Sidebar with folders, sessions and their tickets" width="320">
 
-- Las sesiones se restauran al reiniciar la app o la PC (`claude --resume`).
-- Se puede importar una sesión que se abrió fuera de betools.
-- `Ctrl+1…9` y `Ctrl+Tab` cambian de sesión (el número de cada una aparece al pasar el mouse).
+- Sessions are restored when the app or the computer restarts (`claude --resume`).
+- A session started outside betools can be imported.
+- `Ctrl+1…9` and `Ctrl+Tab` switch sessions (each session's number shows on hover).
 
-### Rendered, Terminal y CLI
+### Rendered, Terminal and CLI
 
-Cada sesión tiene tres pestañas:
+Each session has three tabs:
 
-- **Rendered**: la conversación con formato. Incluye el texto, el razonamiento, las herramientas con su resultado y los bloques de código. Desde ahí se escribe, se adjunta y se responde.
-- **Terminal**: una shell en la carpeta de la sesión, con las variables de la sesión.
-- **CLI**: la TUI de Claude Code tal cual, para lo que haga falta.
+- **Rendered**: the formatted conversation, with text, reasoning, tools and their results, and code blocks. You write, attach and answer from here.
+- **Terminal**: a shell in the session folder, with the session variables.
+- **CLI**: the Claude Code TUI as is, for anything else.
 
-A la derecha de las pestañas están los botones **Variables** (las variables de la sesión) y **▶ Commands** (los comandos guardados).
+To the right of the tabs are the **Variables** button (the session variables) and **▶ Commands** (saved commands).
 
-La barra superior muestra el modelo, el uso del contexto, los límites de 5 horas y semanal del plan y los tokens del día.
+The top bar shows the model, context usage, the plan's 5-hour and weekly limits, and today's tokens.
 
-### Buscar con Ctrl+F
+### Search with Ctrl+F
 
-`Ctrl+F` busca en la conversación de Rendered y en los `.md`, tanto al leerlos como al editarlos (en Visual y en Source). Enter va a la siguiente coincidencia, Shift+Enter a la anterior y Esc cierra. No busca en los comandos ni en los resultados de las herramientas de Claude, y en Rendered busca en los mensajes cargados (para los anteriores, "Show earlier messages"). En las pestañas Terminal y CLI, `Ctrl+F` sigue yendo al proceso.
+`Ctrl+F` searches the Rendered conversation and `.md` files, both when reading and when editing them (in Visual and Source). Enter goes to the next match, Shift+Enter to the previous one, and Esc closes. It does not search Claude's tool commands or results, and in Rendered it searches the loaded messages (for older ones, use "Show earlier messages"). In the Terminal and CLI tabs, `Ctrl+F` still goes to the process.
 
-![Buscador en la conversación](docs/screenshots/find.png)
+![Search in the conversation](docs/screenshots/find.png)
 
-### Permisos y preguntas sin ir a la terminal
+### Permissions and questions without the terminal
 
-Los pedidos de permiso, las preguntas de Claude (AskUserQuestion) y los formularios de los MCP aparecen en Rendered con sus opciones. Se responden con un clic, con el número o escribiendo qué hacer en lugar de eso.
+Permission requests, Claude's questions (AskUserQuestion) and MCP forms appear in Rendered with their options. Answer with a click, with the option number, or by writing what to do instead.
 
-![Permiso pedido por Claude en Rendered](docs/screenshots/permission.png)
+![Permission requested by Claude in Rendered](docs/screenshots/permission.png)
 
-### Paneles de Claude Code
+### Claude Code panels
 
-`/config`, `/usage`, `/model`, `/mcp`, `/permissions`, `/resume` y el resto de los paneles de la CLI se muestran en Rendered como interfaz: pestañas, buscador, ajustes con su estado On/Off, barras de uso, datos y listas con el estado de cada elemento. Se navegan con clic (doble clic elige) o con el teclado, y cada atajo tiene su botón. **Terminal view** muestra el panel tal como lo dibuja Claude Code.
+`/config`, `/usage`, `/model`, `/mcp`, `/permissions`, `/resume` and the rest of the CLI panels are shown in Rendered as an interface: tabs, search box, settings with their On/Off state, usage bars, key/value data and lists with each item's state. Navigate them with the mouse (double-click picks) or the keyboard, and every shortcut has its own button. **Terminal view** shows the panel exactly as Claude Code draws it.
 
-El zoom arranca en 110 % para la ventana y 90 % para el chat; Ctrl+0 y Ctrl+Shift+0 vuelven a esos valores.
+Zoom starts at 110% for the window and 90% for the chat; Ctrl+0 and Ctrl+Shift+0 go back to those values.
 
-![Panel /config en Rendered](docs/screenshots/panel.png)
+![/config panel in Rendered](docs/screenshots/panel.png)
 
-### Artefactos y editor de Markdown
+### Artifacts and Markdown editor
 
-- El panel de la derecha lista los archivos que Claude creó o editó en la sesión.
-- Los `.md` se abren en una pestaña propia y se editan de dos formas:
-  - **Visual**: sobre el documento renderizado, como en Notion. Al guardar, lo que no se tocó queda igual byte a byte y solo se reescribe el párrafo o el ítem editado.
-  - **Source**: la fuente a la izquierda y la vista previa en vivo a la derecha.
-- En los dos modos funcionan `Ctrl+B` (negrita), `Ctrl+I` (cursiva), `Ctrl+E` (código), `Ctrl+Shift+X` (tachado), `Ctrl+K` (link, con la URL seleccionada o copiada) y `Ctrl+S` (guardar). El mismo atajo saca el formato.
-- Si Claude cambia el archivo mientras lo editas, betools no lo pisa: avisa y te deja elegir qué versión conservar.
+- The right panel lists the files Claude created or edited in the session.
+- `.md` files open in their own tab and can be edited in two ways:
+  - **Visual**: on the rendered document, like in Notion. When saving, everything you did not touch stays byte-for-byte the same and only the edited paragraph or item is rewritten.
+  - **Source**: the source on the left and a live preview on the right.
+- Both modes support `Ctrl+B` (bold), `Ctrl+I` (italic), `Ctrl+E` (code), `Ctrl+Shift+X` (strikethrough), `Ctrl+K` (link, with the selected or copied URL) and `Ctrl+S` (save). The same shortcut removes the formatting.
+- If Claude changes the file while you edit it, betools does not overwrite it: it warns you and lets you choose which version to keep.
 
-![Edición visual de un Markdown](docs/screenshots/markdown-visual.png)
+![Visual editing of a Markdown file](docs/screenshots/markdown-visual.png)
 
-![Edición de la fuente con vista previa](docs/screenshots/markdown-source.png)
+![Source editing with preview](docs/screenshots/markdown-source.png)
 
-### Variables de entorno
+### Environment variables
 
-Cada carpeta y cada sesión pueden tener variables que llegan al proceso de Claude. El diálogo de una sesión las muestra divididas: primero las de la carpeta y después las de la sesión, que tienen prioridad (sirven para pisar una de la carpeta; la de la carpeta queda tachada). El de una carpeta muestra además las variables propias de cada sesión de la carpeta, marcando cuáles la pisan. Las variables se pueden mover entre la sesión y su carpeta. Hay tres tipos:
+Each folder and each session can have variables that reach the Claude process. A session's dialog shows them split: first the folder's and then the session's, which take precedence (use them to override one from the folder; the folder's is shown struck through). A folder's dialog also shows each of its sessions' own variables, marking which ones override it. Variables can be moved between a session and its folder. There are three kinds:
 
-- **Visible**: no es secreta (p. ej. `AWS_PROFILE`). Se guarda en texto plano y se muestra.
-- **Encrypted local**: se cifra con el llavero del sistema y nunca se muestra; solo se puede reemplazar o borrar.
-- **Secrets Manager o SSM**: se guarda solo la referencia y el valor se lee al arrancar la sesión. Sirve para las credenciales de clientes, que no deben quedar guardadas en la máquina.
+- **Visible**: not secret (e.g. `AWS_PROFILE`). Stored in plain text and shown.
+- **Encrypted local**: encrypted with the system keyring and never shown; it can only be replaced or deleted.
+- **Secrets Manager or SSM**: only the reference is stored and the value is read when the session starts. Use it for client credentials, which must not be stored on the machine.
 
-![Variables de entorno de una sesión](docs/screenshots/env-vars.png)
+![Environment variables of a session](docs/screenshots/env-vars.png)
 
-### Comandos guardados
+### Saved commands
 
-Comandos que se corren con un clic desde **▶ Commands**, en la pestaña Terminal de la sesión y con sus variables (p. ej. `aws sso login --profile $AWS_PROFILE`). Pueden ser **globales**, que se ofrecen en todas las sesiones, o **de una carpeta**, que se ofrecen en sus sesiones. Cada uno se puede mover entre global y cualquier carpeta desde "Edit commands…". No van secretos en el comando: se usan variables (`$NOMBRE`).
+Commands you run with one click from **▶ Commands**, in the session's Terminal tab and with its variables (e.g. `aws sso login --profile $AWS_PROFILE`). They can be **global**, offered in every session, or **folder** commands, offered in that folder's sessions. Each one can be moved between global and any folder from "Edit commands…". No secrets go in the command: use variables (`$NAME`).
 
-![Menú de comandos de la carpeta y globales](docs/screenshots/commands-menu.png)
+![Folder and global commands menu](docs/screenshots/commands-menu.png)
 
-![Comandos de la carpeta y globales](docs/screenshots/commands.png)
+![Folder and global commands](docs/screenshots/commands.png)
 
-### Continuar en una sesión nueva
+### Continue in a new session
 
-Desde el menú ⋮ de la sesión, **Continue in new session…** pide en qué va a trabajar la sesión nueva (por
-ejemplo, un punto puntual de la tarea). La sesión actual escribe un traspaso solo con el contexto necesario para
-eso, no un resumen de todo, y se abre una sesión nueva en el mismo directorio y la misma carpeta que arranca con
-ese traspaso como primer mensaje. El traspaso queda guardado en `~/.claude/handoffs/<id de la sesión nueva>.md`,
-fuera del repositorio. Si el título queda vacío o solo con tickets, el resumen del título lo escribe Claude junto
-con el traspaso (2 a 4 palabras, como el de las demás sesiones).
+From the session's ⋮ menu, **Continue in new session…** asks what the new session will work on (for example, one specific point of the task). The current session writes a handoff with only the context needed for that, not a summary of everything, and a new session opens in the same directory and folder, starting with that handoff as its first message. The handoff is saved in `~/.claude/handoffs/<new session id>.md`, outside the repository. If the title is left empty or only has tickets, Claude writes the title summary along with the handoff (2 to 4 words, like the other sessions).
 
-## Instalación
+## Installation
 
-Requisitos:
+Download the `.deb` from the [latest release](https://github.com/BautistaTosolini/betools/releases/latest) and install it:
 
-- Linux con `apt` (se empaqueta como `.deb`);
+```bash
+sudo apt install ./betools_<version>_amd64.deb
+```
+
+Or build it yourself. Requirements:
+
+- Linux with `apt` (it is packaged as a `.deb`);
 - Node.js;
-- el CLI de [Claude Code](https://code.claude.com/docs) instalado y con sesión iniciada.
+- the [Claude Code](https://code.claude.com/docs) CLI installed and logged in.
 
 ```bash
 npm install
 npm run dist
-sudo apt install "$PWD/dist/betools_<versión>_amd64.deb"
+sudo apt install "$PWD/dist/betools_<version>_amd64.deb"
 ```
 
-Antes de instalar una versión nueva, cierra betools desde el ícono de la bandeja (Quit).
+Before installing a new version, quit betools from the tray icon (Quit).
 
-## Desarrollo
+## Development
 
 ```bash
-npm run dev          # la app con recarga en caliente
+npm run dev          # the app with hot reload
 npm run typecheck
 npm test             # Vitest
-npm run test:e2e     # Playwright sobre la app compilada, con un "claude" falso
+npm run test:e2e     # Playwright on the built app, with a fake "claude"
 ```
 
-Las pruebas e2e usan un HOME, una carpeta de datos y un `claude` falsos (`test/e2e/fake-claude.mjs`): no tocan `~/.claude` ni llaman a ningún modelo.
+The e2e tests use a fake HOME, data folder and `claude` (`test/e2e/fake-claude.mjs`): they do not touch `~/.claude` or call any model.
 
-Para regenerar las capturas de este README con los mismos datos ficticios:
+To regenerate this README's screenshots with the same fictional data:
 
 ```bash
 npm run build && README_SHOTS=1 npx playwright test -c test/e2e/playwright.config.ts readme-shots
 ```
 
-El diseño, las decisiones y el historial de versiones están en [PLAN.md](PLAN.md).
+Changes per version are in [CHANGELOG.md](CHANGELOG.md); the design and decisions, in [PLAN.md](PLAN.md).
