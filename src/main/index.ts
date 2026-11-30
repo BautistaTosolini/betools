@@ -21,6 +21,7 @@ import { INTERRUPTED } from './transcript-parser'
 import { listSlashCommandsFull } from './slash-commands'
 import { awsProfiles, EnvExistsError, LocalSecrets, moveEnv, resolveEnv, resolveRef, validateName } from './secrets'
 import { readDoc, writeDoc } from './docs'
+import { contextMenuTemplate } from './context-menu'
 import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Session, SessionMeta, SessionStatus, Settings } from '../shared/types'
 
 // Dos instancias reanudarían las mismas sesiones y escribirían el mismo transcript.
@@ -313,6 +314,16 @@ function createWindow(): void {
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^(https?:|mailto:)/i.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
+  })
+
+  // Click derecho: abrir o copiar un link, copiar la selección, y cortar/copiar/pegar en campos editables.
+  // La terminal (xterm) maneja su propio click derecho y cancela el evento, así que acá no llega.
+  win.webContents.on('context-menu', (_e, params) => {
+    const template = contextMenuTemplate(params, {
+      openExternal: (url) => void shell.openExternal(url),
+      copyText: (text) => clipboard.writeText(text)
+    })
+    if (template.length && win) Menu.buildFromTemplate(template).popup({ window: win })
   })
 
   // Sin menú: el menú por defecto de Electron captura Ctrl+R, Ctrl+W, etc., que Claude usa.

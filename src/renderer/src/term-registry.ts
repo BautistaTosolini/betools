@@ -127,6 +127,8 @@ export interface Live {
 }
 
 const ACTIVITY = /^([^\s\w❯⎿─│])\s+(\S[^(]*?…)\s*(?:\((.*)\))?\s*$/
+// Línea con la que la CLI cierra un turno: "✻ Worked for 1m 15s", "✻ Cogitated for 18s · done 4:24 PM · …".
+const TURN_DONE = /^[^\s\w❯⎿─│]\s+\S+ for \d+(?:\.\d+)?[hms]\b/
 
 export function readLive(id: string): Live | null {
   const lines = screenLines(id)
@@ -148,6 +150,8 @@ export function readLive(id: string): Live | null {
   // Zona en vivo: desde la línea de actividad hasta la caja del prompt.
   let a = -1
   for (let i = p - 2; i >= 0; i--) {
+    // Si el turno ya terminó, lo que está arriba es la respuesta (ya en el transcript), no algo en vivo.
+    if (TURN_DONE.test(lines[i])) break
     if (ACTIVITY.test(lines[i])) {
       a = i
       break

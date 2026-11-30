@@ -26,6 +26,8 @@ Each session runs the real `claude` CLI. Slash commands, skills, permissions, MC
 - Sessions are restored when the app or the computer restarts (`claude --resume`).
 - A session started outside betools can be imported.
 - `Ctrl+1…9` and `Ctrl+Tab` switch sessions (each session's number shows on hover).
+- Right-click a link to open or copy it, selected text to copy it, or a text field to cut, copy or paste. In the
+  Terminal tab, right-click copies the selection.
 
 ### Rendered, Terminal and CLI
 

@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [0.20.7] - 2026-11-30
+
+### Added
+
+- Right-click menu: **Open link** and **Copy link** on a link (on an email link, **Copy email address**),
+  **Copy** on selected text, and **Cut**, **Copy**, **Paste** and **Select all** in text fields.
+
+### Fixed
+
+- Typing fast right after completing a slash command with Tab could put the cursor back and scramble the
+  letters (`/resume then` ended up as `/resume hent`).
+- Shift+Tab changes the permission mode from anywhere in Rendered, not only with the cursor in the message box.
+- After a turn ended, the live box above the message box could repeat Claude's last reply.
+
 ## [0.20.6] - 2026-11-30
 
 ### Added
@@ -332,6 +346,7 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
+[0.20.7]: https://github.com/BautistaTosolini/betools/compare/v0.20.6...v0.20.7
 [0.20.6]: https://github.com/BautistaTosolini/betools/compare/v0.20.5...v0.20.6
 [0.20.5]: https://github.com/BautistaTosolini/betools/compare/v0.20.4...v0.20.5
 [0.20.4]: https://github.com/BautistaTosolini/betools/compare/v0.20.3...v0.20.4

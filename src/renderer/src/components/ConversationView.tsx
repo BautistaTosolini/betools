@@ -473,7 +473,7 @@ function rank(list: SlashCommand[], q: string): SlashCommand[] {
 
 const SOURCE_LABEL: Record<SlashCommand['source'], string> = { builtin: 'claude', user: 'skill', project: 'project', plugin: 'plugin' }
 
-function Composer({ id, status, onOpenCli }: { id: string; status: SessionStatus; onOpenCli(): void }) {
+function Composer({ id, status, visible, onOpenCli }: { id: string; status: SessionStatus; visible: boolean; onOpenCli(): void }) {
   const [text, setText] = useDraft(id)
   const cli = useCliInput(id)
   // Autocompletado de "/": en la palabra "/algo" donde está el cursor, en cualquier parte del mensaje.
@@ -498,14 +498,21 @@ function Composer({ id, status, onOpenCli }: { id: string; status: SessionStatus
     const next = slashTok ? applySlash(text, slashTok, c.name) : { text: `/${c.name} `, caret: c.name.length + 2 }
     setText(next.text)
     setCaret(next.caret)
-    requestAnimationFrame(() => {
-      const el = ref.current
-      if (!el) return
-      el.focus()
-      el.setSelectionRange(next.caret, next.caret)
-    })
+    pendingCaret.current = next.caret
   }
   const ref = useRef<HTMLTextAreaElement>(null)
+  // El cursor tras completar un comando se pone apenas React escribe el texto nuevo, antes de la próxima tecla.
+  // Con requestAnimationFrame llegaba un frame tarde y, escribiendo rápido, devolvía el cursor atrás de letras ya
+  // tipeadas ("/resume then" quedaba "/resume hent").
+  const pendingCaret = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    const at = pendingCaret.current
+    if (!el || at === null) return
+    pendingCaret.current = null
+    el.focus()
+    el.setSelectionRange(at, at)
+  }, [text])
   const dialog = useDialog(id)
   const menu = dialog?.kind === 'menu' ? dialog.menu : null
   const panel = dialog?.kind === 'panel' ? dialog.panel : null
@@ -533,19 +540,30 @@ function Composer({ id, status, onOpenCli }: { id: string; status: SessionStatus
 
   // Esc detiene a Claude (o cierra el menú) desde cualquier parte de Rendered, no solo con el foco en la caja.
   // Ctrl+C queda para copiar. Se ignora si el foco está en otro campo o diálogo, o si el autocompletado está abierto
-  // (ahí Esc lo cierra).
-  const keys = useRef({ working, menu: !!(menu || panel), slash: showSlash })
-  keys.current = { working, menu: !!(menu || panel), slash: showSlash }
+  // (ahí Esc lo cierra). Shift+Tab cambia el modo de permisos también desde cualquier parte de Rendered (en la caja
+  // lo maneja su onKeyDown). Ninguno de los dos actúa con Rendered oculto (otra pestaña de la sesión).
+  const keys = useRef({ working, menu: !!(menu || panel), slash: showSlash, visible })
+  keys.current = { working, menu: !!(menu || panel), slash: showSlash, visible }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.repeat) return
       const k = keys.current
-      if (k.slash || !(k.working || k.menu)) return
+      if (!k.visible || e.ctrlKey || e.altKey || e.metaKey) return
       const t = e.target as HTMLElement | null
+      const inChat = !t || t === document.body || t === ref.current || !!t.closest?.('.conversation-wrap')
+      const blocked = !inChat || !!document.querySelector('[role="dialog"], .modal, .dialog')
+      if (e.key === 'Tab' && e.shiftKey) {
+        if (blocked || k.menu || t === ref.current) return
+        // Un botón o link de la conversación con foco: Shift+Tab es del modo, no para mover el foco.
+        e.preventDefault()
+        e.stopPropagation()
+        api.input(id, '\x1b[Z')
+        return
+      }
+      if (e.key !== 'Escape' || e.shiftKey || e.repeat) return
+      if (k.slash || !(k.working || k.menu)) return
       // Esc en el buscador lo cierra (no detiene a Claude).
       if (t?.closest?.('.find-bar')) return
-      const inChat = !t || t === document.body || t === ref.current || !!t.closest?.('.conversation-wrap')
-      if (!inChat || document.querySelector('[role="dialog"], .modal, .dialog')) return
+      if (blocked) return
       e.preventDefault()
       e.stopPropagation()
       api.input(id, KEYS.esc)
@@ -1086,7 +1104,7 @@ export function ConversationView({
           ))}
         </div>
       )}
-      <Composer id={id} status={status} onOpenCli={onReply} />
+      <Composer id={id} status={status} visible={visible} onOpenCli={onReply} />
     </div>
   )
 }

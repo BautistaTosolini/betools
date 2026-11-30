@@ -119,6 +119,21 @@ describe('readLive', () => {
     expect(readLive('x')).toEqual({ lines: [], footer: ['⏵⏵ auto mode on (shift+tab to cycle)'] })
   })
 
+  it('shows nothing live once the turn is done, even with an older activity-like line above the reply', async () => {
+    await screen([
+      '✻ Watching build… (2m · ↓ 1k tokens)',
+      '● The ACME-7 deploy is waiting for approval.',
+      '  https://ci.acme.example/builds/42',
+      '',
+      '✻ Cogitated for 18s · done 4:24 PM · 1 shell still running',
+      RULE,
+      '❯ ',
+      RULE,
+      '  ⏵⏵ auto mode on · 1 shell'
+    ])
+    expect(readLive('x')).toEqual({ lines: [], footer: ['⏵⏵ auto mode on · 1 shell'] })
+  })
+
   it('returns null when a dialog replaces the prompt', async () => {
     await screen([RULE, ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No'])
     expect(readLive('x')).toBeNull()

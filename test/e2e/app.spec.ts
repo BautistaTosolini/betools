@@ -35,7 +35,7 @@ function seed(id: string, cwd: string): string {
     { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_err', is_error: true, content: 'cat: nope.txt: No such file or directory' }] }, timestamp: at(5) },
     { type: 'assistant', message: { id: 'm3', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_edit', name: 'Edit', input: { file_path: join(cwd, 'README.md'), old_string: 'hola', new_string: 'chau' } }] }, timestamp: at(6) },
     { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_edit', content: 'The file has been updated.' }] }, timestamp: at(7) },
-    { type: 'assistant', message: { id: 'm4', role: 'assistant', content: [{ type: 'text', text: 'Listo. Corre esto:\n\n```sql\nSELECT 1;\nSELECT 2;\n```' }] }, timestamp: at(8) },
+    { type: 'assistant', message: { id: 'm4', role: 'assistant', content: [{ type: 'text', text: 'Listo, ver [OPS-123](https://acme.example/browse/OPS-123). Corre esto:\n\n```sql\nSELECT 1;\nSELECT 2;\n```' }] }, timestamp: at(8) },
     { type: 'system', subtype: 'turn_duration', durationMs: 75_000, isMeta: true, timestamp: at(9) },
     { type: 'system', subtype: 'away_summary', content: 'Revisaste el proyecto. (turn off recaps in /config)', timestamp: at(10) },
     { type: 'user', message: { role: 'user', content: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Background command "Build" completed (exit code 0)</summary>\n</task-notification>' }, timestamp: at(11) }
@@ -191,6 +191,35 @@ test.describe('Rendered: history from the transcript', () => {
     const style = await code.evaluate((el) => ({ shadow: getComputedStyle(el).boxShadow, bg: getComputedStyle(el).backgroundColor }))
     expect(style).toEqual({ shadow: 'none', bg: 'rgba(0, 0, 0, 0)' })
   })
+})
+
+test('right-clicking a link in Rendered opens a menu to open or copy that link', async () => {
+  ctx = await launch()
+  // El menú nativo no se puede leer, y abierto toma el teclado de la pantalla (y de las otras pruebas en paralelo):
+  // se reemplaza popup() por uno que guarda el menú.
+  await ctx.app.evaluate(({ Menu }) => {
+    Menu.prototype.popup = function (this: Electron.Menu) {
+      ;(globalThis as unknown as { ctxMenu?: Electron.Menu }).ctxMenu = this
+    }
+  })
+  await ctx.page.locator('.md a', { hasText: 'OPS-123' }).click({ button: 'right' })
+  await expect
+    .poll(() =>
+      ctx.app.evaluate(() =>
+        (globalThis as unknown as { ctxMenu?: Electron.Menu }).ctxMenu?.items.map((i) => (i.type === 'separator' ? '---' : i.label))
+      )
+    )
+    .toEqual(['Open link', 'Copy link'])
+
+  // "Copy link" copia la URL del link, no su texto.
+  const copied = await ctx.app.evaluate(({ clipboard }) => {
+    clipboard.writeText('')
+    const menu = (globalThis as unknown as { ctxMenu: Electron.Menu }).ctxMenu
+    const item = menu.items.find((i) => i.label === 'Copy link')!
+    item.click()
+    return clipboard.readText()
+  })
+  expect(copied).toBe('https://acme.example/browse/OPS-123')
 })
 
 test.describe('Rendered: live work', () => {
@@ -651,6 +680,21 @@ test.describe('Rendered: command panels (/config, /usage…)', () => {
     await expect.poll(() => events(ctx).filter((e) => e.ev === 'input' && e.data === '\x1b[Z').length).toBe(1)
     await p.locator('.cli-footer .cli-mode').click()
     await expect.poll(() => events(ctx).filter((e) => e.ev === 'input' && e.data === '\x1b[Z').length).toBe(2)
+
+    // También con el foco fuera de la caja (después de hacer click en la conversación o en un botón de ella).
+    await p.locator('.msg.user').first().click()
+    await p.keyboard.press('Shift+Tab')
+    await expect.poll(() => events(ctx).filter((e) => e.ev === 'input' && e.data === '\x1b[Z').length).toBe(3)
+    await p.locator('.msg.tools > summary').first().click()
+    await p.keyboard.press('Shift+Tab')
+    await expect.poll(() => events(ctx).filter((e) => e.ev === 'input' && e.data === '\x1b[Z').length).toBe(4)
+
+    // Con otra pestaña de la sesión a la vista, Rendered no lo toma.
+    await tab(p, 'Terminal')
+    await p.locator('body').press('Shift+Tab')
+    await tab(p, 'Rendered')
+    await p.waitForTimeout(300)
+    expect(events(ctx).filter((e) => e.ev === 'input' && e.data === '\x1b[Z').length).toBe(4)
   })
 })
 

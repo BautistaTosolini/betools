@@ -302,6 +302,22 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.20.7 — Right-click menu
+
+- `src/main/context-menu.ts` builds the template from the `context-menu` event params (link, selection,
+  editable field and its `editFlags`); `index.ts` shows it with `Menu.popup` only when it is not empty. Only
+  `http(s):` and `mailto:` links get Open/Copy link. Unit tests in `test/unit/context-menu.test.ts`; the e2e test
+  replaces `Menu.prototype.popup` to read the items and clicks "Copy link".
+- The terminal (xterm) cancels its own `contextmenu` event: right-click with a selection copies it, without one
+  it does nothing, as before.
+- Slash completion sets the caret in a `useLayoutEffect` on the new text instead of `requestAnimationFrame`,
+  which ran one frame late and moved the caret back over letters typed meanwhile.
+- Shift+Tab joins Esc in the composer's window-level `keydown` handler (capture): it sends `ESC[Z` when the
+  target is in the conversation or the body, and the composer itself keeps its own handler. Both shortcuts now
+  check that Rendered is the visible tab, since the view stays mounted behind Terminal, CLI and docs.
+- `readLive` stops looking for the activity line when it meets the turn-done line (`✻ Cogitated for 18s · …`):
+  above it is the reply, already in the transcript, not live output.
+
 ### v0.20.6 — rpm, pacman and AppImage packages
 
 - `build.linux.target` in `package.json` lists `deb`, `rpm`, `pacman` and `AppImage`; `npm run dist` runs

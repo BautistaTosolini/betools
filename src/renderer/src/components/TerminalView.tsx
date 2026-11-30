@@ -81,9 +81,10 @@ export function TerminalView({ id, visible, active = visible }: Props) {
       return true
     })
 
+    // Click derecho con selección: copia. Sin selección no hace nada (tampoco el menú contextual de la app).
     const onContext = (ev: MouseEvent) => {
-      if (!term.hasSelection()) return
       ev.preventDefault()
+      if (!term.hasSelection()) return
       void api.writeClipboard(term.getSelection())
       term.clearSelection()
     }
