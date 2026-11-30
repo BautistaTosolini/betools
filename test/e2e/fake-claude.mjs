@@ -322,8 +322,10 @@ function interactive() {
       history.push('● Wrote 60 answers.')
       return endTurn()
     }
-    history.push(`● Echo: ${text}`)
-    assistant([{ type: 'text', text: `Echo: ${text}` }])
+    // Pedido de traspaso de betools: responde con la línea de título que pide.
+    const reply = (text.includes('[betools handoff') ? 'Title: healthz probe\n\n' : '') + `Echo: ${text}`
+    history.push(`● ${reply}`)
+    assistant([{ type: 'text', text: reply }])
     endTurn()
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ConversationItem } from '../../src/shared/types'
-import { handoffFile, handoffPrompt, handoffReply, handoffRequest, handoffTitle } from '../../src/main/handoff'
+import { handoffFile, handoffPrompt, handoffReply, handoffRequest, handoffTitle, splitHandoff } from '../../src/main/handoff'
 
 const item = (kind: ConversationItem['kind'], text: string): ConversationItem => ({ kind, text, at: '2026-11-27T00:00:00Z' })
 
@@ -49,9 +49,27 @@ describe('handoffTitle', () => {
     expect(handoffTitle('', 'the healthz endpoint')).toBe('the healthz endpoint')
     expect(handoffTitle('ACME-5 ACME-6 ', 'mongo connection')).toBe('ACME-5 ACME-6 mongo connection')
   })
+  it('uses the summary Claude wrote before the focus', () => {
+    expect(handoffTitle('ACME-13 ', 'desplegar metabase en prd', 'deploy metabase prd')).toBe('ACME-13 deploy metabase prd')
+    expect(handoffTitle('', 'x', 'deploy metabase')).toBe('deploy metabase')
+    expect(handoffTitle('ACME-13 mi titulo', 'x', 'deploy metabase')).toBe('ACME-13 mi titulo')
+  })
   it('shortens a long focus at a word boundary', () => {
     const t = handoffTitle('', 'the Mongo connection of the extraction pipeline and its retries in production')
     expect(t.length).toBeLessThanOrEqual(49)
     expect(t.endsWith('…')).toBe(true)
+  })
+})
+
+describe('splitHandoff', () => {
+  it('takes the Title line out of the reply', () => {
+    expect(splitHandoff('Title: deploy metabase prd\n\n## Goal\nx')).toEqual({ summary: 'deploy metabase prd', text: '## Goal\nx' })
+    expect(splitHandoff('**Title:** `rotar certs`\n## Goal').summary).toBe('rotar certs')
+  })
+  it('drops ticket keys and punctuation from the summary', () => {
+    expect(splitHandoff('Title: ACME-13 deploy metabase.\nx').summary).toBe('deploy metabase')
+  })
+  it('without a Title line keeps the reply as is', () => {
+    expect(splitHandoff('## Goal\nx')).toEqual({ summary: '', text: '## Goal\nx' })
   })
 })

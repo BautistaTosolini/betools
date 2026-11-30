@@ -96,7 +96,8 @@ Desde el menú ⋮ de la sesión, **Continue in new session…** pide en qué va
 ejemplo, un punto puntual de la tarea). La sesión actual escribe un traspaso solo con el contexto necesario para
 eso, no un resumen de todo, y se abre una sesión nueva en el mismo directorio y la misma carpeta que arranca con
 ese traspaso como primer mensaje. El traspaso queda guardado en `~/.claude/handoffs/<id de la sesión nueva>.md`,
-fuera del repositorio.
+fuera del repositorio. Si el título queda vacío o solo con tickets, el resumen del título lo escribe Claude junto
+con el traspaso (2 a 4 palabras, como el de las demás sesiones).
 
 ## Instalación
 

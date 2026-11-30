@@ -14,7 +14,7 @@ import { discoverSessions } from './discover'
 import { migrateLegacyData } from './migrate'
 import { TabTitles } from './titles'
 import { writeResumeTitle } from './resume-title'
-import { handoffFile, handoffPrompt, handoffReply, handoffRequest, handoffTitle } from './handoff'
+import { handoffFile, handoffPrompt, handoffReply, handoffRequest, handoffTitle, splitHandoff } from './handoff'
 import { findTranscript } from './claude-paths'
 import { DailyTokenCounter, StatusLineWatcher } from './usage'
 import { INTERRUPTED } from './transcript-parser'
@@ -487,6 +487,8 @@ function registerIpc(): void {
       if (text && !busy(fromId) && text === prev) break
       prev = busy(fromId) ? null : text
     }
+    const { summary, text: body } = splitHandoff(text)
+    text = body
     const fromLabel = labelOf(from)
     const id = randomUUID()
     const dir = join(homedir(), '.claude', 'handoffs')
@@ -495,7 +497,7 @@ function registerIpc(): void {
     writeFileSync(file, handoffFile({ from: fromLabel, fromId, focus: job.focus, text, at: new Date().toISOString() }))
     const now = new Date().toISOString()
     ptys.setFirstPrompt(id, handoffPrompt({ from: fromLabel, focus: job.focus, text, file }))
-    const title = handoffTitle(job.title, job.focus)
+    const title = handoffTitle(job.title, job.focus, summary)
     const session = addSession({ id, name: title, cwd: from.cwd, createdAt: now, lastActiveAt: now })
     titles.set(id, title)
     handoffs.delete(fromId)

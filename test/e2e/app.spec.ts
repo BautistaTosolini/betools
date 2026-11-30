@@ -1083,7 +1083,8 @@ test.describe('Continue in new session', () => {
     await expect.poll(() => starts().length).toBe(1)
     await openHandoff(p)
     await p.locator('.modal.handoff textarea').fill('the healthz endpoint')
-    await p.locator('.modal.handoff input').fill('ACME-8 healthz')
+    // Título solo con el ticket: el resumen lo escribe Claude en el traspaso.
+    await p.locator('.modal.handoff input').fill('ACME-8 ')
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'handoff.png') })
     await p.locator('.modal.handoff button', { hasText: 'Hand off' }).click()
     // El diálogo se cierra enseguida; el traspaso sigue en segundo plano.
@@ -1100,10 +1101,11 @@ test.describe('Continue in new session', () => {
     const second = starts()[1]
     expect(second.sessionId).not.toBe(ctx.id)
     // Claude guarda el --name en el historial: no debe pisar el título.
-    expect(second.args).toContain('ACME-8 healthz')
+    expect(second.args).toContain('ACME-8 healthz probe')
     await p.waitForTimeout(2500)
     await expect(p.locator('.sidebar .session.selected .ticket')).toHaveText('ACME-8')
-    await expect(p.locator('.sidebar .session.selected .summary')).toHaveText('healthz')
+    await expect(p.locator('.sidebar .session.selected .summary')).toHaveText('healthz probe')
+    expect(second.args[0]).not.toMatch(/^Title:/m)
     expect(second.args[0]).toContain('This session continues work handed off from another session')
     expect(second.args[0]).toContain('Echo: [betools handoff')
     expect(second.args[0]).toContain('Work on: the healthz endpoint')

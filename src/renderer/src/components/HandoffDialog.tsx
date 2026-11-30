@@ -75,7 +75,7 @@ export function HandoffDialog({ session, tickets, summary, busy, onClose }: Prop
         </div>
         <div className="field">
           <span>
-            Title <span className="muted small">ticket and summary · optional</span>
+            Title <span className="muted small">ticket and summary · without a summary, Claude writes one</span>
           </span>
           <input value={title} placeholder="OPS-123 task summary" onChange={(e) => setTitle(e.target.value)} />
         </div>
