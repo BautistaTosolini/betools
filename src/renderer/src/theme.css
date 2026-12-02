@@ -558,6 +558,53 @@ button.danger.solid { background: var(--danger); border-color: var(--danger); co
 .composer > .thumbs { margin: 0; padding: 10px 12px 0; }
 .queued-now { margin-left: 8px; padding: 1px 8px; font-size: 11px; }
 
+/* Panel derecho: pestañas Artifacts | Files */
+.panel-tabs { display: flex; gap: 2px; }
+.panel-tabs button { height: 26px; padding: 0 10px; font-size: 12.5px; font-weight: 600; border: none; background: transparent; color: var(--muted); border-bottom: 2px solid transparent; border-radius: 0; }
+.panel-tabs button.on { color: var(--text); border-bottom-color: var(--text-2); }
+.panel-tabs button:hover:not(.on) { color: var(--text-2); }
+
+/* Panel Files */
+.files .card-header { flex-wrap: nowrap; }
+.files-head { padding: 8px 12px 6px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--divider); }
+.files-root { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-branch { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11.5px; color: var(--text-2); min-width: 0; }
+.files-branch .branch-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-search { width: 100%; min-width: 0; box-sizing: border-box; height: 26px; font-size: 12px; font-family: var(--mono); margin-top: 2px; }
+.file-tree { list-style: none; margin: 0; padding: 4px 0 18px; overflow: auto; flex: 1; font-family: var(--mono); font-size: 12px; }
+.file-tree ul { list-style: none; margin: 0; padding: 0; }
+.file-row { display: flex; align-items: center; gap: 4px; height: 22px; padding-right: 10px; cursor: pointer; color: var(--text-2); white-space: nowrap; }
+.file-row:hover { background: var(--hover); color: var(--text); }
+.file-chevron { width: 10px; flex: none; color: var(--muted); font-size: 10px; }
+.file-icon { width: 8px; height: 8px; flex: none; margin: 0 4px 0 2px; background: #3a3a42; border-radius: 1px; }
+.file-icon.dir { background: #4f8cc9; }
+.file-row.s-M .file-icon.dir, .file-row.s-U .file-icon.dir { background: var(--waiting); }
+.file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.file-name small { color: var(--muted); font-size: 11px; }
+.file-link { color: var(--muted); }
+.file-row.s-M .file-name { color: #e5c07b; }
+.file-row.s-A .file-name, .file-row.s-U .file-name { color: var(--ok); }
+.file-row.s-D .file-name { color: var(--danger); text-decoration: line-through; }
+.file-row.s-C .file-name { color: var(--danger); }
+.file-row.ignored { opacity: 0.45; }
+.file-date { display: none; flex: none; color: var(--muted); font-size: 10.5px; }
+.file-row:hover .file-date { display: inline; }
+.file-row:hover .file-changes { display: none; }
+.file-changes { flex: none; display: flex; gap: 5px; font-size: 11px; }
+.file-changes .add { color: var(--ok); }
+.file-changes .del { color: var(--danger); }
+.file-changes .letter { color: #e5c07b; }
+.file-changes .letter.s-U, .file-changes .letter.s-A { color: var(--ok); }
+.file-changes .letter.s-D, .file-changes .letter.s-C { color: var(--danger); }
+.file-empty { height: 22px; line-height: 22px; color: var(--muted); font-style: italic; }
+.file-menu { position: fixed; z-index: 50; top: auto; right: auto; min-width: 190px; }
+
+/* Visor de solo lectura */
+.code-body { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 10px 0 24px; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; color: var(--text); background: transparent; }
+.code-line { display: flex; }
+.code-num { flex: none; width: 52px; padding-right: 14px; text-align: right; color: #4d4d56; user-select: none; }
+.code-text { white-space: pre; padding-right: 24px; }
+
 /* Bloques de código con colores según el lenguaje (vista y editor visual) */
 .tok-comment { color: #6f7a87; font-style: italic; }
 .tok-string { color: #98c379; }

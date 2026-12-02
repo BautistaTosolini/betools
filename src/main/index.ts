@@ -20,7 +20,8 @@ import { DailyTokenCounter, StatusLineWatcher } from './usage'
 import { INTERRUPTED } from './transcript-parser'
 import { listSlashCommandsFull } from './slash-commands'
 import { awsProfiles, EnvExistsError, LocalSecrets, moveEnv, resolveEnv, resolveRef, validateName } from './secrets'
-import { readDoc, writeDoc } from './docs'
+import { readAny, readDoc, writeDoc } from './docs'
+import { FileWatcher, findFiles, gitInfo, listDir } from './files'
 import { contextMenuTemplate } from './context-menu'
 import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Session, SessionMeta, SessionStatus, Settings } from '../shared/types'
 
@@ -116,7 +117,7 @@ function watchDoc(path: string): void {
   watchFile(path, { interval: 1000 }, (cur, prev) => {
     if (cur.mtimeMs === prev.mtimeMs && cur.size === prev.size) return
     try {
-      send('doc:changed', path, readDoc(path))
+      send('doc:changed', path, readAny(path))
     } catch {
       send('doc:changed', path, null) // se borró o se volvió ilegible
     }
@@ -704,6 +705,32 @@ function registerIpc(): void {
     return session ? listSlashCommandsFull(session.cwd, !!quick) : []
   })
   ipcMain.handle('doc:read', (_e, path: string) => readDoc(path))
+  ipcMain.handle('file:read', (_e, path: string) => readAny(path))
+
+  // Panel Files: rutas relativas a la carpeta de la sesión.
+  const cwdOf = (id: string): string => {
+    const s = store.find(id)
+    if (!s) throw new Error('Unknown session.')
+    return s.cwd
+  }
+  const fileWatchers = new Map<string, FileWatcher>()
+  ipcMain.handle('files:list', (_e, id: string, rel: string) => listDir(cwdOf(id), rel))
+  ipcMain.handle('files:git', (_e, id: string) => gitInfo(cwdOf(id)))
+  ipcMain.handle('files:find', (_e, id: string, query: string) => findFiles(cwdOf(id), query))
+  // Carpetas abiertas en el árbol; [] deja de vigilar la sesión.
+  ipcMain.handle('files:watch', async (_e, id: string, rels: string[]) => {
+    let w = fileWatchers.get(id)
+    if (!rels.length) {
+      w?.close()
+      fileWatchers.delete(id)
+      return
+    }
+    if (!w) {
+      w = new FileWatcher(cwdOf(id), () => send('files:changed', id))
+      fileWatchers.set(id, w)
+    }
+    await w.setDirs(rels)
+  })
   ipcMain.handle('doc:write', (_e, path: string, text: string, mtime: number | null) =>
     writeDoc(String(path), String(text), typeof mtime === 'number' ? mtime : null)
   )

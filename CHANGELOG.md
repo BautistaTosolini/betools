@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [0.21.0] - 2026-12-02
+
+### Added
+
+- **Files** panel next to **Artifacts** (switch with the tabs at the top of the right panel; it remembers which
+  one you left open). It shows the session folder as a tree, with the git branch and, on each file and folder,
+  the changes against HEAD (`+12 -3`, `M`, `U` for new files, `D`), dims what git ignores and hides `.git`.
+  Folders open one at a time and stay open; the tree follows changes on disk. Hovering a row shows its date.
+- Search files by name in the Files panel; Enter opens the first match.
+- Files that are not Markdown open in a read-only tab with syntax colors and line numbers, which follows
+  changes on disk. Markdown files still open in the document viewer.
+- Right-click on a file or folder: **Open**, **Open in editor**, **Copy path**, **Copy relative path** and
+  **Show in folder**.
+
+### Changed
+
+- Document tabs show the file type (`MD`, `TF`, `YAML`…) instead of always `MD`.
+
 ## [0.20.10] - 2026-12-02
 
 ### Fixed
@@ -406,6 +424,7 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
+[0.21.0]: https://github.com/BautistaTosolini/betools/compare/v0.20.10...v0.21.0
 [0.20.10]: https://github.com/BautistaTosolini/betools/compare/v0.20.9...v0.20.10
 [0.20.9]: https://github.com/BautistaTosolini/betools/compare/v0.20.8...v0.20.9
 [0.20.8]: https://github.com/BautistaTosolini/betools/compare/v0.20.7...v0.20.8

@@ -12,6 +12,8 @@ import { UsageBar } from './components/UsageBar'
 import { ConversationView } from './components/ConversationView'
 import { ZoomControl } from './components/ZoomControl'
 import { DocView } from './components/DocView'
+import { CodeView } from './components/CodeView'
+import { FilesPanel } from './components/FilesPanel'
 import logo from './assets/logo.svg'
 import { stepZoom, zoomKeyDir } from './zoom'
 import { getDraft, setDraft } from './drafts'
@@ -64,6 +66,23 @@ type BaseTab = 'rendered' | 'shell' | 'claude'
 type Tab = BaseTab | `doc:${string}`
 const TAB_ORDER: BaseTab[] = ['rendered', 'shell', 'claude']
 const docName = (p: string) => p.slice(p.lastIndexOf('/') + 1)
+const isMarkdown = (p: string) => /\.(md|markdown|mdx)$/i.test(p)
+// Etiqueta de la pestaña de un archivo: MD, o la extensión (hasta 4 letras).
+const docIcon = (p: string) => {
+  if (isMarkdown(p)) return 'MD'
+  const n = docName(p)
+  return n.includes('.') ? n.slice(n.lastIndexOf('.') + 1).slice(0, 4).toUpperCase() : 'TXT'
+}
+
+// Panel derecho: Artifacts (lo que tocó Claude) o Files (el árbol de la carpeta). Se recuerda.
+type RightTab = 'artifacts' | 'files'
+function loadRightTab(): RightTab {
+  try {
+    return localStorage.getItem('rightTab') === 'files' ? 'files' : 'artifacts'
+  } catch {
+    return 'artifacts'
+  }
+}
 function loadDocs(): Record<string, string[]> {
   try {
     const v = JSON.parse(localStorage.getItem('docTabs') ?? '{}')
@@ -163,6 +182,24 @@ export function App() {
   const [rightW, setRightW] = useState(() => loadWidth('rightW', 280))
   // Paneles laterales abiertos/cerrados y carpeta agrandada (se recuerdan por equipo).
   const [leftOpen, setLeftOpenRaw] = useState(() => loadFlag('leftOpen', '1') === '1')
+  const [rightTab, setRightTabRaw] = useState<RightTab>(loadRightTab)
+  const setRightTab = (t: RightTab) => {
+    setRightTabRaw(t)
+    try {
+      localStorage.setItem('rightTab', t)
+    } catch {
+      // sin storage: se recuerda hasta cerrar la app
+    }
+  }
+  const rightSwitcher = (
+    <div className="panel-tabs" role="tablist">
+      {(['artifacts', 'files'] as const).map((t) => (
+        <button key={t} role="tab" aria-selected={rightTab === t} className={rightTab === t ? 'on' : ''} onClick={() => setRightTab(t)}>
+          {t === 'files' ? 'Files' : 'Artifacts'}
+        </button>
+      ))}
+    </div>
+  )
   const [rightOpen, setRightOpenRaw] = useState(() => loadFlag('rightOpen', '1') === '1')
   const [focusId, setFocusIdRaw] = useState<string | null>(() => loadFlag('focusFolder', null))
   const setLeftOpen = (v: boolean) => {
@@ -524,7 +561,7 @@ export function App() {
                     onClick={() => showTab(selected.id, `doc:${p}`)}
                     onAuxClick={(e) => e.button === 1 && closeDoc(selected.id, p)}
                   >
-                    <span className="doc-icon">MD</span>
+                    <span className="doc-icon">{docIcon(p)}</span>
                     <span className="doc-tab-name">{docName(p)}</span>
                     <button
                       className="doc-close"
@@ -591,13 +628,17 @@ export function App() {
               ))}
             {selected &&
               (docs[selected.id] ?? []).map((p) => (
-                <DocView
-                  key={selected.id + p}
-                  path={p}
-                  cwd={selected.cwd}
-                  visible={tabOf(selected.id) === `doc:${p}`}
-                  onOpenDoc={(np) => openDoc(selected.id, np)}
-                />
+                isMarkdown(p) ? (
+                  <DocView
+                    key={selected.id + p}
+                    path={p}
+                    cwd={selected.cwd}
+                    visible={tabOf(selected.id) === `doc:${p}`}
+                    onOpenDoc={(np) => openDoc(selected.id, np)}
+                  />
+                ) : (
+                  <CodeView key={selected.id + p} path={p} cwd={selected.cwd} visible={tabOf(selected.id) === `doc:${p}`} />
+                )
               ))}
             {selected && (
               <ConversationView
@@ -633,13 +674,23 @@ export function App() {
           <div />
         )}
         {rightOpen ? (
-          <ArtifactsPanel
-            session={selected}
-            onCollapse={() => setRightOpen(false)}
-            onOpenDoc={(p) => selected && openDoc(selected.id, p)}
-          />
+          rightTab === 'files' ? (
+            <FilesPanel
+              session={selected}
+              switcher={rightSwitcher}
+              onCollapse={() => setRightOpen(false)}
+              onOpenFile={(p) => selected && openDoc(selected.id, p)}
+            />
+          ) : (
+            <ArtifactsPanel
+              session={selected}
+              switcher={rightSwitcher}
+              onCollapse={() => setRightOpen(false)}
+              onOpenDoc={(p) => selected && openDoc(selected.id, p)}
+            />
+          )
         ) : (
-          <Rail side="right" label="Artifacts" onOpen={() => setRightOpen(true)} />
+          <Rail side="right" label={rightTab === 'files' ? 'Files' : 'Artifacts'} onOpen={() => setRightOpen(true)} />
         )}
       </div>
       {showImport && <ImportDialog onImport={importSession} onCancel={() => setShowImport(false)} />}

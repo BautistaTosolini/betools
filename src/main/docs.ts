@@ -43,3 +43,19 @@ export function writeDoc(path: string, text: string, expected: number | null): {
   }
   return readDoc(path)
 }
+
+// Visor de solo lectura del panel Files para el resto de los archivos de texto: hasta 2 MB y sin binarios.
+const TEXT_MAX = 2 * 1024 * 1024
+export const isMarkdown = (path: string) => DOC_EXTS.has(extname(path).toLowerCase())
+
+export function readText(path: string): { text: string; mtime: number } {
+  const st = statSync(path)
+  if (!st.isFile()) throw new Error(`Not a file: ${path}`)
+  if (st.size > TEXT_MAX) throw new Error('The file is too large to show (over 2 MB). Open it in your editor.')
+  const buf = readFileSync(path)
+  if (buf.subarray(0, 8000).includes(0)) throw new Error('This is a binary file. Open it with its app.')
+  return { text: buf.toString('utf8'), mtime: st.mtimeMs }
+}
+
+// Lectura según el tipo: Markdown con el visor de documentos, el resto como texto.
+export const readAny = (path: string) => (isMarkdown(path) ? readDoc(path) : readText(path))

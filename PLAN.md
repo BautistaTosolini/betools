@@ -302,6 +302,22 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.21.0 — Files panel
+
+- `src/main/files.ts`: `listDir` (one folder at a time, folders first, without `.git`, at most 3000 entries),
+  `gitInfo` (`git status --porcelain=v1 -z --ignored=matching` and `git diff HEAD --numstat -z`, paths made
+  relative to the session folder, which can be a subfolder of the repo; new files count their lines, up to 500
+  files of 1 MB) and `findFiles` (`git ls-files -co --exclude-standard`, or a bounded walk outside git, cached
+  10 s). Renderer paths are relative and `inside()` refuses any that leave the session folder.
+- git runs with `--no-optional-locks`: `status` does not rewrite the index, so watching `.git` does not loop.
+- `FileWatcher`: non-recursive `fs.watch` on the root and each open folder (recursive watching is expensive in
+  big repos) plus the git dir (ignoring `*.lock`), debounced 400 ms into `files:changed`.
+- `FilesPanel` keeps open folders per session folder in `localStorage` (`filesOpen:<cwd>`) and sums changes per
+  folder in the renderer. The right panel tab is `localStorage.rightTab`.
+- Non-Markdown files open in `CodeView` (read-only), read with `file:read` (`readText`: 2 MB max, no binaries)
+  and followed with the same `doc:watch` polling as Markdown (`readAny`), colored with the same `highlight.ts`
+  as the code blocks (by file extension), skipped over 8000 lines.
+
 ### v0.20.10 — Edit keeps your place
 
 - `doc-anchor.ts`: the reading anchor is the normalized text of the top block (view: binary search over the

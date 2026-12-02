@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Artifact, Session } from '../../../shared/types'
 
 const api = window.clawhip
 
 interface Props {
   session: Session | undefined
+  // Pestañas Artifacts | Files del panel.
+  switcher: ReactNode
   onCollapse(): void
   // Abre un .md como pestaña en la columna central.
   onOpenDoc(path: string): void
@@ -37,7 +39,7 @@ const BADGE_COLORS: Record<string, string> = {
   pptx: '#d97757', csv: '#4fbf7f', png: '#c678dd', jpg: '#c678dd', jpeg: '#c678dd', svg: '#c678dd'
 }
 
-export function ArtifactsPanel({ session, onCollapse, onOpenDoc }: Props) {
+export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Props) {
   const [artifacts, setArtifacts] = useState<Artifact[]>([])
   const [onlyDocs, setOnlyDocs] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -83,7 +85,7 @@ export function ArtifactsPanel({ session, onCollapse, onOpenDoc }: Props) {
     <aside className="card artifacts">
       <header className="card-header">
         <span className="grip">⠿</span>
-        <h2>Artifacts</h2>
+        {switcher}
         <span style={{ flex: 1 }} />
         <button className="icon-btn" title="Collapse panel" onClick={onCollapse}>
           »

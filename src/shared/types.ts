@@ -175,3 +175,27 @@ export interface HandoffState {
   focus: string
   error?: string
 }
+
+// Panel Files: una entrada de carpeta.
+export interface FileEntry {
+  name: string
+  dir: boolean
+  mtime: number
+  size: number
+  link?: boolean
+}
+
+// Estado de git de un archivo (o de una carpeta sin seguir, con "/" al final): M modificado, A agregado,
+// D borrado, R renombrado, U nuevo sin seguir, C en conflicto. add/del: líneas contra HEAD.
+export interface GitFile {
+  status: 'M' | 'A' | 'D' | 'R' | 'U' | 'C'
+  add: number
+  del: number
+}
+
+// Rutas relativas a la carpeta de la sesión. ignored: lo que git ignora (las carpetas terminan en "/").
+export interface GitInfo {
+  branch: string
+  files: Record<string, GitFile>
+  ignored: string[]
+}

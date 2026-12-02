@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -537,6 +538,67 @@ test.describe('Images in Rendered', () => {
     await expect(p.locator('.lightbox img')).toBeVisible()
     await p.keyboard.press('Escape')
     await expect(p.locator('.lightbox')).toHaveCount(0)
+  })
+})
+
+test.describe('Files panel', () => {
+  test('shows the folder tree with git changes, opens files, searches and follows changes on disk', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    const g = (...args: string[]) => execFileSync('git', ['-C', ctx.cwd, ...args], { stdio: 'pipe' })
+    mkdirSync(join(ctx.cwd, 'modules', 'eks'), { recursive: true })
+    writeFileSync(join(ctx.cwd, 'modules', 'eks', 'main.tf'), 'resource "aws_s3_bucket" "logs" {\n  bucket = "acme-logs"\n}\n')
+    writeFileSync(join(ctx.cwd, 'NOTES.md'), '# Notes\n')
+    writeFileSync(join(ctx.cwd, '.gitignore'), '.terraform/\n')
+    mkdirSync(join(ctx.cwd, '.terraform'))
+    g('init', '-q', '-b', 'main')
+    g('-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', 'add', '.')
+    g('-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', 'commit', '-q', '-m', 'init')
+    writeFileSync(join(ctx.cwd, 'modules', 'eks', 'main.tf'), 'resource "aws_s3_bucket" "logs" {\n  bucket = "acme-logs"\n  # versioned\n}\n')
+
+    await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
+    const files = p.locator('aside.files')
+    await expect(files.locator('.files-branch')).toContainText('main')
+    await expect(files.locator('.files-branch')).toContainText('+1')
+    const row = (name: string) => files.locator('.file-row', { has: p.locator('.file-name', { hasText: new RegExp(`^${name.replace('.', '\\.')}$`) }) })
+    await expect(row('modules')).toHaveClass(/s-M/)
+    await expect(row('.terraform')).toHaveClass(/ignored/)
+    await expect(files.locator('.file-row .file-name', { hasText: /^\.git$/ })).toHaveCount(0)
+    // Las carpetas se abren de a una.
+    await row('modules').click()
+    await row('eks').click()
+    await expect(row('main.tf')).toHaveClass(/s-M/)
+    await expect(row('main.tf').locator('.file-changes')).toContainText('+1')
+    // Un archivo que no es Markdown se abre de solo lectura, con colores.
+    await row('main.tf').click()
+    await expect(p.locator('.tabbar .doc-tab.on')).toContainText('main.tf')
+    await expect(p.locator('.tabbar .doc-tab.on .doc-icon')).toHaveText('TF')
+    await expect(p.locator('.code-view .tok-keyword').first()).toHaveText('resource')
+    await expect(p.locator('.code-view .tok-comment')).toHaveText('# versioned')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'files-panel.png') })
+    // Un .md, en el visor de documentos.
+    await row('NOTES.md').click()
+    await expect(p.locator('.doc-wrap article.doc h1')).toHaveText('Notes')
+    // Un archivo nuevo en disco aparece solo (sin seguir: U).
+    writeFileSync(join(ctx.cwd, 'modules', 'eks', 'variables.tf'), 'variable "region" {}\n')
+    await expect(row('variables.tf')).toHaveClass(/s-U/, { timeout: 5000 })
+    // Búsqueda por nombre; Enter abre el primero.
+    await files.locator('.files-search').fill('variab')
+    await expect(files.locator('.file-row.found')).toHaveCount(1)
+    await files.locator('.files-search').press('Enter')
+    await expect(p.locator('.tabbar .doc-tab.on')).toContainText('variables.tf')
+    await files.locator('.files-search').press('Escape')
+    await expect(files.locator('.file-row.found')).toHaveCount(0)
+    // Click derecho: menú con las acciones; Esc lo cierra.
+    await row('main.tf').click({ button: 'right' })
+    await expect(files.locator('.file-menu .menu-item')).toHaveText(['Open', 'Open in editor', 'Copy path', 'Copy relative path', 'Show in folder'])
+    await p.keyboard.press('Escape')
+    await expect(files.locator('.file-menu')).toHaveCount(0)
+    // La pestaña del panel y las carpetas abiertas se recuerdan.
+    await p.locator('.panel-tabs button', { hasText: 'Artifacts' }).click()
+    await expect(p.locator('.artifact-list')).toBeVisible()
+    await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
+    await expect(row('main.tf')).toBeVisible()
   })
 })
 

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron'
-import type { Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, Session, Settings, StoreState, HandoffState } from '../shared/types'
+import type { Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo } from '../shared/types'
 
 function on<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
   const listener = (_e: IpcRendererEvent, ...args: unknown[]) => cb(...(args as T))
@@ -97,6 +97,15 @@ const api = {
   writeDoc: (path: string, text: string, mtime: number | null): Promise<{ text: string; mtime: number }> =>
     ipcRenderer.invoke('doc:write', path, text, mtime),
   onDocChanged: (cb: (path: string, doc: { text: string; mtime: number } | null) => void) => on('doc:changed', cb),
+  // Cualquier archivo de texto, para el visor de solo lectura (vigilado con watchDoc, como los .md).
+  readFile: (path: string): Promise<{ text: string; mtime: number }> => ipcRenderer.invoke('file:read', path),
+
+  // Panel Files: árbol de la carpeta de la sesión (rutas relativas a ella).
+  listFiles: (id: string, rel: string): Promise<FileEntry[]> => ipcRenderer.invoke('files:list', id, rel),
+  gitInfo: (id: string): Promise<GitInfo | null> => ipcRenderer.invoke('files:git', id),
+  findFiles: (id: string, query: string): Promise<string[]> => ipcRenderer.invoke('files:find', id, query),
+  watchFiles: (id: string, rels: string[]): Promise<void> => ipcRenderer.invoke('files:watch', id, rels),
+  onFilesChanged: (cb: (id: string) => void) => on('files:changed', cb),
 
   // Zoom de toda la ventana (el del chat se hace en el renderer).
   setZoomFactor: (factor: number) => webFrame.setZoomFactor(factor),

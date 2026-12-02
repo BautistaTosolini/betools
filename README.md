@@ -67,7 +67,10 @@ Zoom starts at 110% for the window and 90% for the chat; Ctrl+0 and Ctrl+Shift+0
 
 ### Artifacts and Markdown editor
 
-- The right panel lists the files Claude created or edited in the session.
+- The right panel has two tabs:
+  - **Artifacts** lists the files Claude created or edited in the session.
+  - **Files** shows the session folder as a tree, with the git branch and the changes of each file and folder,
+    and a search by name. Files that are not Markdown open in a read-only tab with syntax colors.
 - Documents have an outline on the right, as in Notion: hover it to see the `#`, `##` and `###` titles and click
   one to jump to it.
 - Code blocks show colors by language (` ```hcl `, ` ```yaml `, ` ```bash `…), in documents and in Rendered. In
