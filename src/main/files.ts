@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
-import { lstatSync, readdirSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, watch, type FSWatcher } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { FileChange, FileEntry, GitFile, GitInfo } from '../shared/types'
 
 // Árbol de archivos de la carpeta de una sesión (panel Files): listado de a una carpeta, estado de git y búsqueda
@@ -111,6 +111,25 @@ const lineCount = (abs: string): number => {
     return buf.length && buf[buf.length - 1] !== 10 ? n + 1 : n
   } catch {
     return 0
+  }
+}
+
+// Contenido de un archivo en HEAD, para comparar en el editor. Sin texto: 'not-git' (fuera de un repo, o git no
+// está instalado) o 'new-file' (no está en HEAD: sin seguir, o un repo sin commits).
+export async function headContent(path: string): Promise<{ text: string } | { text: null; reason: 'not-git' | 'new-file' }> {
+  let real: string
+  let top: string
+  try {
+    real = realpathSync(path)
+    top = realpathSync((await git(dirname(real), ['rev-parse', '--show-toplevel'])).trim())
+  } catch {
+    return { text: null, reason: 'not-git' }
+  }
+  const rel = relative(top, real).split(sep).join('/')
+  try {
+    return { text: await git(top, ['show', `HEAD:${rel}`]) }
+  } catch {
+    return { text: null, reason: 'new-file' }
   }
 }
 

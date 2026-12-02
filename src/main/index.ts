@@ -20,8 +20,8 @@ import { DailyTokenCounter, StatusLineWatcher } from './usage'
 import { INTERRUPTED } from './transcript-parser'
 import { listSlashCommandsFull } from './slash-commands'
 import { awsProfiles, EnvExistsError, LocalSecrets, moveEnv, resolveEnv, resolveRef, validateName } from './secrets'
-import { readAny, readDoc, writeDoc } from './docs'
-import { ChangeTracker, FileWatcher, findFiles, gitInfo, listDir } from './files'
+import { readAny, readDoc, writeDoc, writeText } from './docs'
+import { ChangeTracker, FileWatcher, findFiles, gitInfo, headContent, listDir } from './files'
 import { contextMenuTemplate } from './context-menu'
 import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Session, SessionMeta, SessionStatus, Settings } from '../shared/types'
 
@@ -721,6 +721,10 @@ function registerIpc(): void {
   })
   ipcMain.handle('doc:read', (_e, path: string) => readDoc(path))
   ipcMain.handle('file:read', (_e, path: string) => readAny(path))
+  ipcMain.handle('file:write', (_e, path: string, text: string, mtime: number | null) =>
+    writeText(String(path), String(text), typeof mtime === 'number' ? mtime : null)
+  )
+  ipcMain.handle('file:head', (_e, path: string) => headContent(String(path)))
 
   // Panel Files: rutas relativas a la carpeta de la sesión.
   const cwdOf = (id: string): string => {

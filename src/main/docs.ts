@@ -16,14 +16,21 @@ export function readDoc(path: string): { text: string; mtime: number } {
   return { text: readFileSync(path, 'utf8'), mtime: st.mtimeMs }
 }
 
-// Guarda un .md editado en el visor. `expected` es el mtime de la versión que se editaba: si el archivo cambió
-// después (p. ej. Claude lo editó), no se pisa y el error empieza con CONFLICT:. Con null se guarda igual (la
-// interfaz lo usa tras confirmar que se reemplaza). Devuelve la versión guardada, como readDoc.
-export function writeDoc(path: string, text: string, expected: number | null): { text: string; mtime: number } {
-  if (!DOC_EXTS.has(extname(path).toLowerCase())) throw new Error('Only Markdown files can be edited in betools.')
-  if (Buffer.byteLength(text, 'utf8') > DOC_MAX) throw new Error('The document is too large to save (over 5 MB).')
+// Escritura atómica con control de conflicto, común a writeDoc y writeText. `expected` es el mtime de la versión
+// que se editaba: si el archivo cambió después (p. ej. Claude lo editó), no se pisa y el error empieza con
+// CONFLICT:. Con null se guarda igual (la interfaz lo usa tras confirmar que se reemplaza). Con `create`, un
+// archivo que ya no existe se vuelve a crear (el editor de código conserva el búfer de un archivo borrado).
+function atomicWrite(path: string, text: string, expected: number | null, create = false): void {
   // Se escribe en el destino real: si es un symlink, el link sigue apuntando al mismo archivo.
-  const real = realpathSync(path)
+  let real: string
+  try {
+    real = realpathSync(path)
+  } catch (e) {
+    if (!create || (e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+    if (expected !== null) throw new Error(`${DOC_CONFLICT} The file was deleted from disk since you started editing.`)
+    writeFileSync(path, text, 'utf8')
+    return
+  }
   const st = statSync(real)
   if (!st.isFile()) throw new Error(`Not a file: ${path}`)
   // Tolerancia de 1 ms: el mtime viaja como número de JS.
@@ -41,6 +48,13 @@ export function writeDoc(path: string, text: string, expected: number | null): {
     rmSync(tmp, { force: true })
     throw e
   }
+}
+
+// Guarda un .md editado en el visor. Devuelve la versión guardada, como readDoc.
+export function writeDoc(path: string, text: string, expected: number | null): { text: string; mtime: number } {
+  if (!DOC_EXTS.has(extname(path).toLowerCase())) throw new Error('Only Markdown files can be edited in betools.')
+  if (Buffer.byteLength(text, 'utf8') > DOC_MAX) throw new Error('The document is too large to save (over 5 MB).')
+  atomicWrite(path, text, expected)
   return readDoc(path)
 }
 
@@ -55,6 +69,13 @@ export function readText(path: string): { text: string; mtime: number } {
   const buf = readFileSync(path)
   if (buf.subarray(0, 8000).includes(0)) throw new Error('This is a binary file. Open it with its app.')
   return { text: buf.toString('utf8'), mtime: st.mtimeMs }
+}
+
+// Guarda un archivo de texto editado en el editor de código (cualquier extensión, hasta 2 MB).
+export function writeText(path: string, text: string, expected: number | null): { text: string; mtime: number } {
+  if (Buffer.byteLength(text, 'utf8') > TEXT_MAX) throw new Error('The file is too large to save (over 2 MB). Edit it in your editor.')
+  atomicWrite(path, text, expected, true)
+  return readText(path)
 }
 
 // Lectura según el tipo: Markdown con el visor de documentos, el resto como texto.
