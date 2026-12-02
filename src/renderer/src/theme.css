@@ -823,3 +823,4 @@ button.danger.solid { background: var(--danger); border-color: var(--danger); co
 .artifact:hover .artifact-actions { opacity: 1; pointer-events: auto; }
 .artifact-actions .icon-btn { width: 24px; height: 24px; border-radius: 5px; }
 .artifact-actions .icon-btn:hover { background: var(--selected); color: var(--text); }
+.seg .btn-sm.unavailable { opacity: 0.55; }

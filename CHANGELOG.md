@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [0.21.1] - 2026-12-02
+
+### Fixed
+
+- A Markdown file stuck in Source: when the visual editor could not keep a file intact once (for example, while
+  Claude was still writing it), the tab stayed in Source even after the file was fine. Now it checks again when
+  the file changes on disk, when you start editing and when you click **Visual**, which is no longer disabled (it
+  says why when it still can't).
+
 ## [0.21.0] - 2026-12-02
 
 ### Added
@@ -452,6 +461,7 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
+[0.21.1]: https://github.com/BautistaTosolini/betools/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/BautistaTosolini/betools/compare/v0.20.10...v0.21.0
 [0.20.10]: https://github.com/BautistaTosolini/betools/compare/v0.20.9...v0.20.10
 [0.20.9]: https://github.com/BautistaTosolini/betools/compare/v0.20.8...v0.20.9

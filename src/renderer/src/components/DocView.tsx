@@ -126,6 +126,8 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
             // Cambio real en disco. Sin cambios propios, el borrador lo sigue; con cambios, se avisa.
             if (cur.text === known) {
               setDraft({ text: d.text, base: d.mtime })
+              // El archivo nuevo se vuelve a revisar para el modo Visual (antes pudo estar a medio escribir).
+              setNoVisual(null)
               setReload((n) => n + 1)
             } else if (cur.base !== null) setConflict(true)
           }
@@ -158,6 +160,7 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
     captureAnchor()
     setDraft({ text, base: updated })
     setConflict(false)
+    setNoVisual(null)
     setReload((n) => n + 1)
     if (effective === 'source') requestAnimationFrame(() => editorRef.current?.focus())
   }
@@ -171,7 +174,9 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
     } catch {
       /* solo es una preferencia */
     }
-    // El borrador es el mismo en los dos modos; el editor visual se recarga con él.
+    // El borrador es el mismo en los dos modos; el editor visual se recarga con él y vuelve a revisar si puede
+    // editarlo (un "no se puede" viejo no queda pegado a la pestaña).
+    if (m === 'visual') setNoVisual(null)
     setReload((n) => n + 1)
     if (m === 'source') requestAnimationFrame(() => editorRef.current?.focus())
   }
@@ -366,9 +371,8 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
           <>
             <div className="seg" role="group" aria-label="Editing mode">
               <button
-                className={`btn-sm ${effective === 'visual' ? 'on' : ''}`}
-                disabled={!!noVisual}
-                title={noVisual ?? `Edit on the rendered document. ${FORMAT_KEYS}`}
+                className={`btn-sm ${effective === 'visual' ? 'on' : ''} ${noVisual ? 'unavailable' : ''}`}
+                title={noVisual ? `${noVisual} Click to check again.` : `Edit on the rendered document. ${FORMAT_KEYS}`}
                 onClick={() => setMode('visual')}
               >
                 Visual

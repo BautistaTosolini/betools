@@ -1524,6 +1524,24 @@ test.describe('Markdown viewer: editing', () => {
     await expect.poll(() => src.evaluate((el) => el.scrollTop)).toBe(900)
   })
 
+  test('a file that cannot be edited in Visual gets checked again when it changes or when you click Visual', async () => {
+    // A medio escribir (con CRLF) no se puede editar en Visual: queda en Source y lo dice.
+    const { p, file } = await openDoc('# Plan\r\n\r\nDraft.\r\n')
+    await expect(p.locator('.doc-bar .seg button.on')).toHaveText('Source')
+    await expect(p.locator('.doc-bar .seg button', { hasText: 'Visual' })).toHaveClass(/unavailable/)
+    await expect(p.locator('.doc-bar .seg button', { hasText: 'Visual' })).toBeEnabled()
+    await p.locator('.doc-bar .seg button', { hasText: 'Visual' }).click()
+    await expect(p.locator('.doc-note')).toContainText('Windows line endings')
+    // Claude termina de escribirlo: ya se puede, sin cerrar la pestaña.
+    writeFileSync(file, '# Plan\n\nDone.\n')
+    await expect(p.locator('.doc-bar .seg button.on')).toHaveText('Visual', { timeout: 8000 })
+    await expect(rich(p).locator('p')).toHaveText('Done.')
+    await expect(p.locator('.doc-note')).toHaveCount(0)
+    await p.locator('.doc-bar .seg button', { hasText: /^Source$/ }).click()
+    await p.locator('.doc-bar .seg button', { hasText: 'Visual' }).click()
+    await expect(rich(p).locator('h1')).toHaveText('Plan')
+  })
+
   test('Visual mode is the default and edits the rendered document; untouched parts stay byte-identical', async () => {
     const { p, file } = await openDoc(STYLED)
     await expect(p.locator('.doc-bar .seg button.on')).toHaveText('Visual')
@@ -1694,7 +1712,11 @@ test.describe('Markdown viewer: editing', () => {
     const { p } = await openDoc('# H\n\n<details>\n<summary>más</summary>\n\nhola\n</details>\n')
     await expect(p.locator('.doc-note')).toContainText('raw HTML')
     await expect(p.locator('textarea.doc-editor')).toBeVisible()
-    await expect(p.locator('.doc-bar .seg button', { hasText: /^Visual$/ })).toBeDisabled()
+    // Se puede volver a intentar: sigue sin poder, y lo dice.
+    await expect(p.locator('.doc-bar .seg button', { hasText: /^Visual$/ })).toHaveClass(/unavailable/)
+    await p.locator('.doc-bar .seg button', { hasText: /^Visual$/ }).click()
+    await expect(p.locator('textarea.doc-editor')).toBeVisible()
+    await expect(p.locator('.doc-note')).toContainText('raw HTML')
   })
 })
 
