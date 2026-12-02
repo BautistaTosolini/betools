@@ -604,11 +604,19 @@ button.danger.solid { background: var(--danger); border-color: var(--danger); co
 .file-empty { height: 22px; line-height: 22px; color: var(--muted); font-style: italic; }
 .file-menu { position: fixed; z-index: 50; top: auto; right: auto; min-width: 190px; }
 
-/* Visor de solo lectura */
-.code-body { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 10px 0 24px; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; color: var(--text); background: transparent; }
-.code-line { display: flex; }
-.code-num { flex: none; width: 52px; padding-right: 14px; text-align: right; color: #4d4d56; user-select: none; }
-.code-text { white-space: pre; padding-right: 24px; }
+/* Editor de código (Monaco) */
+.code-view { background: var(--card); }
+.code-monaco { flex: 1; min-height: 0; position: relative; }
+.code-lang { width: auto; max-width: 130px; padding: 0 4px; cursor: pointer; }
+.code-pos { font-size: 11px; white-space: nowrap; }
+.code-diffbar { gap: 8px; }
+.code-diffbar > .seg { flex: none; }
+.code-stat { font-family: var(--mono); font-size: 11.5px; white-space: nowrap; }
+.code-stat .add { color: var(--ok); }
+.code-stat .del { color: var(--danger); }
+.doc-conflict strong { font-weight: 600; white-space: nowrap; }
+.doc-dirty { color: var(--working); font-size: 11px; line-height: 1; }
+.code-view .monaco-editor { --vscode-font-family: inherit; }
 
 /* Bloques de código con colores según el lenguaje (vista y editor visual) */
 .tok-comment { color: #6f7a87; font-style: italic; }

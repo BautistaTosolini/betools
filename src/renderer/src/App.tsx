@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Folder, HandoffState, SavedCommand, SessionStatus, Session } from '../../shared/types'
 import { Sidebar } from './components/Sidebar'
 import { TerminalView } from './components/TerminalView'
@@ -12,8 +12,10 @@ import { UsageBar } from './components/UsageBar'
 import { ConversationView } from './components/ConversationView'
 import { ZoomControl } from './components/ZoomControl'
 import { DocView } from './components/DocView'
-import { CodeView } from './components/CodeView'
+import { closeEditor, isDirty, requestDiff, useDirtyPaths } from './editor-dirty'
 import { FilesPanel } from './components/FilesPanel'
+// El editor de código (Monaco) pesa: se carga la primera vez que se abre un archivo que no es Markdown.
+const CodeEditor = lazy(() => import('./components/CodeEditor').then((m) => ({ default: m.CodeEditor })))
 import logo from './assets/logo.svg'
 import { stepZoom, zoomKeyDir } from './zoom'
 import { getDraft, setDraft } from './drafts'
@@ -124,7 +126,10 @@ export function App() {
     setDocs((d) => ((d[id] ?? []).includes(path) ? d : { ...d, [id]: [...(d[id] ?? []), path] }))
     setTabs((t) => ({ ...t, [id]: `doc:${path}` }))
   }
-  const closeDoc = (id: string, path: string) => {
+  const closeDoc = async (id: string, path: string) => {
+    // Con cambios sin guardar en el editor de código se confirma antes de cerrar.
+    if (isDirty(path) && !(await ask(`Close ${docName(path)}?\n\nIts unsaved changes will be lost.`, { ok: 'Discard and close', danger: true }))) return
+    closeEditor(path)
     const list = docs[id] ?? []
     const i = list.indexOf(path)
     const rest = list.filter((p) => p !== path)
@@ -134,6 +139,7 @@ export function App() {
       t[id] === `doc:${path}` ? { ...t, [id]: rest.length ? (`doc:${rest[Math.min(i, rest.length - 1)]}` as Tab) : 'rendered' } : t
     )
   }
+  const dirtyDocs = useDirtyPaths()
   const [shellOpen, setShellOpen] = useState<Set<string>>(new Set())
   // Diálogo de comandos abierto, con la carpeta que muestra (null: solo los globales).
   const [commandsFor, setCommandsFor] = useState<{ folder: Folder | null } | null>(null)
@@ -563,6 +569,7 @@ export function App() {
                   >
                     <span className="doc-icon">{docIcon(p)}</span>
                     <span className="doc-tab-name">{docName(p)}</span>
+                    {dirtyDocs.has(p) && <span className="doc-dirty" title="Unsaved changes">●</span>}
                     <button
                       className="doc-close"
                       title="Close (Ctrl+W)"
@@ -637,7 +644,9 @@ export function App() {
                     onOpenDoc={(np) => openDoc(selected.id, np)}
                   />
                 ) : (
-                  <CodeView key={selected.id + p} path={p} cwd={selected.cwd} visible={tabOf(selected.id) === `doc:${p}`} />
+                  <Suspense key={selected.id + p} fallback={null}>
+                    <CodeEditor path={p} cwd={selected.cwd} visible={tabOf(selected.id) === `doc:${p}`} />
+                  </Suspense>
                 )
               ))}
             {selected && (
@@ -680,6 +689,11 @@ export function App() {
               switcher={rightSwitcher}
               onCollapse={() => setRightOpen(false)}
               onOpenFile={(p) => selected && openDoc(selected.id, p)}
+              onOpenDiff={(p) => {
+                if (!selected) return
+                openDoc(selected.id, p)
+                requestDiff(p)
+              }}
             />
           ) : (
             <ArtifactsPanel
