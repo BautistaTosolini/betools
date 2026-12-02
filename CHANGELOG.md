@@ -14,6 +14,9 @@ no tag or release.
   Claude was still writing it), the tab stayed in Source even after the file was fine. Now it checks again when
   the file changes on disk, when you start editing and when you click **Visual**, which is no longer disabled (it
   says why when it still can't).
+- Sublists indented 2 spaces under a numbered item (`2. Item` then `  - detail`) showed as a separate bullet list
+  in the document view, in the Source preview and in Rendered, while the Visual editor nested them. They now
+  show nested everywhere; the file is not changed.
 
 ## [0.21.0] - 2026-12-02
 

@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { Marked } from 'marked'
+import { lenientLists } from '../md-lenient'
 import DOMPurify from 'dompurify'
 import { highlightLang, langLabel } from '../highlight'
 
@@ -40,7 +41,7 @@ function codeBlock(text: string, lang: string): string {
 }
 
 function toHtml(markdown: string): string {
-  const raw = md.parse(markdown, { async: false }) as string
+  const raw = md.parse(lenientLists(markdown), { async: false }) as string
   return DOMPurify.sanitize(raw, { FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'], ADD_ATTR: ['data-src', 'data-local-src', 'data-alt'] })
 }
 
