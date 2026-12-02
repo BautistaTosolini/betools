@@ -1,5 +1,6 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -38,6 +39,40 @@ Goal: every service answers \`GET /healthz\` and the load balancer stops sending
 \`\`\`bash
 curl -s localhost:8080/healthz
 \`\`\`
+`
+
+const TF = `# Target group of the API gateway behind the internal load balancer.
+resource "aws_lb_target_group" "gateway" {
+  name        = "acme-api-gateway"
+  port        = 8080
+  protocol    = "HTTP"
+  target_type = "ip"
+  vpc_id      = var.vpc_id
+
+  health_check {
+    path                = "/"
+    interval            = 30
+    healthy_threshold   = 3
+    unhealthy_threshold = 3
+  }
+
+  tags = {
+    Team    = "platform"
+    Service = "api-gateway"
+  }
+}
+`
+const TF_NEW = TF.replace('path                = "/"', 'path                = "/healthz"\n    matcher             = "200"').replace('interval            = 30', 'interval            = 15') + `
+resource "aws_cloudwatch_metric_alarm" "gateway_unhealthy" {
+  alarm_name          = "acme-api-gateway-unhealthy"
+  comparison_operator = "LessThanThreshold"
+  metric_name         = "HealthyHostCount"
+  namespace           = "AWS/ApplicationELB"
+  threshold           = 2
+  evaluation_periods  = 3
+  period              = 60
+  statistic           = "Minimum"
+}
 `
 
 function transcript(id: string, cwd: string): string {
@@ -97,6 +132,14 @@ async function demo(): Promise<{ page: Page; log: string; root: string; statusLi
   writeFileSync(join(dirs.gateway, 'src', 'routes', 'health.ts'), 'export const health = {}\n')
   writeFileSync(join(dirs.gateway, 'src', 'server.ts'), 'app.use(health)\n')
   writeFileSync(join(dirs.pipeline, 'README.md'), '# Data pipeline\n')
+  // Terraform del gateway en git, con un cambio sin commitear: para el editor y su vista de diferencias.
+  mkdirSync(join(dirs.gateway, 'infra'), { recursive: true })
+  writeFileSync(join(dirs.gateway, 'infra', 'main.tf'), TF)
+  const git = (...a: string[]) => execFileSync('git', ['-C', dirs.gateway, ...a], { stdio: 'pipe' })
+  git('init', '-q', '-b', 'main')
+  git('-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', 'add', '.')
+  git('-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', 'commit', '-q', '-m', 'init')
+  writeFileSync(join(dirs.gateway, 'infra', 'main.tf'), TF_NEW)
   writeFileSync(log, '')
   const now = Date.now()
   const ago = (min: number) => new Date(now - min * 60_000).toISOString()
@@ -228,6 +271,22 @@ test('README screenshots', async () => {
   await shot(p, 'files')
   await expect(p.locator('.composer textarea')).toBeEnabled()
   await p.waitForTimeout(3000)
+
+  // Editor de código (como VS Code) y su vista de diferencias contra git.
+  const fileRow = (name: string) => p.locator('aside.files .file-tree .file-row', { has: p.locator('.file-name', { hasText: new RegExp(`^${name.replace('.', '\\.')}$`) }) }).first()
+  await fileRow('infra').click()
+  await fileRow('main.tf').click()
+  await expect(p.locator('.code-view:visible .monaco-editor')).toBeVisible()
+  await p.locator('.code-view:visible .monaco-editor .view-lines').click()
+  await p.keyboard.press('Control+End')
+  await p.waitForTimeout(600)
+  await shot(p, 'code-editor')
+  await p.locator('.code-view:visible .doc-bar button', { hasText: /^Diff$/ }).click()
+  await expect(p.locator('.code-stat')).toContainText('+', { timeout: 10_000 })
+  await p.waitForTimeout(600)
+  await shot(p, 'code-diff')
+  await p.locator('.code-view:visible .doc-bar button', { hasText: /^Diff$/ }).click()
+  await tab(p, 'Rendered')
   await p.locator('.panel-tabs button', { hasText: 'Artifacts' }).click()
 
   // Visor de Markdown y edición visual.

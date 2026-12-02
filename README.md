@@ -6,7 +6,7 @@ Each session runs the real `claude` CLI. Slash commands, skills, permissions, MC
 
 - a readable view of the conversation;
 - the files Claude wrote;
-- a Markdown editor;
+- a Markdown editor and a code editor like VS Code's;
 - environment variables per folder and per session.
 
 > The screenshots use fictional data: the clients (Acme, Initech), sessions, variables and conversation are made up.
@@ -79,6 +79,25 @@ The **Files** tab of the right panel shows the session folder as a tree, live:
 - Each file and folder also shows its git changes against HEAD and the branch.
 
 ![Files panel following what Claude reads, inside and outside the session folder](docs/screenshots/files.png)
+
+### Code editor, like VS Code
+
+Files that are not Markdown (`.tf`, `.json`, `.yaml`, `Dockerfile`, scripts…) open in an editor tab built on
+Monaco, the editor behind VS Code:
+
+- Syntax colors by language (with a picker), multiple cursors (`Ctrl+D`), move and copy lines (`Alt+↑/↓`,
+  `Shift+Alt+↓`), comment (`Ctrl+/`), find and replace, go to line (`Ctrl+G`), command palette (`F1`), folding.
+  JSON is validated as you type.
+- `Ctrl+S` saves. A ● marks unsaved changes, and closing the tab asks first. If Claude changes the file on disk,
+  the editor follows it when you have no edits, and asks (**Compare**, **Reload**, **Keep mine**) when you do: it
+  never overwrites silently.
+- **Diff** compares with git **HEAD**, with the file as it was when you **opened** it (what Claude changed
+  meanwhile) or, in a conflict, with the **disk**; side by side or inline, and the right side stays editable.
+  Right-click a changed file in the Files panel for **Open diff**.
+
+![Terraform file in the code editor](docs/screenshots/code-editor.png)
+
+![Diff against git HEAD](docs/screenshots/code-diff.png)
 
 ### Artifacts and Markdown editor
 
