@@ -118,7 +118,9 @@ const api = {
   writeClipboard: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
   saveAttachment: (bytes: Uint8Array, mime: string): Promise<string> => ipcRenderer.invoke('attachments:save', bytes, mime),
   // Imagen local de una respuesta de Claude, como data URL.
-  readImage: (path: string): Promise<string> => ipcRenderer.invoke('image:read', path)
+  readImage: (path: string): Promise<string> => ipcRenderer.invoke('image:read', path),
+  // Carpeta personal, para mostrar rutas con ~.
+  home: ipcRenderer.sendSync('app:home') as string
 }
 
 contextBridge.exposeInMainWorld('clawhip', api)

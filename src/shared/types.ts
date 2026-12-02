@@ -151,6 +151,13 @@ export interface ConversationItem {
 }
 
 // Llamada a una herramienta con su resultado (el ítem se actualiza cuando llega el resultado).
+export type ToolFileKind = 'read' | 'edit' | 'write' | 'search'
+export interface ToolFile {
+  path: string
+  kind: ToolFileKind
+  dir?: boolean
+}
+
 export interface ToolCall {
   id: string
   name: string
@@ -160,6 +167,8 @@ export interface ToolCall {
   done: boolean
   // Edit/MultiEdit: cambios como texto viejo → nuevo
   edits?: { old: string; new: string }[]
+  // Archivos y carpetas que toca (rutas absolutas): para mostrar en el panel Files qué está leyendo o cambiando.
+  files?: ToolFile[]
 }
 
 // Comando o skill para el autocompletado de "/" en Rendered.

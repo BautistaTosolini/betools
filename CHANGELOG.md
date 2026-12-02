@@ -15,6 +15,15 @@ no tag or release.
   the changes against HEAD (`+12 -3`, `M`, `U` for new files, `D`), dims what git ignores and hides `.git`.
   Folders open one at a time and stay open; the tree follows changes on disk. Hovering a row shows its date.
 - Search files by name in the Files panel; Enter opens the first match.
+- The Files panel shows what Claude is doing with files, live: the file it is reading, editing, writing or
+  searching gets a pulsing **Reading** / **Editing** / **Writing** / **Searching** badge, and its folders open down
+  to it (**◉ Follow**, on by default; click to stop). Afterwards the row keeps a **Read ×3** / **Edited** tag with
+  how long ago. A line at the top says what Claude is on now (or the last thing it touched); click it to jump there.
+  It reads Claude's tools (Read, Edit, Write, Grep, Glob) and the files a Bash command reads or writes (`cat`,
+  `sed`, `grep`, redirections…).
+- Files Claude reads or changes **outside the session folder** show under **Outside <folder>**, as a tree of only
+  what it touched (`~` for the home folder).
+- **Activity** (was **Changes**) also lists what Claude read, under **Read by Claude**; **Clear** resets both.
 - Files that are not Markdown open in a read-only tab with syntax colors and line numbers, which follows
   changes on disk. Markdown files still open in the document viewer.
 - Right-click on a file or folder: **Open**, **Open in editor**, **Copy path**, **Copy relative path** and

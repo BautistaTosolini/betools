@@ -698,6 +698,9 @@ function registerIpc(): void {
     return file
   })
   // Imagen local de una respuesta (Markdown ![](ruta)): solo imágenes, hasta 10 MB, como data URL.
+  ipcMain.on('app:home', (e) => {
+    e.returnValue = homedir()
+  })
   ipcMain.handle('image:read', (_e, ref: string) => {
     let path = String(ref)
     if (path.startsWith('file://')) path = decodeURIComponent(new URL(path).pathname)

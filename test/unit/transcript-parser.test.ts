@@ -305,7 +305,7 @@ describe('tool use / result', () => {
   it('tool_use creates a tool item not done', () => {
     const p = parse(tu('t1', 'Read', { file_path: '/a/b.ts' }))
     expect(p.items[0]).toMatchObject({ kind: 'tool', text: 'Read: /a/b.ts' })
-    expect(p.items[0].tool).toEqual({ id: 't1', name: 'Read', input: '/a/b.ts', done: false, edits: undefined })
+    expect(p.items[0].tool).toEqual({ id: 't1', name: 'Read', input: '/a/b.ts', done: false, edits: undefined, files: [{ path: '/a/b.ts', kind: 'read' }] })
   })
 
   it('Bash input is formatted "# description\\ncommand"', () => {

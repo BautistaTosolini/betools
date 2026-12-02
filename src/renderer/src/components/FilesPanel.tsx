@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { FileChange, FileEntry, GitFile, GitInfo, Session } from '../../../shared/types'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { ConversationItem, FileChange, FileEntry, GitFile, GitInfo, Session } from '../../../shared/types'
+import { ACT_DONE, ACT_LIVE, fileActivity, isLive, outsideTree, shortPath, type OutNode, type Touch } from '../file-activity'
 
 const api = window.clawhip
 
@@ -142,6 +143,32 @@ function ChangePill({ c, now }: { c: FileChange; now: number }) {
   )
 }
 
+// Qué está haciendo Claude con la ruta: en vivo ("Reading", con un punto que late) o lo último que hizo ("Read ×3").
+function ActBadge({ t, now }: { t: Touch; now: number }) {
+  const all = [...t.kinds].map((k) => ACT_DONE[k].toLowerCase()).join(', ')
+  if (isLive(t, now))
+    return (
+      <span className={`act-live k-${t.kind}`} title={`Claude: ${ACT_LIVE[t.kind].toLowerCase()} now`}>
+        <i />
+        {ACT_LIVE[t.kind]}
+      </span>
+    )
+  return (
+    <span className="chg-tag" title={`Claude ${all} · ${t.count} time${t.count === 1 ? '' : 's'} · last ${fmtDate(t.at)}`}>
+      <span className={`act-tag k-${t.kind}`}>
+        {ACT_DONE[t.kind]}
+        {t.count > 1 && <small> ×{t.count}</small>}
+      </span>
+      <span className="chg-ago">{ago(t.at, now)}</span>
+    </span>
+  )
+}
+
+const home = (api as { home?: string }).home ?? ''
+const followKey = 'filesFollow'
+// Desde cuándo se muestra lo que hizo Claude, por sesión (Clear lo mueve a ese momento).
+const activitySince = new Map<string, number>()
+
 const coll = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 type Row = FileEntry & { ghost?: boolean }
 
@@ -162,6 +189,28 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
   const [now, setNow] = useState(() => Date.now())
   const openRef = useRef(open)
   openRef.current = open
+  const [items, setItems] = useState<ConversationItem[] | null>(null)
+  const [since, setSince] = useState(0)
+  const [follow, setFollowState] = useState(() => {
+    try {
+      return localStorage.getItem(followKey) !== '0'
+    } catch {
+      return true
+    }
+  })
+  const setFollow = (v: boolean) => {
+    setFollowState(v)
+    try {
+      localStorage.setItem(followKey, v ? '1' : '0')
+    } catch {
+      // sin storage: vale hasta cerrar la app
+    }
+  }
+  const [outClosed, setOutClosed] = useState<Set<string>>(new Set())
+  const [reveal, setReveal] = useState<string | null>(null)
+  // Lo que pasó antes de abrir el panel no abre carpetas: solo lo nuevo.
+  const seenAt = useRef(Date.now())
+  const treeRef = useRef<HTMLUListElement>(null)
 
   const setOpen = (next: Set<string>) => {
     setOpenState(next)
@@ -222,6 +271,25 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
     }
   }, [id, cwd, reloadAll])
 
+  // La conversación de la sesión: de ahí sale qué leyó, editó o buscó Claude.
+  useEffect(() => {
+    setItems(null)
+    setOutClosed(new Set())
+    setReveal(null)
+    seenAt.current = Date.now()
+    setSince(id ? (activitySince.get(id) ?? 0) : 0)
+    if (!id) return
+    let alive = true
+    api.getConversation(id).then((list) => alive && setItems(list))
+    const off = api.onConversation((sid, start, add) => {
+      if (sid === id) setItems((prev) => (prev === null ? prev : [...prev.slice(0, start), ...add]))
+    })
+    return () => {
+      alive = false
+      off()
+    }
+  }, [id])
+
   // Los cambios en carpetas cerradas (que no se vigilan) se buscan cada 3 s; el "hace X" se refresca con eso.
   useEffect(() => {
     if (!id) return
@@ -275,6 +343,88 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
     }
     return out
   }, [changes])
+  const touches = useMemo(() => fileActivity(items, since), [items, since])
+  const inCwd = (p: string) => !!cwd && (p === cwd || p.startsWith(cwd + '/'))
+  const liveList = useMemo(() => [...touches.values()].filter((t) => isLive(t, now)).sort((a, b) => b.at - a.at), [touches, now])
+  const lastTouch = useMemo(() => [...touches.values()].reduce<Touch | null>((m, t) => (!m || t.at > m.at ? t : m), null), [touches])
+  // Carpetas con algo en vivo adentro: un punto que late aunque estén cerradas.
+  const liveDirs = useMemo(() => {
+    const out = new Map<string, Touch>()
+    for (const t of liveList) {
+      let p = t.path
+      for (let i = p.lastIndexOf('/'); i > 0; i = p.lastIndexOf('/')) {
+        p = p.slice(0, i)
+        if (!out.has(p)) out.set(p, t)
+      }
+    }
+    return out
+  }, [liveList])
+  const outside = useMemo(
+    () => outsideTree([...touches.values()].filter((t) => !inCwd(t.path)).map((t) => ({ path: t.path, dir: t.dir })), home),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [touches, cwd]
+  )
+  const outsideCount = useMemo(() => [...touches.values()].filter((t) => !inCwd(t.path)).length, [touches, cwd]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Mientras hay algo en vivo, el reloj corre más rápido para que el "Reading" se apague a tiempo.
+  useEffect(() => {
+    if (!liveList.length) return
+    const t = setTimeout(() => setNow(Date.now()), 400)
+    return () => clearTimeout(t)
+  }, [liveList, now])
+
+  // Abre las carpetas hasta llegar a la ruta y la deja a la vista.
+  const revealPath = useCallback(
+    (path: string, user = false) => {
+      if (user) {
+        setView('tree')
+        setQuery('')
+      }
+      if (inCwd(path)) {
+        const rel = path.slice(cwd.length + 1)
+        const parts = rel.split('/')
+        const want = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'))
+        const cur = openRef.current
+        if (want.some((d) => !cur.has(d))) {
+          const next = new Set(cur)
+          for (const d of want) {
+            if (!next.has(d)) load(d)
+            next.add(d)
+          }
+          openRef.current = next
+          setOpenState(next)
+          if (cwd) saveOpen(cwd, next)
+        }
+      } else {
+        setOutClosed((c) => {
+          const drop = [...c].filter((d) => path.startsWith(d + '/'))
+          return drop.length ? new Set([...c].filter((d) => !drop.includes(d))) : c
+        })
+      }
+      setReveal(path)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cwd, load]
+  )
+
+  // Seguir a Claude: lo nuevo que toca se abre y se muestra.
+  useEffect(() => {
+    let newest: Touch | null = null
+    for (const t of touches.values()) if (t.at > seenAt.current && (!newest || t.at > newest.at)) newest = t
+    if (!newest) return
+    seenAt.current = newest.at
+    if (follow && view === 'tree' && !query) revealPath(newest.path)
+  }, [touches, follow, view, query, revealPath])
+
+  // Se lleva la fila a la vista cuando ya está dibujada (las carpetas recién abiertas cargan después).
+  useLayoutEffect(() => {
+    if (!reveal) return
+    const el = treeRef.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(reveal)}"]`)
+    if (!el) return
+    el.scrollIntoView({ block: 'nearest' })
+    setReveal(null)
+  }, [reveal, dirs, open, outClosed])
+
   const deleted = useMemo(() => changes.filter((c) => c.kind === 'deleted').map((c) => c.path), [changes])
   // Contenido de una carpeta más lo borrado adentro (filas "fantasma", en rojo y tachadas).
   const childrenOf = (rel: string): Row[] => {
@@ -291,7 +441,8 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
     if (!ghosts.size) return list
     return [...list, ...ghosts.values()].sort((a, b) => (a.dir === b.dir ? coll.compare(a.name, b.name) : a.dir ? -1 : 1))
   }
-  const abs = (rel: string) => (rel ? `${cwd}/${rel}` : cwd)
+  // Las filas de fuera de la carpeta ya traen la ruta absoluta.
+  const abs = (rel: string) => (rel.startsWith('/') ? rel : rel ? `${cwd}/${rel}` : cwd)
 
   const toggle = (rel: string, ghost = false) => {
     const next = new Set(open)
@@ -329,11 +480,15 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
     const counts = e.dir ? dirCounts.get(rel) : undefined
     const kind = e.ghost ? 'deleted' : chg?.kind
     const flash = chg && now - chg.at < FLASH_MS ? `flash-${chg.kind}` : ''
+    const act = touches.get(abs(rel))
+    const live = act && isLive(act, now) ? act : undefined
+    const inside = e.dir && !isOpen ? liveDirs.get(abs(rel)) : undefined
     return (
       <li key={rel}>
         <div
           key={chg ? `${chg.kind}:${chg.at}` : 'same'}
-          className={`file-row ${e.dir ? 'dir' : 'file'} ${look.ignored(rel) ? 'ignored' : ''} ${st ? `s-${st.status}` : a ? 's-M' : ''} ${kind ? `c-${kind}` : counts ? 'c-inside' : ''} ${flash}`}
+          className={`file-row ${e.dir ? 'dir' : 'file'} ${look.ignored(rel) ? 'ignored' : ''} ${st ? `s-${st.status}` : a ? 's-M' : ''} ${kind ? `c-${kind}` : counts ? 'c-inside' : ''} ${flash} ${live ? `live k-${live.kind}` : ''}`}
+          data-path={abs(rel)}
           style={{ paddingLeft: 8 + depth * 14 }}
           title={`${rel}${chg ? `\n${KIND_LABEL[chg.kind]} ${fmtDate(chg.at)}` : e.mtime ? `\nModified ${fmtDate(e.mtime)}` : ''}`}
           onClick={() => (e.dir ? toggle(rel, e.ghost) : !e.ghost && openFile(rel))}
@@ -348,7 +503,9 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
             {e.name}
             {e.link && <span className="file-link"> ↗</span>}
           </span>
-          {!chg && !counts && <span className="file-date">{fmtDate(e.mtime)}</span>}
+          {!chg && !counts && !act && <span className="file-date">{fmtDate(e.mtime)}</span>}
+          {inside && <span className={`act-dot k-${inside.kind}`} title={`Claude: ${ACT_LIVE[inside.kind].toLowerCase()} ${shortPath(inside.path, abs(rel), '')}`} />}
+          {e.dir && act && <ActBadge t={act} now={now} />}
           {e.dir ? (
             counts ? (
               <CountChips c={counts} />
@@ -360,7 +517,7 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
           ) : (
             <>
               {st && <Changes add={st.add} del={st.del} letter={chg ? undefined : letter} />}
-              {chg && <ChangePill c={chg} now={now} />}
+              {live ? <ActBadge t={live} now={now} /> : chg ? <ChangePill c={chg} now={now} /> : act && <ActBadge t={act} now={now} />}
             </>
           )}
         </div>
@@ -378,6 +535,44 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
     )
   }
 
+  // Rutas fuera de la carpeta de la sesión que tocó Claude: solo lo que tocó, con las carpetas abiertas.
+  const outRow = (n: OutNode, depth: number): ReactNode => {
+    const act = touches.get(n.path)
+    const live = act && isLive(act, now) ? act : undefined
+    const isOpen = n.dir && !outClosed.has(n.path)
+    const inside = n.dir && !isOpen ? liveDirs.get(n.path) : undefined
+    return (
+      <li key={n.path}>
+        <div
+          className={`file-row ${n.dir ? 'dir' : 'file'} ${live ? `live k-${live.kind}` : ''}`}
+          data-path={n.path}
+          style={{ paddingLeft: 8 + depth * 14 }}
+          title={n.path}
+          onClick={() => {
+            if (!n.dir) return onOpenFile(n.path)
+            const next = new Set(outClosed)
+            if (next.has(n.path)) next.delete(n.path)
+            else next.add(n.path)
+            setOutClosed(next)
+          }}
+          onContextMenu={(ev) => {
+            ev.preventDefault()
+            setMenu({ x: ev.clientX, y: ev.clientY, rel: n.path, dir: n.dir })
+          }}
+        >
+          <span className="file-chevron">{n.dir && n.children.length ? (isOpen ? '▾' : '▸') : ''}</span>
+          <span className={`file-icon ${n.dir ? 'dir' : ''}`} />
+          <span className="file-name">{n.name}</span>
+          {inside && <span className={`act-dot k-${inside.kind}`} />}
+          {act && <ActBadge t={act} now={now} />}
+        </div>
+        {isOpen && n.children.length > 0 && <ul>{n.children.map((c) => outRow(c, depth + 1))}</ul>}
+      </li>
+    )
+  }
+
+  const reads = useMemo(() => [...touches.values()].filter((t) => t.kinds.has('read') || t.kinds.has('search')).sort((a, b) => b.at - a.at), [touches])
+
   const total = agg.get('')
   const name = cwd.slice(cwd.lastIndexOf('/') + 1) || cwd
 
@@ -386,6 +581,13 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
       <header className="card-header">
         {switcher}
         <span style={{ flex: 1 }} />
+        <button
+          className={`icon-btn follow-btn ${follow ? 'on' : ''}`}
+          title={follow ? 'Following Claude: folders open to show what it reads or changes. Click to stop' : 'Follow Claude: open folders to show what it reads or changes'}
+          onClick={() => setFollow(!follow)}
+        >
+          ◉
+        </button>
         <button className="icon-btn" title="Collapse all folders" disabled={!open.size} onClick={() => setOpen(new Set())}>
           ⊟
         </button>
@@ -402,10 +604,10 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
             <span className="files-root" title={cwd}>
               {name}
             </span>
-            {changes.length > 0 && (
+            {(changes.length > 0 || touches.size > 0) && (
               <>
-                <button className={`btn-sm ghost ${view === 'changes' ? 'on' : ''}`} title={view === 'changes' ? 'Back to the folder tree' : 'Only what changed, by kind'} onClick={() => setView(view === 'changes' ? 'tree' : 'changes')}>
-                  {view === 'changes' ? 'Tree' : 'Changes'}
+                <button className={`btn-sm ghost ${view === 'changes' ? 'on' : ''}`} title={view === 'changes' ? 'Back to the folder tree' : 'What changed and what Claude read, by kind'} onClick={() => setView(view === 'changes' ? 'tree' : 'changes')}>
+                  {view === 'changes' ? 'Tree' : 'Activity'}
                 </button>
                 <button
                   className="btn-sm ghost"
@@ -414,6 +616,9 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
                     if (!id) return
                     setChanges([])
                     setView('tree')
+                    const t = Date.now()
+                    activitySince.set(id, t)
+                    setSince(t)
                     void api.resetFileChanges(id).then(reloadAll)
                   }}
                 >
@@ -442,6 +647,27 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
               <span className="muted">{truncated ? 'Too many files to follow changes' : 'No changes since opened'}</span>
             )}
           </div>
+          {liveList.length > 0 ? (
+            <div className="files-live">
+              {liveList.slice(0, 3).map((t) => (
+                <button key={t.path} className={`files-live-item k-${t.kind}`} title={`${t.path}\nShow it in the tree`} onClick={() => revealPath(t.path, true)}>
+                  <i />
+                  <b>{ACT_LIVE[t.kind]}</b>
+                  <span>{shortPath(t.path, cwd, home)}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            lastTouch && (
+              <div className="files-live idle">
+                <button className={`files-live-item k-${lastTouch.kind}`} title={`${lastTouch.path}\nShow it in the tree`} onClick={() => revealPath(lastTouch.path, true)}>
+                  <b>Last: {ACT_DONE[lastTouch.kind]}</b>
+                  <span>{shortPath(lastTouch.path, cwd, home)}</span>
+                  <small>{ago(lastTouch.at, now)}</small>
+                </button>
+              </div>
+            )
+          )}
           <input
             className="files-search"
             placeholder="Search files…"
@@ -455,8 +681,8 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
           />
         </div>
       )}
-      {view === 'changes' && changes.length > 0 && !found ? (
-        <ul className="file-tree changes-list">
+      {view === 'changes' && (changes.length > 0 || touches.size > 0) && !found ? (
+        <ul className="file-tree changes-list" ref={treeRef}>
           {KINDS.filter((k) => changes.some((c) => c.kind === k)).map((k) => (
             <li key={k}>
               <div className={`changes-head k-${k}`}>
@@ -494,6 +720,37 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
               </ul>
             </li>
           ))}
+          {reads.length > 0 && (
+            <li>
+              <div className="changes-head k-read">Read by Claude · {reads.length}</div>
+              <ul>
+                {reads.map((t) => {
+                  const shown = shortPath(t.path, cwd, home)
+                  const slash = shown.lastIndexOf('/')
+                  return (
+                    <li key={t.path}>
+                      <div
+                        className={`file-row ${t.dir ? 'dir' : 'file'} found ${isLive(t, now) ? `live k-${t.kind}` : ''}`}
+                        title={t.path}
+                        onClick={() => (t.dir ? revealPath(t.path, true) : onOpenFile(t.path))}
+                        onContextMenu={(ev) => {
+                          ev.preventDefault()
+                          setMenu({ x: ev.clientX, y: ev.clientY, rel: t.path, dir: t.dir })
+                        }}
+                      >
+                        <span className={`file-icon ${t.dir ? 'dir' : ''}`} />
+                        <span className="file-name">
+                          {slash >= 0 ? shown.slice(slash + 1) : shown}
+                          {slash > 0 && <small> {shown.slice(0, slash)}</small>}
+                        </span>
+                        <ActBadge t={t} now={now} />
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </li>
+          )}
         </ul>
       ) : found ? (
         <ul className="file-tree">
@@ -524,11 +781,19 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
           {found.length === 0 && <li className="empty">No files match.</li>}
         </ul>
       ) : (
-        <ul className="file-tree">
+        <ul className="file-tree" ref={treeRef}>
           {childrenOf('').map((e) => row(e.name, e, 0))}
           {session && dirs['']?.length === 0 && <li className="empty">The folder is empty.</li>}
           {session && rootError && <li className="empty">Cannot read the session folder: {rootError}</li>}
           {!session && <li className="empty">No session selected.</li>}
+          {session && outside.length > 0 && (
+            <li className="files-outside">
+              <div className="changes-head" title="Files Claude read or changed outside the session folder">
+                Outside {name} · {outsideCount}
+              </div>
+              <ul>{outside.map((n) => outRow(n, 0))}</ul>
+            </li>
+          )}
         </ul>
       )}
       {menu && (

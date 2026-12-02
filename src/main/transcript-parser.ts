@@ -4,6 +4,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, isAbsolute, resolve } from 'node:path'
+import { toolFiles } from './tool-files'
 import type { Artifact, ArtifactSource, ConversationItem } from '../shared/types'
 
 export const INTERRUPTED = 'Interrupted by user'
@@ -319,7 +320,7 @@ export class TranscriptParser {
             text: toolSummary(c.name, input),
             at,
             msgId,
-            tool: { id: c.id, name: c.name, input: clip(toolInput(c.name, input), INPUT_MAX), done: false, edits: toolEdits(c.name, input) }
+            tool: { id: c.id, name: c.name, input: clip(toolInput(c.name, input), INPUT_MAX), done: false, edits: toolEdits(c.name, input), files: toolFiles(c.name, input, d.cwd) }
           })
         }
       }

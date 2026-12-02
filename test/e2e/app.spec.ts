@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 // La app real (out/, compilada por `npm run test:e2e`) con un "claude" falso (fake-claude.mjs) que dibuja
 // pantallas con el formato de Claude Code, corre los hooks de estado y escribe el transcript. Cada prueba usa un
@@ -726,7 +726,7 @@ test.describe('Files panel: session changes', () => {
     }
 
     // Solo los cambios, agrupados.
-    await files.locator('.files-root-row button', { hasText: 'Changes' }).click()
+    await files.locator('.files-root-row button', { hasText: 'Activity' }).click()
     await expect(files.locator('.changes-head')).toHaveText(['New · 2', 'Edited · 1', 'Deleted · 2'])
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'files-changes-list.png') })
     await files.locator('.changes-list .file-row', { hasText: 'plan.md' }).click()
@@ -737,6 +737,53 @@ test.describe('Files panel: session changes', () => {
     await expect(files.locator('.files-summary')).toContainText('No changes since opened')
     await expect(row('old.txt')).toHaveCount(0)
     await expect(row('plan.md')).not.toHaveClass(/c-created/)
+  })
+})
+
+test.describe('Files panel: what Claude is doing', () => {
+  test('a file Claude reads opens its folders and shows Reading; files outside the session folder show too', async () => {
+    ctx = await launch({ files: { 'README.md': '# Readme\n' } })
+    let p = ctx.page
+    if (process.env.E2E_SHOTS) {
+      await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900))
+      await p.evaluate(() => {
+        localStorage.setItem('zoomApp', '1')
+        localStorage.setItem('zoomChat', '1')
+      })
+      await p.reload()
+      await p.waitForSelector('.tabbar')
+      p = ctx.page
+    }
+    mkdirSync(join(ctx.cwd, 'infra', 'modules', 'eks'), { recursive: true })
+    writeFileSync(join(ctx.cwd, 'infra', 'modules', 'eks', 'main.tf'), 'x = 1\n')
+    const outside = join(dirname(ctx.cwd), 'acme-shared')
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(outside, 'notes.md'), '# Shared\n')
+    await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
+    const files = p.locator('aside.files')
+    const row = (name: string) => files.locator('.file-tree .file-row', { has: p.locator('.file-name', { hasText: new RegExp(`^${name.replace('.', '\\.')}$`) }) })
+    await expect(row('infra')).toBeVisible()
+    await expect(row('main.tf')).toHaveCount(0)
+
+    await prompt(ctx, `read infra/modules/eks/main.tf ${join(outside, 'notes.md')}`)
+    // Mientras lo lee: las carpetas se abren hasta el archivo, que se marca en vivo.
+    await expect(row('main.tf')).toHaveClass(/live/, { timeout: 8000 })
+    await expect(row('main.tf').locator('.act-live')).toHaveText('Reading')
+    await expect(files.locator('.files-live-item').first()).toContainText('infra/modules/eks/main.tf')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'files-reading.png') })
+    // Fuera de la carpeta de la sesión: su propio árbol, solo con lo que tocó.
+    const out = files.locator('.files-outside')
+    await expect(out.locator('.file-row', { hasText: 'notes.md' })).toBeVisible({ timeout: 8000 })
+    await expect(out.locator('.changes-head')).toContainText('Outside')
+    // Después: queda "Read", y en Activity aparece en "Read by Claude".
+    await expect(row('main.tf').locator('.act-tag')).toHaveText('Read', { timeout: 8000 })
+    if (process.env.E2E_SHOTS) {
+      await p.waitForTimeout(3000)
+      await p.screenshot({ path: join(process.env.E2E_SHOTS, 'files-read-after.png') })
+    }
+    await files.locator('.files-root-row button', { hasText: 'Activity' }).click()
+    await expect(files.locator('.changes-head.k-read')).toHaveText('Read by Claude · 2')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'files-activity.png') })
   })
 })
 
