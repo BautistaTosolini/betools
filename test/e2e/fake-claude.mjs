@@ -136,6 +136,31 @@ function interactive() {
         `Enter to select · ↑/↓ to navigate${q.cursor === 2 ? ' · ctrl+g to edit in VS Code' : ''} · Esc to cancel`
       ])
     }
+    if (mode.kind === 'multi') {
+      // AskUserQuestion con selección múltiple, formato de Claude Code 2.1.334: la fila "Submit" no tiene número y
+      // va entre "Type something" y la línea divisoria de "Chat about this".
+      const q = mode
+      const c = (i) => (q.cursor === i ? '❯' : ' ')
+      const box = (i) => (q.checked.has(i) ? '[✔]' : '[ ]')
+      return draw([
+        ...history.slice(-(rows - 20)),
+        rule(),
+        `←  ${q.checked.size ? '☒' : '☐'} Scope  ✔ Submit  →`,
+        '',
+        'Which areas should the doc cover?',
+        '',
+        `${c(0)} 1. ${box(0)} Accounts`,
+        '         Which account runs what',
+        `${c(1)} 2. ${box(1)} Architecture`,
+        '         Load balancer, functions and containers',
+        `${c(2)} 3. [ ] Type something`,
+        `${c(3)}    Submit`,
+        rule(),
+        `${c(4)} 4. Chat about this`,
+        '',
+        `Enter to select · ↑/↓ to navigate${q.cursor >= 2 && q.cursor <= 3 ? ' · ctrl+g to edit in VS Code' : ''} · Esc to cancel`
+      ])
+    }
     if (mode.kind === 'panel') return drawPanel()
   }
 
@@ -272,6 +297,10 @@ function interactive() {
       mode = { kind: 'menu', id: 'ask', numbered: true, cursor: 0, header: ['Bash command', '', '  rm -rf build', '', 'Do you want to proceed?'], options: ['Yes', "Yes, and don't ask again", 'No'], hint: 'Esc to cancel · Tab to amend', amend: null }
       return render()
     }
+    if (cmd === 'questions') {
+      mode = { kind: 'multi', cursor: 0, checked: new Set() }
+      return render()
+    }
     if (cmd === 'question') {
       mode = { kind: 'question', cursor: 0, text: '' }
       return render()
@@ -357,6 +386,25 @@ function interactive() {
 
   // ---- teclado ----
   function key(k) {
+    if (mode.kind === 'multi') {
+      const q = mode
+      if (k === 'up') q.cursor = Math.max(0, q.cursor - 1)
+      else if (k === 'down') q.cursor = Math.min(4, q.cursor + 1)
+      else if (k === 'esc') {
+        log({ ev: 'question', answer: null, declined: true })
+        return endTurn()
+      } else if ((k === 'space' || k === 'enter') && q.cursor < 2) {
+        if (q.checked.has(q.cursor)) q.checked.delete(q.cursor)
+        else q.checked.add(q.cursor)
+      } else if (k === 'enter' && q.cursor === 3) {
+        const answer = [...q.checked].sort().map((i) => ['Accounts', 'Architecture'][i])
+        log({ ev: 'question', answer })
+        history.push(`● Answered: ${answer.join(', ')}`)
+        assistant([{ type: 'text', text: `Answer: ${answer.join(', ')}` }])
+        return endTurn()
+      }
+      return render()
+    }
     if (mode.kind === 'question') {
       const q = mode
       if (k === 'up') q.cursor = Math.max(0, q.cursor - 1)

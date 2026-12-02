@@ -1,6 +1,7 @@
 import { ask } from './ConfirmDialog'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Markdown } from './Markdown'
+import { DocToc } from './DocToc'
 import { applyShortcut, shortcutFor } from '../md-shortcuts'
 import { FindBar } from './FindBar'
 import { useFindKey } from '../find-key'
@@ -34,6 +35,11 @@ interface Draft {
   base: number | null
 }
 const drafts = new Map<string, Draft>()
+
+// Dónde estabas leyendo cada archivo (vista y fuente). La pestaña se desmonta al cambiar de sesión o de pestaña y,
+// al volver, el documento abría arriba de todo.
+const scrolls = new Map<string, { view: number; source: number }>()
+const savedScroll = (path: string) => scrolls.get(path) ?? { view: 0, source: 0 }
 
 // Editor visual (TipTap): se carga recién al editar en modo Visual.
 const FORMAT_KEYS = 'Ctrl+B bold · Ctrl+I italic · Ctrl+E code · Ctrl+Shift+X strikethrough · Ctrl+K link · Ctrl+S save'
@@ -234,11 +240,49 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
     }
   }
 
+  // Al volver a la pestaña (o cuando termina de cargar), vuelve a donde estabas. El alto puede crecer un poco
+  // después (vistas previas, imágenes): mientras no muevas el scroll, se repite cuando cambia el alto.
+  const loaded = text !== null
+  const editing = !!draft
+  useLayoutEffect(() => {
+    const pv = previewRef.current
+    if (!visible || !loaded || !pv) return
+    const want = savedScroll(path)
+    const ed = editorRef.current
+    const apply = () => {
+      pv.scrollTop = want.view
+      if (ed) ed.scrollTop = want.source
+    }
+    apply()
+    let active = true
+    const stop = () => {
+      active = false
+    }
+    const ro = new ResizeObserver(() => active && apply())
+    const content = pv.firstElementChild
+    if (content) ro.observe(content)
+    const events = ['wheel', 'keydown', 'mousedown', 'touchstart'] as const
+    events.forEach((ev) => window.addEventListener(ev, stop, { capture: true, once: true }))
+    const t = setTimeout(stop, 3000)
+    return () => {
+      stop()
+      ro.disconnect()
+      clearTimeout(t)
+      events.forEach((ev) => window.removeEventListener(ev, stop, { capture: true }))
+    }
+  }, [visible, loaded, editing, effective, path])
+
+  const saveView = () => {
+    const pv = previewRef.current
+    if (pv && loaded) scrolls.set(path, { ...savedScroll(path), view: pv.scrollTop })
+  }
+
   // La vista previa sigue el scroll del editor, en proporción.
   const syncScroll = () => {
     const ed = editorRef.current
     const pv = previewRef.current
     if (!ed || !pv) return
+    scrolls.set(path, { ...savedScroll(path), source: ed.scrollTop })
     const max = ed.scrollHeight - ed.clientHeight
     pv.scrollTop = max > 0 ? (ed.scrollTop / max) * (pv.scrollHeight - pv.clientHeight) : 0
   }
@@ -352,7 +396,7 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
             />
           </div>
         )}
-        <div className="doc-scroll" ref={previewRef} onClick={onClick}>
+        <div className="doc-scroll" ref={previewRef} onClick={onClick} onScroll={saveView}>
           {error && <p className="error small doc-error">{error}</p>}
           {text === null && !error && <p className="muted pad">Loading…</p>}
           {text !== null && (
@@ -374,6 +418,8 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
             </article>
           )}
         </div>
+        {/* Índice de títulos (no con el editor de fuente: ahí la vista previa es la mitad de la pantalla). */}
+        {loaded && !(draft && effective === 'source') && <DocToc scrollRef={previewRef} />}
       </div>
     </div>
   )

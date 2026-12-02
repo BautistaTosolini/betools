@@ -302,6 +302,27 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.20.9 — Code block colors, document outline, scroll positions kept
+
+- `highlight.ts`: a small generic highlighter (comments, strings, numbers, common keywords, YAML keys) chosen by
+  extension; `highlightLang` maps the fence language (with aliases: `terraform`→HCL, `sh`→bash…) to it, and
+  `CODE_LANGS` is the list offered in the editor. Unknown languages stay plain.
+- `Markdown` renders every non-`html` fence as `<pre class="code-block" data-lang="…">` with `tok-*` spans; the
+  label is a CSS `::before`.
+- Visual editor: `RichCodeBlock` (extends `@tiptap/extension-code-block`, StarterKit's `codeBlock` off) adds a
+  node view with a `<select>` that sets the `language` attribute (the Markdown fence) and a plugin with inline
+  decorations recomputed on each doc change. md-merge is unaffected: the Markdown spec is the same.
+- Multi-select AskUserQuestion (checked against the real CLI 2.1.334 with a fake API that answers with the tool
+  call): the `Submit` row has no number (`     Submit`, `❯    Submit` with the cursor). The parser adds it as an
+  option with `n = SUBMIT_N` (0) when the menu has checkboxes, and `ABOVE` only takes `❯ ` plus text as your
+  prompt, so the cursor on Submit no longer cuts the dialog.
+- `DocToc`: reads `h1`–`h3` from the view's DOM (not inside `pre` or HTML previews), rescans with a debounced
+  `MutationObserver` (so Visual editing updates it), marks the last title above the top of the view (the last one
+  at the end) and scrolls with `scrollTo` smooth. Hidden with fewer than two titles and with the Source editor.
+- `DocView` keeps the scroll of the view and the Source editor per path in a module map and restores it when the
+  tab shows again, re-applying while the content grows until you scroll (or 3 s). `ConversationView` keeps
+  `stick` and the last position per session in a module map, restored when the transcript loads.
+
 ### v0.20.8 — Images in Rendered, faster replies, menus inside the window
 
 - Images: the composer saves each pasted, dropped or chosen image through `attachments:save` to

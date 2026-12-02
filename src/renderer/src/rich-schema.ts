@@ -4,13 +4,16 @@ import StarterKit from '@tiptap/starter-kit'
 import { TableKit } from '@tiptap/extension-table'
 import { TaskItem, TaskList } from '@tiptap/extension-list'
 import Image from '@tiptap/extension-image'
+import { RichCodeBlock } from './code-block'
 import type { Canon } from './md-merge'
 
 // Extensiones del editor visual de Markdown. Las usan el editor y la normalización de bloques (md-merge), así
 // los dos entienden el Markdown igual. Los links no se abren con un clic: se edita el texto (Ctrl+clic abre).
 export function richExtensions(): AnyExtension[] {
   return [
-    StarterKit.configure({ link: { openOnClick: false, autolink: true } }),
+    // El bloque de código propio agrega el selector de lenguaje y los colores; el Markdown es el mismo.
+    StarterKit.configure({ link: { openOnClick: false, autolink: true }, codeBlock: false }),
+    RichCodeBlock,
     TableKit,
     TaskList,
     TaskItem.configure({ nested: true }),

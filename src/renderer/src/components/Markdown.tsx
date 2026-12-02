@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
+import { highlightLang, langLabel } from '../highlight'
 
 // Markdown → HTML saneado con DOMPurify (Rendered y visor de documentos); los bloques ```html se muestran además como vista previa en un iframe aislado
 // (sandbox sin scripts) para que sus estilos no afecten a la app.
@@ -9,13 +10,27 @@ const md = new Marked({ gfm: true, breaks: false })
 md.use({
   renderer: {
     code(token) {
-      if ((token.lang ?? '').toLowerCase() !== 'html' || !token.text.trim()) return false
+      const lang = (token.lang ?? '').trim().split(/\s+/)[0]
+      if (lang.toLowerCase() !== 'html' || !token.text.trim()) return codeBlock(token.text, lang)
       const src = encodeURIComponent(token.text)
       const code = token.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       return `<div class="html-preview" data-src="${src}"></div><details class="html-source"><summary>HTML source</summary><pre><code>${code}</code></pre></details>`
     }
   }
 })
+
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+// Bloque ```lenguaje: con colores según el lenguaje (como en Notion) y su nombre arriba a la derecha. Sin un
+// lenguaje conocido, texto plano.
+function codeBlock(text: string, lang: string): string {
+  const lines = highlightLang(text.replace(/\n$/, ''), lang)
+  const body = lines
+    ? lines.map((toks) => toks.map((t) => (t.kind === 'plain' ? esc(t.text) : `<span class="tok-${t.kind}">${esc(t.text)}</span>`)).join('')).join('\n')
+    : esc(text.replace(/\n$/, ''))
+  const label = langLabel(lang)
+  return `<pre class="code-block"${label ? ` data-lang="${esc(label)}"` : ''}><code>${body}</code></pre>\n`
+}
 
 function toHtml(markdown: string): string {
   const raw = md.parse(markdown, { async: false }) as string

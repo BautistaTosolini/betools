@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [0.20.9] - 2026-12-02
+
+### Added
+
+- Code blocks with colors by language, as in Notion: ```` ```hcl ````, ```` ```yaml ````, ```` ```bash ````,
+  ```` ```python ````, JSON, JavaScript/TypeScript, Go, SQL, Dockerfile, CSS and more show comments, strings,
+  numbers and keywords in color, with the language name in the corner. In documents and in Rendered.
+- In Visual editing, each code block has a language picker: choosing one colors the block and writes it after the
+  ```` ``` ```` in the file. A block without a language stays plain text.
+- Outline in the document viewer, as in Notion: thin lines on the right that, on hover, list the `#`, `##` and
+  `###` titles. A click jumps to the title, and the one you are reading is marked. It also works while editing in
+  Visual mode and follows the titles you add.
+
+### Fixed
+
+- Multi-select questions (AskUserQuestion) had no **Submit** in Rendered: it showed as the description of
+  "Type something". Now it is an option of its own (↵) that sends what you checked. Moving the cursor to Submit
+  also made the options disappear, because its row was taken for your prompt.
+- Coming back to a document (from another session or tab) opened it at the top: it now opens where you left
+  it, in the view and in the Source editor.
+- Coming back to a session's Rendered tab after reading further up took you to the end: it now returns to the same
+  place (and keeps following the end if you were there).
+
 ## [0.20.8] - 2026-12-02
 
 ### Added
@@ -376,6 +399,7 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
+[0.20.9]: https://github.com/BautistaTosolini/betools/compare/v0.20.8...v0.20.9
 [0.20.8]: https://github.com/BautistaTosolini/betools/compare/v0.20.7...v0.20.8
 [0.20.7]: https://github.com/BautistaTosolini/betools/compare/v0.20.6...v0.20.7
 [0.20.6]: https://github.com/BautistaTosolini/betools/compare/v0.20.5...v0.20.6

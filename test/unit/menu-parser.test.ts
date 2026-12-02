@@ -104,6 +104,55 @@ describe('parseMenu: numbered menus', () => {
     ).toBeNull()
   })
 
+  // Pantallas reales de AskUserQuestion con selección múltiple (Claude Code 2.1.334), con texto ficticio.
+  const multi = (cursor: number | 'submit' | 6) => [
+    '❯ ask me',
+    '',
+    RULE,
+    '←  ☒ Scope  ✔ Submit  →',
+    '',
+    'Which areas should the doc cover?',
+    '',
+    `${cursor === 1 ? '❯' : ' '} 1. [✔] Accounts`,
+    '         Which account runs what',
+    `${cursor === 2 ? '❯' : ' '} 2. [ ] Architecture`,
+    '         Load balancer, functions and containers',
+    `${cursor === 5 ? '❯' : ' '} 5. [ ] Type something`,
+    `${cursor === 'submit' ? '❯' : ' '}    Submit`,
+    RULE,
+    `${cursor === 6 ? '❯' : ' '} 6. Chat about this`,
+    '',
+    'Enter to select · ↑/↓ to navigate · ctrl+g to edit in VS Code · Esc to cancel'
+  ]
+
+  it('multi-select: Submit is an option of its own, not the description of the one above', () => {
+    const m = parseMenu(multi(1))!
+    expect(m.options.map((o) => [o.n, o.label, o.selected])).toEqual([
+      [1, 'Accounts', true],
+      [2, 'Architecture', false],
+      [5, 'Type something', false],
+      [0, 'Submit', false],
+      [6, 'Chat about this', false]
+    ])
+    expect(m.options[2].detail).toEqual([])
+    expect(m.input).toEqual({ kind: 'type', n: 5 })
+  })
+
+  it('multi-select: with the cursor on Submit the options are all still there', () => {
+    const m = parseMenu(multi('submit'))!
+    expect(m.options.map((o) => o.label)).toEqual(['Accounts', 'Architecture', 'Type something', 'Submit', 'Chat about this'])
+    expect(m.options.find((o) => o.selected)?.label).toBe('Submit')
+    expect(m.header).toContain('Which areas should the doc cover?')
+    // Con el cursor en Submit, la ayuda ofrece ctrl+g, pero Submit no es la opción de texto.
+    expect(m.input).toEqual({ kind: 'type', n: 5 })
+  })
+
+  it('a Submit line in a single-select menu is still a description', () => {
+    const m = parseMenu(['Pick one', '', '❯ 1. Yes', '     Submit', '  2. No', '', 'Enter to select · Esc to cancel'])!
+    expect(m.options.map((o) => o.label)).toEqual(['Yes', 'No'])
+    expect(m.options[0].detail).toEqual(['Submit'])
+  })
+
   it('a notice under the prompt box that looks like a hint is not a dialog', () => {
     expect(
       parseMenu([

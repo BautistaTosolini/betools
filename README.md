@@ -68,6 +68,10 @@ Zoom starts at 110% for the window and 90% for the chat; Ctrl+0 and Ctrl+Shift+0
 ### Artifacts and Markdown editor
 
 - The right panel lists the files Claude created or edited in the session.
+- Documents have an outline on the right, as in Notion: hover it to see the `#`, `##` and `###` titles and click
+  one to jump to it.
+- Code blocks show colors by language (` ```hcl `, ` ```yaml `, ` ```bash `…), in documents and in Rendered. In
+  Visual editing, each block has a language picker, as in Notion.
 - `.md` files open in their own tab and can be edited in two ways:
   - **Visual**: on the rendered document, like in Notion. When saving, everything you did not touch stays byte-for-byte the same and only the edited paragraph or item is rewritten.
   - **Source**: the source on the left and a live preview on the right.

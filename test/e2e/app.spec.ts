@@ -319,6 +319,27 @@ test.describe('Rendered: dialogs', () => {
     await expect.poll(() => events(ctx).find((e) => e.ev === 'question')?.answer).toBe('amarillo')
   })
 
+  test('multi-select question: Submit shows as an option, the options stay when the cursor is on it, and it sends', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'questions')
+    const opts = p.locator('.menu-panel .menu-option')
+    await expect(opts).toHaveCount(5)
+    await expect(opts.nth(3)).toContainText('Submit')
+    await expect(opts.nth(2)).not.toContainText('Submit')
+    await opts.nth(0).click()
+    await opts.nth(1).click()
+    await expect(opts.nth(0).locator('.menu-check.on')).toHaveCount(1)
+    await expect(opts.nth(1).locator('.menu-check.on')).toHaveCount(1)
+    // Con el cursor en Submit (con las flechas) las opciones siguen ahí.
+    await p.locator('.menu-keys button[title="Down"]').click()
+    await p.locator('.menu-keys button[title="Down"]').click()
+    await expect(opts.nth(3)).toHaveClass(/\bon\b/)
+    await expect(opts).toHaveCount(5)
+    await opts.nth(3).click()
+    await expect.poll(() => events(ctx).find((e) => e.ev === 'question')?.answer).toEqual(['Accounts', 'Architecture'])
+  })
+
   test('a menu without a text answer does not send typed text (no option gets confirmed)', async () => {
     ctx = await launch()
     const p = ctx.page
@@ -1094,6 +1115,92 @@ test.describe('Markdown viewer: editing', () => {
     return { p: ctx.page, file: join(ctx.cwd, 'README.md') }
   }
   const rich = (p: Page) => p.locator('.rich-md')
+
+  test('code blocks: colors by language in the view; in Visual mode a picker sets the language', async () => {
+    const CODE = '# Infra\n\n```hcl\nresource "aws_s3_bucket" "logs" { # acme\n  count = 2\n}\n```\n\n```\nplain text\n```\n'
+    ctx = await launch({ files: { 'README.md': CODE } })
+    const p = ctx.page
+    await p.locator('.artifact-name', { hasText: 'README.md' }).click()
+    const block = p.locator('.doc pre.code-block').first()
+    await expect(block).toHaveAttribute('data-lang', 'HCL / Terraform')
+    await expect(block.locator('.tok-keyword').first()).toHaveText('resource')
+    await expect(block.locator('.tok-comment')).toHaveText('# acme')
+    await expect(block.locator('.tok-number')).toHaveText('2')
+    // Sin lenguaje: sin colores ni etiqueta.
+    const plain = p.locator('.doc pre.code-block').nth(1)
+    await expect(plain).not.toHaveAttribute('data-lang', /./)
+    await expect(plain.locator('[class^=tok-]')).toHaveCount(0)
+
+    // Edición visual: el selector muestra el lenguaje, pinta el texto y al cambiarlo cambia el ``` del archivo.
+    await p.locator('.doc-bar button', { hasText: /^Edit$/ }).click()
+    const selects = rich(p).locator('select.code-lang-select')
+    await expect(selects).toHaveCount(2)
+    await expect(selects.first()).toHaveValue('hcl')
+    await expect(rich(p).locator('pre .tok-keyword').first()).toHaveText('resource')
+    await selects.nth(1).selectOption('bash')
+    await expect(p.locator('.doc-state')).toHaveText('Unsaved changes')
+    await p.keyboard.press('Control+s')
+    await expect.poll(() => readFileSync(join(ctx.cwd, 'README.md'), 'utf8')).toBe(CODE.replace('```\nplain text', '```bash\nplain text'))
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'code-blocks.png') })
+  })
+
+  test('the outline lists the # ## ### titles, jumps to them and marks the current one', async () => {
+    const filler = Array.from({ length: 40 }, (_, i) => `Line ${i} of filler text.`).join('\n\n')
+    const DOC = `# Runbook\n\n${filler}\n\n## Deploy\n\n${filler}\n\n### Rollback\n\n${filler}\n\n#### Too deep\n\n\`\`\`bash\n# not a title\n\`\`\`\n`
+    ctx = await launch({ files: { 'README.md': DOC } })
+    const p = ctx.page
+    await p.locator('.artifact-name', { hasText: 'README.md' }).click()
+    const toc = p.locator('.doc-toc')
+    await expect(toc.locator('.toc-line')).toHaveCount(3)
+    await toc.hover()
+    await expect(toc.locator('.toc-item')).toHaveText(['Runbook', 'Deploy', 'Rollback'])
+    await expect(toc.locator('.toc-item.on')).toHaveText('Runbook')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'doc-outline.png') })
+    await toc.locator('.toc-item', { hasText: 'Rollback' }).click()
+    // El título queda arriba de la vista.
+    const offset = () => p.evaluate(() => {
+      const root = document.querySelector('.doc-scroll')!
+      const h = [...root.querySelectorAll('h3')].find((x) => x.textContent === 'Rollback')!
+      return h.getBoundingClientRect().top - root.getBoundingClientRect().top
+    })
+    await expect.poll(offset).toBeLessThan(30)
+    expect(await offset()).toBeGreaterThan(-5)
+    await expect(toc.locator('.toc-item.on')).toHaveText('Rollback')
+    await toc.locator('.toc-item', { hasText: 'Deploy' }).click()
+    await expect(toc.locator('.toc-item.on')).toHaveText('Deploy')
+    // También mientras se edita en modo Visual, y sigue los títulos nuevos.
+    await p.locator('.doc-bar button', { hasText: /^Edit$/ }).click()
+    await expect(rich(p).locator('h1')).toHaveText('Runbook')
+    await rich(p).locator('h1').click()
+    await p.keyboard.press('End')
+    await p.keyboard.type(' v2')
+    await toc.hover()
+    await expect(toc.locator('.toc-item').first()).toHaveText('Runbook v2')
+  })
+
+  test('a document keeps its scroll position when you leave its tab and come back', async () => {
+    const LONG = '# Long\n\n' + Array.from({ length: 120 }, (_, i) => `Paragraph ${i} with some text to read.`).join('\n\n') + '\n'
+    ctx = await launch({ files: { 'README.md': LONG } })
+    const p = ctx.page
+    await p.locator('.artifact-name', { hasText: 'README.md' }).click()
+    const view = p.locator('.doc-scroll')
+    await expect(p.locator('.doc p').last()).toHaveText('Paragraph 119 with some text to read.')
+    await view.evaluate((el) => (el.scrollTop = 1800))
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    await tab(p, 'Rendered')
+    await expect(view).toHaveCount(0)
+    await p.locator('.tabbar .doc-tab', { hasText: 'README.md' }).click()
+    await expect.poll(() => view.evaluate((el) => el.scrollTop)).toBe(1800)
+    // También en el editor de fuente.
+    await p.locator('.doc-bar button', { hasText: /^Edit$/ }).click()
+    await p.locator('.doc-bar .seg button', { hasText: 'Source' }).click()
+    const src = p.locator('textarea.doc-editor')
+    await src.evaluate((el) => (el.scrollTop = 900))
+    await src.dispatchEvent('scroll')
+    await tab(p, 'Rendered')
+    await p.locator('.tabbar .doc-tab', { hasText: 'README.md' }).click()
+    await expect.poll(() => src.evaluate((el) => el.scrollTop)).toBe(900)
+  })
 
   test('Visual mode is the default and edits the rendered document; untouched parts stay byte-identical', async () => {
     const { p, file } = await openDoc(STYLED)

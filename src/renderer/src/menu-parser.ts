@@ -73,7 +73,12 @@ const HINT = /(Enter to (select|confirm|submit|continue)|Esc to (cancel|exit|go 
 // "❯ 1. texto", con la casilla de selección múltiple antes ("[x] 1.") o después ("1. [x]") del número.
 const OPTION = /^(\s*)(?:([❯›>])\s*)?(?:\[([ x✓✔])\]\s*)?(\d{1,2})[.)]\s+(?:\[([ x✓✔])\]\s*)?(.*\S)\s*$/
 // Fin del diálogo hacia arriba: tu prompt, una respuesta o herramienta de Claude, o la marca de "terminó".
-const ABOVE = /^(❯\s(?!\s*\d{1,2}[.)]\s)|[●⏺✻✶✳✢·]\s)/
+// Tu prompt es "❯ texto" con un solo espacio: "❯    Submit" es el cursor sobre el Submit de una selección múltiple.
+const ABOVE = /^(❯ (?![\s\d]|\d{1,2}[.)]\s)|[●⏺✻✶✳✢·]\s)/
+// Fila "Submit" de AskUserQuestion con selección múltiple: sin número, entre las opciones y "Chat about this".
+const SUBMIT = /^\s*(❯)?\s+Submit\s*$/
+// n de la fila Submit (no tiene número: no se elige con una tecla 1-9).
+export const SUBMIT_N = 0
 
 const BUTTONS = /^(\s*)(❯\s+)?Accept\s+(❯\s+)?Decline\s*$/
 // Campo, relativo a la sangría del diálogo: "❯ * Decision: ▸ not set" (cursor, estado, título, valor).
@@ -204,6 +209,12 @@ function parseRegion(region: string[], hint: string, trim: boolean, unnumbered =
       continue
     }
     if (!line.trim()) continue
+    // Submit de una selección múltiple: es una opción más (Enter envía lo marcado), no la descripción de la anterior.
+    const sub = SUBMIT.exec(line)
+    if (sub && options.some((o) => o.checked !== null)) {
+      options.push({ n: SUBMIT_N, label: 'Submit', detail: [], selected: !!sub[1], checked: null })
+      continue
+    }
     const last = options[options.length - 1]
     // Descripción de la opción anterior: más indentada que el número.
     if (last && line.length - line.trimStart().length > optIndent) last.detail.push(line.trim())
@@ -243,7 +254,9 @@ function parseRegion(region: string[], hint: string, trim: boolean, unnumbered =
 
 function textInput(options: MenuOption[], hint: string): TextInput | undefined {
   // "Type something." mientras está vacía; ya escrita, la opción muestra el texto y la ayuda ofrece "ctrl+g to edit".
-  const type = options.find((o) => /^Type something\.?$/i.test(o.label) || (o.selected && /ctrl\+g to edit/i.test(hint)))
+  const type =
+    options.find((o) => /^Type something\.?$/i.test(o.label)) ??
+    options.find((o) => o.selected && o.n !== SUBMIT_N && /ctrl\+g to edit/i.test(hint))
   if (type) return { kind: 'type', n: type.n }
   // Permiso (Claude Code 2.1.3xx): "Yes … / No" y "Tab to amend" para agregarle texto a la respuesta.
   const no = options.find((o) => /^No\b/.test(o.label))

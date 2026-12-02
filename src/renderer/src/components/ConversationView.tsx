@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Markdown } from './Markdown'
 import type { ConversationItem, SessionStatus, SlashCommand, ToolCall } from '../../../shared/types'
 import { onScreen, screenLines } from '../term-registry'
-import { hintKeys, KEYS, parseDialog, textAnswerKeys, type Dialog, type Form, type Menu } from '../menu-parser'
+import { hintKeys, KEYS, parseDialog, SUBMIT_N, textAnswerKeys, type Dialog, type Form, type Menu } from '../menu-parser'
 import { keyToTerm } from '../panel-nav'
 import { TuiPanel } from './TuiPanel'
 import { FindBar } from './FindBar'
@@ -204,6 +204,8 @@ export function chooseOption(id: string, menu: Menu, n: number): boolean | 'text
   const confirm = opt.checked !== null ? KEYS.space : KEYS.enter
   if (cur < 0) {
     if (isText) return 'text'
+    // Submit no tiene número: sin cursor a la vista no hay cómo llegar.
+    if (n === SUBMIT_N) return false
     sendKeys(id, [String(n)])
     return true
   }
@@ -414,7 +416,7 @@ function ChoicePanel({ id, menu, onText }: { id: string; menu: Menu; onText(): v
               disabled={locked}
               onClick={() => choose(o.n)}
             >
-              <kbd>{o.n}</kbd>
+              {o.n === SUBMIT_N ? <kbd>↵</kbd> : <kbd>{o.n}</kbd>}
               {o.checked !== null && <span className={`menu-check ${o.checked ? 'on' : ''}`} />}
               <span className="menu-option-text">
                 <span>{o.label}</span>
@@ -1039,6 +1041,8 @@ function useQueued(id: string): string[] {
   return q
 }
 
+const convScroll = new Map<string, { stick: boolean; top: number }>()
+
 export function ConversationView({
   id,
   visible,
@@ -1055,8 +1059,11 @@ export function ConversationView({
   const [items, setItems] = useState<ConversationItem[] | null>(null)
   const [shown, setShown] = useState(PAGE)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const stick = useRef(true)
-  const lastTop = useRef(0)
+  // Se recuerdan por sesión: al cambiar de sesión la vista se desmonta y, al volver, quedaba al final aunque
+  // estuvieras leyendo más arriba.
+  const stick = useRef(convScroll.get(id)?.stick ?? true)
+  const lastTop = useRef(convScroll.get(id)?.top ?? 0)
+  const restorePending = useRef(!stick.current)
   const chatZoom = useZoom('chat')
   const queued = useQueued(id)
   const activity = useActivity(id, status === 'working')
@@ -1108,7 +1115,14 @@ export function ConversationView({
   // Si estabas al final, se sigue el final cuando llegan mensajes nuevos.
   useLayoutEffect(() => {
     const el = scrollRef.current
-    if (!el || !visible || !stick.current) return
+    if (!el || !visible) return
+    if (restorePending.current) {
+      if (items === null) return
+      restorePending.current = false
+      el.scrollTop = lastTop.current
+      return
+    }
+    if (!stick.current) return
     el.scrollTop = el.scrollHeight
     lastTop.current = el.scrollTop
   }, [items, visible])
@@ -1122,6 +1136,7 @@ export function ConversationView({
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) stick.current = true
     else if (el.scrollTop < lastTop.current - 1) stick.current = false
     lastTop.current = el.scrollTop
+    convScroll.set(id, { stick: stick.current, top: lastTop.current })
   }
 
   // Links: nunca navegan la ventana; http(s) se abre en el navegador.
