@@ -364,21 +364,21 @@ function interactive() {
       }
       return render()
     }
-    // "read <ruta> <ruta>": Claude lee el primero con Read (tarda 2 s) y el segundo con cat desde Bash.
+    // "read <ruta> [<ruta>]": Claude lee el segundo con cat desde Bash y después el primero con Read (tarda 2,5 s).
     if (cmd.startsWith('read ')) {
       const [, first, second] = cmd.split(/\s+/)
       busy = true
       void (async () => {
+        if (second) {
+          const r2 = 'toolu_' + randomUUID().replace(/-/g, '')
+          assistant([{ type: 'tool_use', id: r2, name: 'Bash', input: { command: `cat ${second}`, description: 'Read the notes' } }])
+          await sleep(300)
+          user([{ type: 'tool_result', tool_use_id: r2, content: 'notes' }], { toolUseResult: { stdout: 'notes', stderr: '', interrupted: false } })
+        }
         const r1 = 'toolu_' + randomUUID().replace(/-/g, '')
         assistant([{ type: 'tool_use', id: r1, name: 'Read', input: { file_path: first.startsWith('/') ? first : join(process.cwd(), first) } }])
         await sleep(2500)
         user([{ type: 'tool_result', tool_use_id: r1, content: '1\tx = 1' }])
-        if (second) {
-          const r2 = 'toolu_' + randomUUID().replace(/-/g, '')
-          assistant([{ type: 'tool_use', id: r2, name: 'Bash', input: { command: `cat ${second}`, description: 'Read the notes' } }])
-          await sleep(500)
-          user([{ type: 'tool_result', tool_use_id: r2, content: 'notes' }], { toolUseResult: { stdout: 'notes', stderr: '', interrupted: false } })
-        }
         history.push('● Read them.')
         assistant([{ type: 'text', text: 'Read them.' }])
         endTurn()

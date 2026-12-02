@@ -230,6 +230,7 @@ test.describe('Rendered: live work', () => {
     await prompt(ctx, 'work')
     await expect(p.locator('.msg.user', { hasText: 'work' })).toBeVisible()
     await expect(p.locator('.activity-label')).toHaveText('Pondering…')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'activity.png') })
     await expect(p.locator('.live-pane')).toContainText('Read the code')
     await expect(p.locator('.live-pane')).toContainText('Explore(Find components)')
     await expect(p.locator('.live-pane')).not.toContainText('Tip:')

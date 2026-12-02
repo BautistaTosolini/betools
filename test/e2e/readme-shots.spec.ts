@@ -96,6 +96,7 @@ async function demo(): Promise<{ page: Page; log: string; root: string; statusLi
   writeFileSync(join(dirs.gateway, 'PLAN.md'), PLAN)
   writeFileSync(join(dirs.gateway, 'src', 'routes', 'health.ts'), 'export const health = {}\n')
   writeFileSync(join(dirs.gateway, 'src', 'server.ts'), 'app.use(health)\n')
+  writeFileSync(join(dirs.pipeline, 'README.md'), '# Data pipeline\n')
   writeFileSync(log, '')
   const now = Date.now()
   const ago = (min: number) => new Date(now - min * 60_000).toISOString()
@@ -210,13 +211,24 @@ test('README screenshots', async () => {
   await p.screenshot({ path: join(OUT, 'sidebar.png'), clip: { x: bar.x, y: bar.y, width: bar.width, height: 520 } })
 
   // Permiso pedido por Claude, respondido desde Rendered.
-  await p.locator('.composer textarea').fill('ask')
+  await p.locator('.composer textarea').fill('askbash')
   await p.locator('.composer textarea').press('Enter')
   await expect(p.locator('.menu-panel')).toBeVisible()
   await p.waitForTimeout(400)
   await shot(p, 'permission')
   await p.keyboard.press('Escape')
 
+
+  // Panel Files: lo que está leyendo Claude, con las carpetas abiertas hasta el archivo, y lo de fuera de la carpeta.
+  await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
+  await p.locator('.composer textarea').fill('read src/routes/health.ts ~/work/acme/data-pipeline/README.md')
+  await p.locator('.composer textarea').press('Enter')
+  await expect(p.locator('aside.files .file-row.live', { hasText: 'health.ts' }).locator('.act-live')).toHaveText('Reading', { timeout: 8000 })
+  await expect(p.locator('aside.files .files-outside .file-row', { hasText: 'README.md' })).toBeVisible()
+  await shot(p, 'files')
+  await expect(p.locator('.composer textarea')).toBeEnabled()
+  await p.waitForTimeout(3000)
+  await p.locator('.panel-tabs button', { hasText: 'Artifacts' }).click()
 
   // Visor de Markdown y edición visual.
   await p.locator('.artifact-name', { hasText: 'PLAN.md' }).click()

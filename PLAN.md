@@ -326,6 +326,14 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
 - Non-Markdown files open in `CodeView` (read-only), read with `file:read` (`readText`: 2 MB max, no binaries)
   and followed with the same `doc:watch` polling as Markdown (`readAny`), colored with the same `highlight.ts`
   as the code blocks (by file extension), skipped over 8000 lines.
+- Agent activity: `tool-files.ts` (main) turns each tool use into `ToolCall.files` (absolute path + read / edit /
+  write / search) when the transcript is parsed: Read/Edit/Write/Grep/Glob from their inputs, Bash with a small
+  shell splitter that follows `cd`, skips heredoc bodies and the pattern argument of sed/awk/grep, and keeps only
+  paths that exist (except write targets). The renderer (`file-activity.ts`) folds the conversation into one
+  entry per path; a tool not done (under 10 min old) or done in the last 2.5 s is "live". Follow opens the folders
+  of the newest touch after the panel opened; paths outside the session folder go to a tree built only from the
+  touched paths (single-folder chains joined, `~` for home, from `app:home`).
+- Local images in replies (`![](path)`) are read with `image:read` (png/jpg/gif/webp, 10 MB max) as data URLs.
 
 ### v0.20.10 — Edit keeps your place
 

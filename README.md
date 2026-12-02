@@ -37,7 +37,7 @@ Each session runs the real `claude` CLI. Slash commands, skills, permissions, MC
 
 Each session has three tabs:
 
-- **Rendered**: the formatted conversation, with text, reasoning, tools and their results, and code blocks. You write, attach and answer from here.
+- **Rendered**: the formatted conversation, with text, reasoning, tools and their results, code blocks and the local images Claude puts in its replies (`![](path)`; click to see them large). You write, attach and answer from here.
 - **Terminal**: a shell in the session folder, with the session variables.
 - **CLI**: the Claude Code TUI as is, for anything else.
 
@@ -53,7 +53,7 @@ The top bar shows the model, context usage, the plan's 5-hour and weekly limits,
 
 ### Permissions and questions without the terminal
 
-Permission requests, Claude's questions (AskUserQuestion) and MCP forms appear in Rendered with their options. Answer with a click, with the option number, or by writing what to do instead.
+Permission requests, Claude's questions (AskUserQuestion) and MCP forms appear in Rendered with their options. Answer with a click, with the option number, or by writing what to do instead. A Bash command to approve shows as a colored code block with **Copy**; multi-select questions show checkboxes and a **Submit** option.
 
 ![Permission requested by Claude in Rendered](docs/screenshots/permission.png)
 
@@ -64,6 +64,21 @@ Permission requests, Claude's questions (AskUserQuestion) and MCP forms appear i
 Zoom starts at 110% for the window and 90% for the chat; Ctrl+0 and Ctrl+Shift+0 go back to those values.
 
 ![/config panel in Rendered](docs/screenshots/panel.png)
+
+### See what Claude is doing with your files
+
+The **Files** tab of the right panel shows the session folder as a tree, live:
+
+- The file Claude is reading, editing, writing or searching gets a pulsing **Reading** / **Editing** / **Writing**
+  / **Searching** badge, and its folders open down to it (**◉ Follow**, on by default). A line at the top says what
+  Claude is on; click it to jump there. Afterwards the row keeps a **Read ×3** / **Edited** tag with how long ago.
+- Files Claude reads or changes outside the session folder show under **Outside <folder>**, with only what it
+  touched.
+- New, edited and deleted files since you opened the panel are colored (deleted ones stay, struck through), and
+  folders sum what changed inside. **Activity** lists it all by kind, including what Claude read.
+- Each file and folder also shows its git changes against HEAD and the branch.
+
+![Files panel following what Claude reads, inside and outside the session folder](docs/screenshots/files.png)
 
 ### Artifacts and Markdown editor
 

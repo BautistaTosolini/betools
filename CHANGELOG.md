@@ -37,6 +37,7 @@ no tag or release.
 
 ### Changed
 
+- The line that says what Claude is doing in Rendered ("Pondering… 9s · ↓ 751 tokens") has more room, in a soft box.
 - Document tabs show the file type (`MD`, `TF`, `YAML`…) instead of always `MD`.
 - Claude's dialogs in Rendered (permissions, questions, menus) look better: options as cards, the dialog kind
   (`Bash command`) as a label, the tip apart, and checked boxes with a ✓.
