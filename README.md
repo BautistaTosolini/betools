@@ -85,7 +85,9 @@ The **Files** tab of the right panel shows the session folder as a tree, live:
 - The right panel has two tabs:
   - **Artifacts** lists the files Claude created or edited in the session.
   - **Files** shows the session folder as a tree, with the git branch and the changes of each file and folder,
-    and a search by name. Files that are not Markdown open in a read-only tab with syntax colors.
+    and a search by name. Files that are not Markdown open in an editor tab (Monaco, the editor behind VS Code)
+    with syntax colors: edit and save with Ctrl+S, follow changes Claude makes on disk, and compare with git
+    HEAD, with the file as you opened it, or with the disk (**Diff**).
 - Documents have an outline on the right, as in Notion: hover it to see the `#`, `##` and `###` titles and click
   one to jump to it.
 - Code blocks show colors by language (` ```hcl `, ` ```yaml `, ` ```bash `…), in documents and in Rendered. In
