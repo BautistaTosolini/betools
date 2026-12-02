@@ -690,6 +690,11 @@ test.describe('Files panel: session changes', () => {
     await expect(row('new.tf')).toHaveClass(/c-created/)
     await expect(row('keep.tf')).toHaveClass(/c-deleted/)
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'files-changes-tree-open.png') })
+    if (process.env.E2E_SHOTS) {
+      // Unos segundos después, sin el destello: cómo queda.
+      await p.waitForTimeout(4500)
+      await p.screenshot({ path: join(process.env.E2E_SHOTS, 'files-changes-rest.png') })
+    }
 
     // Solo los cambios, agrupados.
     await files.locator('.files-root-row button', { hasText: 'Changes' }).click()
