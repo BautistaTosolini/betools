@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [0.20.10] - 2026-12-02
+
+### Fixed
+
+- **Edit** (and **Done**, and switching between Visual and Source) took you to the top of the document, above all
+  in Source. Now the editor opens on the same paragraph you were reading, and Done takes you back to it.
+
 ## [0.20.9] - 2026-12-02
 
 ### Added
@@ -399,6 +406,7 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
+[0.20.10]: https://github.com/BautistaTosolini/betools/compare/v0.20.9...v0.20.10
 [0.20.9]: https://github.com/BautistaTosolini/betools/compare/v0.20.8...v0.20.9
 [0.20.8]: https://github.com/BautistaTosolini/betools/compare/v0.20.7...v0.20.8
 [0.20.7]: https://github.com/BautistaTosolini/betools/compare/v0.20.6...v0.20.7

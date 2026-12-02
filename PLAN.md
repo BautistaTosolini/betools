@@ -302,6 +302,14 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.20.10 — Edit keeps your place
+
+- `doc-anchor.ts`: the reading anchor is the normalized text of the top block (view: binary search over the
+  `.md`/`.rich-md` children; Source: binary search over lines measured with an invisible copy of the textarea,
+  so wrapped lines count). `DocView` captures it on Edit, Done and Visual/Source (and after scrolling) and, when
+  the layout changes, scrolls the new view or editor to the same block; the scroll proportion is the fallback.
+  Coming back to the tab still restores the exact positions.
+
 ### v0.20.9 — Code block colors, document outline, scroll positions kept
 
 - `highlight.ts`: a small generic highlighter (comments, strings, numbers, common keywords, YAML keys) chosen by

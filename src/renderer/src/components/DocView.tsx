@@ -2,6 +2,7 @@ import { ask } from './ConfirmDialog'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Markdown } from './Markdown'
 import { DocToc } from './DocToc'
+import { scrollSourceTo, scrollViewTo, sourceAnchor, viewAnchor } from '../doc-anchor'
 import { applyShortcut, shortcutFor } from '../md-shortcuts'
 import { FindBar } from './FindBar'
 import { useFindKey } from '../find-key'
@@ -38,8 +39,12 @@ const drafts = new Map<string, Draft>()
 
 // Dónde estabas leyendo cada archivo (vista y fuente). La pestaña se desmonta al cambiar de sesión o de pestaña y,
 // al volver, el documento abría arriba de todo.
-const scrolls = new Map<string, { view: number; source: number }>()
-const savedScroll = (path: string) => scrolls.get(path) ?? { view: 0, source: 0 }
+// ratio: hasta dónde leíste en proporción, para trasladarlo entre la vista, el editor visual y el de fuente, que
+// tienen altos distintos.
+// anchor: texto del bloque que estaba arriba (doc-anchor), para caer en el mismo lugar con precisión.
+const scrolls = new Map<string, { view: number; ratio: number; source: number; anchor?: string | null }>()
+const savedScroll = (path: string) => scrolls.get(path) ?? { view: 0, ratio: 0, source: 0 }
+const maxScroll = (el: HTMLElement) => el.scrollHeight - el.clientHeight
 
 // Editor visual (TipTap): se carga recién al editar en modo Visual.
 const FORMAT_KEYS = 'Ctrl+B bold · Ctrl+I italic · Ctrl+E code · Ctrl+Shift+X strikethrough · Ctrl+K link · Ctrl+S save'
@@ -139,8 +144,18 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
 
   const effective: Mode = noVisual ? 'source' : mode
 
+  // Ancla de lectura en el momento del cambio (Edit, Done, Visual/Source): así el modo nuevo abre en el mismo lugar
+  // aunque el último scroll haya sido recién.
+  const captureAnchor = () => {
+    const ed = editorRef.current
+    const pv = previewRef.current
+    const anchor = ed ? sourceAnchor(ed) : pv ? viewAnchor(pv) : null
+    if (anchor) scrolls.set(path, { ...savedScroll(path), anchor })
+  }
+
   const startEdit = () => {
     if (text === null) return
+    captureAnchor()
     setDraft({ text, base: updated })
     setConflict(false)
     setReload((n) => n + 1)
@@ -149,6 +164,7 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
 
   const setMode = (m: Mode) => {
     flushRich.current?.()
+    captureAnchor()
     setModeState(m)
     try {
       localStorage.setItem(MODE_KEY, m)
@@ -187,6 +203,7 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
     const d = draftRef.current
     const dirty = !!d && d.text !== textRef.current
     if (dirty && !(await ask('Discard the unsaved changes to this file?', { ok: 'Discard', danger: true }))) return
+    captureAnchor()
     setDraft(null)
     setConflict(false)
   }
@@ -244,14 +261,28 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
   // después (vistas previas, imágenes): mientras no muevas el scroll, se repite cuando cambia el alto.
   const loaded = text !== null
   const editing = !!draft
+  // Al volver a la pestaña la vista es igual que antes y se vuelve al mismo punto; al entrar o salir de la edición,
+  // o al cambiar de modo, el alto cambia y se traslada la proporción (si no, Edit llevaba arriba de todo).
+  const shown = useRef(false)
+  const anchorTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useLayoutEffect(() => {
+    if (!visible) shown.current = false
+  }, [visible])
   useLayoutEffect(() => {
     const pv = previewRef.current
     if (!visible || !loaded || !pv) return
+    const back = !shown.current
+    shown.current = true
     const want = savedScroll(path)
     const ed = editorRef.current
     const apply = () => {
-      pv.scrollTop = want.view
-      if (ed) ed.scrollTop = want.source
+      if (ed) {
+        if (back && want.source) ed.scrollTop = want.source
+        else if (!(want.anchor && scrollSourceTo(ed, want.anchor))) ed.scrollTop = want.ratio * maxScroll(ed)
+        return // la vista previa sigue al editor (syncScroll)
+      }
+      if (back) pv.scrollTop = want.view
+      else if (!(want.anchor && scrollViewTo(pv, want.anchor))) pv.scrollTop = want.ratio * maxScroll(pv)
     }
     apply()
     let active = true
@@ -274,7 +305,16 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
 
   const saveView = () => {
     const pv = previewRef.current
-    if (pv && loaded) scrolls.set(path, { ...savedScroll(path), view: pv.scrollTop })
+    if (!pv || !loaded) return
+    // Con el editor de fuente abierto, la vista previa solo lo sigue: lo que cuenta es el editor.
+    if (editorRef.current) return
+    const max = maxScroll(pv)
+    scrolls.set(path, { ...savedScroll(path), view: pv.scrollTop, ratio: max > 0 ? pv.scrollTop / max : 0 })
+    clearTimeout(anchorTimer.current)
+    anchorTimer.current = setTimeout(() => {
+      const anchor = previewRef.current && viewAnchor(previewRef.current)
+      scrolls.set(path, { ...savedScroll(path), anchor })
+    }, 120)
   }
 
   // La vista previa sigue el scroll del editor, en proporción.
@@ -282,8 +322,13 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
     const ed = editorRef.current
     const pv = previewRef.current
     if (!ed || !pv) return
-    scrolls.set(path, { ...savedScroll(path), source: ed.scrollTop })
     const max = ed.scrollHeight - ed.clientHeight
+    scrolls.set(path, { ...savedScroll(path), source: ed.scrollTop, ratio: max > 0 ? ed.scrollTop / max : 0 })
+    clearTimeout(anchorTimer.current)
+    anchorTimer.current = setTimeout(() => {
+      const anchor = editorRef.current && sourceAnchor(editorRef.current)
+      scrolls.set(path, { ...savedScroll(path), anchor })
+    }, 120)
     pv.scrollTop = max > 0 ? (ed.scrollTop / max) * (pv.scrollHeight - pv.clientHeight) : 0
   }
 

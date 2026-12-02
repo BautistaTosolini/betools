@@ -1178,6 +1178,47 @@ test.describe('Markdown viewer: editing', () => {
     await expect(toc.locator('.toc-item').first()).toHaveText('Runbook v2')
   })
 
+  test('Edit keeps you where you were reading (Visual and Source), and so does Done', async () => {
+    const LONG = '# Long\n\n' + Array.from({ length: 120 }, (_, i) => `Paragraph ${i} with some text to read.`).join('\n\n') + '\n'
+    ctx = await launch({ files: { 'README.md': LONG } })
+    const p = ctx.page
+    await p.locator('.artifact-name', { hasText: 'README.md' }).click()
+    await expect(p.locator('.doc p').last()).toHaveText('Paragraph 119 with some text to read.')
+    // El párrafo que está arriba de la vista.
+    const topPara = () =>
+      p.evaluate(() => {
+        const root = document.querySelector('.doc-scroll')!
+        const top = root.getBoundingClientRect().top
+        const ps = [...root.querySelectorAll('.doc p')]
+        const n = ps.find((x) => x.getBoundingClientRect().bottom > top + 4)?.textContent ?? ''
+        return Number(/Paragraph (\d+)/.exec(n)?.[1] ?? -1)
+      })
+    await p.locator('.doc-scroll').evaluate((el) => (el.scrollTop = 2400))
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    const before = await topPara()
+    expect(before).toBeGreaterThan(30)
+    await p.locator('.doc-bar button', { hasText: /^Edit$/ }).click()
+    await expect(rich(p).locator('h1')).toHaveText('Long')
+    await expect.poll(async () => Math.abs((await topPara()) - before)).toBeLessThanOrEqual(1)
+    await p.locator('.doc-bar button', { hasText: /^Done$/ }).click()
+    await expect(rich(p)).toHaveCount(0)
+    await expect.poll(async () => Math.abs((await topPara()) - before)).toBeLessThanOrEqual(1)
+    // Source: el editor de fuente abre en la misma parte del texto.
+    await p.locator('.doc-bar button', { hasText: /^Edit$/ }).click()
+    await p.locator('.doc-bar .seg button', { hasText: 'Source' }).click()
+    const srcTop = () =>
+      p.locator('textarea.doc-editor').evaluate((el: HTMLTextAreaElement) => {
+        const line = Math.round(el.scrollTop / parseFloat(getComputedStyle(el).lineHeight))
+        const n = el.value.split('\n').slice(line).find((l) => l.startsWith('Paragraph')) ?? ''
+        return Number(/Paragraph (\d+)/.exec(n)?.[1] ?? -1)
+      })
+    await expect.poll(async () => Math.abs((await srcTop()) - before)).toBeLessThanOrEqual(1)
+    // Y Done desde Source vuelve a la vista en el mismo lugar.
+    await p.locator('.doc-bar button', { hasText: /^Done$/ }).click()
+    await expect(p.locator('textarea.doc-editor')).toHaveCount(0)
+    await expect.poll(async () => Math.abs((await topPara()) - before)).toBeLessThanOrEqual(1)
+  })
+
   test('a document keeps its scroll position when you leave its tab and come back', async () => {
     const LONG = '# Long\n\n' + Array.from({ length: 120 }, (_, i) => `Paragraph ${i} with some text to read.`).join('\n\n') + '\n'
     ctx = await launch({ files: { 'README.md': LONG } })
