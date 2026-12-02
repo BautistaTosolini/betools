@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { FileEntry, GitFile, GitInfo, Session } from '../../../shared/types'
+import type { FileChange, FileEntry, GitFile, GitInfo, Session } from '../../../shared/types'
 
 const api = window.clawhip
 
@@ -99,6 +99,52 @@ function Changes({ add, del, letter }: { add: number; del: number; letter?: stri
   )
 }
 
+// Cambios de la sesión: cómo se nombra cada tipo y hace cuánto pasó.
+const KIND_LABEL: Record<FileChange['kind'], string> = { created: 'New', modified: 'Edited', deleted: 'Deleted' }
+const KIND_SIGN: Record<FileChange['kind'], string> = { created: '+', modified: '~', deleted: '−' }
+const KINDS: FileChange['kind'][] = ['created', 'modified', 'deleted']
+const FLASH_MS = 4000
+
+function ago(at: number, now: number): string {
+  const s = Math.max(0, Math.round((now - at) / 1000))
+  if (s < 10) return 'now'
+  if (s < 60) return `${s}s`
+  if (s < 3600) return `${Math.floor(s / 60)}m`
+  if (s < 86400) return `${Math.floor(s / 3600)}h`
+  return fmtDate(at).slice(0, 10)
+}
+
+type Counts = Record<FileChange['kind'], number>
+const noCounts = (): Counts => ({ created: 0, modified: 0, deleted: 0 })
+
+// Resumen de cambios en color: "+2 ~1 −1" (nuevos, editados, borrados).
+function CountChips({ c }: { c: Counts }) {
+  const parts = KINDS.filter((k) => c[k] > 0)
+  if (!parts.length) return null
+  return (
+    <span className="chg-counts" title={parts.map((k) => `${c[k]} ${KIND_LABEL[k].toLowerCase()}`).join(', ')}>
+      {parts.map((k) => (
+        <span key={k} className={`chg-count k-${k}`}>
+          {KIND_SIGN[k]}
+          {c[k]}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function ChangePill({ c, now }: { c: FileChange; now: number }) {
+  return (
+    <span className="chg-tag" title={`${KIND_LABEL[c.kind]} · ${fmtDate(c.at)}`}>
+      <span className={`chg-pill k-${c.kind}`}>{KIND_LABEL[c.kind]}</span>
+      <span className="chg-ago">{ago(c.at, now)}</span>
+    </span>
+  )
+}
+
+const coll = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+type Row = FileEntry & { ghost?: boolean }
+
 export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props) {
   const id = session?.id
   const cwd = session?.cwd ?? ''
@@ -110,6 +156,10 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<string[] | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; rel: string; dir: boolean } | null>(null)
+  const [changes, setChanges] = useState<FileChange[]>([])
+  const [truncated, setTruncated] = useState(false)
+  const [view, setView] = useState<'tree' | 'changes'>('tree')
+  const [now, setNow] = useState(() => Date.now())
   const openRef = useRef(open)
   openRef.current = open
 
@@ -140,6 +190,14 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
     load('')
     for (const rel of openRef.current) load(rel)
     api.gitInfo(id).then(setGit, () => setGit(null))
+    api.fileChanges(id).then(
+      (r) => {
+        setChanges((prev) => (JSON.stringify(prev) === JSON.stringify(r.changes) ? prev : r.changes))
+        setTruncated(r.truncated)
+        setNow(Date.now())
+      },
+      () => setChanges([])
+    )
   }, [id, load])
 
   useEffect(() => {
@@ -149,6 +207,7 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
     setRootError(null)
     setQuery('')
     setFound(null)
+    setChanges([])
     if (!id) return
     const o = loadOpen(cwd)
     openRef.current = o
@@ -162,6 +221,16 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
       void api.watchFiles(id, [])
     }
   }, [id, cwd, reloadAll])
+
+  // Los cambios en carpetas cerradas (que no se vigilan) se buscan cada 3 s; el "hace X" se refresca con eso.
+  useEffect(() => {
+    if (!id) return
+    const t = setInterval(() => {
+      if (document.hasFocus()) reloadAll()
+      else setNow(Date.now())
+    }, 3000)
+    return () => clearInterval(t)
+  }, [id, reloadAll])
 
   // Se vigilan la raíz y las carpetas abiertas.
   useEffect(() => {
@@ -191,16 +260,48 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
 
   const agg = useMemo(() => aggregate(git), [git])
   const look = useMemo(() => lookup(git), [git])
+  const byPath = useMemo(() => new Map(changes.map((c) => [c.path, c])), [changes])
+  // Cambios sumados por carpeta (la raíz es ''), para las carpetas cerradas.
+  const dirCounts = useMemo(() => {
+    const out = new Map<string, Counts>()
+    for (const c of changes) {
+      const parts = c.path.split('/')
+      for (let i = 0; i < parts.length; i++) {
+        const dir = parts.slice(0, i).join('/')
+        const n = out.get(dir) ?? noCounts()
+        n[c.kind]++
+        out.set(dir, n)
+      }
+    }
+    return out
+  }, [changes])
+  const deleted = useMemo(() => changes.filter((c) => c.kind === 'deleted').map((c) => c.path), [changes])
+  // Contenido de una carpeta más lo borrado adentro (filas "fantasma", en rojo y tachadas).
+  const childrenOf = (rel: string): Row[] => {
+    const list: Row[] = dirs[rel] ?? []
+    const names = new Set(list.map((e) => e.name))
+    const ghosts = new Map<string, Row>()
+    for (const p of deleted) {
+      if (rel && !p.startsWith(rel + '/')) continue
+      const rest = rel ? p.slice(rel.length + 1) : p
+      const first = rest.split('/')[0]
+      if (names.has(first) || ghosts.has(first)) continue
+      ghosts.set(first, { name: first, dir: rest.includes('/'), mtime: 0, size: 0, ghost: true })
+    }
+    if (!ghosts.size) return list
+    return [...list, ...ghosts.values()].sort((a, b) => (a.dir === b.dir ? coll.compare(a.name, b.name) : a.dir ? -1 : 1))
+  }
   const abs = (rel: string) => (rel ? `${cwd}/${rel}` : cwd)
 
-  const toggle = (rel: string) => {
+  const toggle = (rel: string, ghost = false) => {
     const next = new Set(open)
     if (next.has(rel)) {
       // Al cerrar una carpeta se cierran también las de adentro.
       for (const p of next) if (p === rel || p.startsWith(rel + '/')) next.delete(p)
     } else {
       next.add(rel)
-      load(rel)
+      // Una carpeta borrada no se lee: solo muestra lo que se borró adentro.
+      if (!ghost) load(rel)
     }
     setOpen(next)
   }
@@ -219,18 +320,23 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
     }
   }
 
-  const row = (rel: string, e: FileEntry, depth: number): ReactNode => {
+  const row = (rel: string, e: Row, depth: number): ReactNode => {
     const st = look.status(rel)
     const a = e.dir ? agg.get(rel) : undefined
     const isOpen = e.dir && open.has(rel)
     const letter = e.dir ? (st?.status === 'U' ? 'U' : a ? `M:${a.n}` : undefined) : st?.status
+    const chg = e.dir ? undefined : byPath.get(rel)
+    const counts = e.dir ? dirCounts.get(rel) : undefined
+    const kind = e.ghost ? 'deleted' : chg?.kind
+    const flash = chg && now - chg.at < FLASH_MS ? `flash-${chg.kind}` : ''
     return (
       <li key={rel}>
         <div
-          className={`file-row ${e.dir ? 'dir' : 'file'} ${look.ignored(rel) ? 'ignored' : ''} ${st ? `s-${st.status}` : a ? 's-M' : ''}`}
+          key={chg ? `${chg.kind}:${chg.at}` : 'same'}
+          className={`file-row ${e.dir ? 'dir' : 'file'} ${look.ignored(rel) ? 'ignored' : ''} ${st ? `s-${st.status}` : a ? 's-M' : ''} ${kind ? `c-${kind}` : counts ? 'c-inside' : ''} ${flash}`}
           style={{ paddingLeft: 8 + depth * 14 }}
-          title={`${rel}${e.mtime ? `\nModified ${fmtDate(e.mtime)}` : ''}`}
-          onClick={() => (e.dir ? toggle(rel) : openFile(rel))}
+          title={`${rel}${chg ? `\n${KIND_LABEL[chg.kind]} ${fmtDate(chg.at)}` : e.mtime ? `\nModified ${fmtDate(e.mtime)}` : ''}`}
+          onClick={() => (e.dir ? toggle(rel, e.ghost) : !e.ghost && openFile(rel))}
           onContextMenu={(ev) => {
             ev.preventDefault()
             setMenu({ x: ev.clientX, y: ev.clientY, rel, dir: e.dir })
@@ -242,13 +348,26 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
             {e.name}
             {e.link && <span className="file-link"> ↗</span>}
           </span>
-          <span className="file-date">{fmtDate(e.mtime)}</span>
-          {e.dir ? a && st?.status !== 'U' ? <Changes add={a.add} del={a.del} letter={letter} /> : letter && <Changes add={0} del={0} letter={letter} /> : st && <Changes add={st.add} del={st.del} letter={letter} />}
+          {!chg && !counts && <span className="file-date">{fmtDate(e.mtime)}</span>}
+          {e.dir ? (
+            counts ? (
+              <CountChips c={counts} />
+            ) : a && st?.status !== 'U' ? (
+              <Changes add={a.add} del={a.del} letter={letter} />
+            ) : (
+              letter && <Changes add={0} del={0} letter={letter} />
+            )
+          ) : (
+            <>
+              {st && <Changes add={st.add} del={st.del} letter={chg ? undefined : letter} />}
+              {chg && <ChangePill c={chg} now={now} />}
+            </>
+          )}
         </div>
         {isOpen && (
           <ul>
-            {(dirs[rel] ?? []).map((c) => row(`${rel}/${c.name}`, c, depth + 1))}
-            {dirs[rel]?.length === 0 && (
+            {childrenOf(rel).map((c) => row(`${rel}/${c.name}`, c, depth + 1))}
+            {dirs[rel]?.length === 0 && !childrenOf(rel).length && (
               <li className="file-empty" style={{ paddingLeft: 8 + (depth + 1) * 14 + 26 }}>
                 Empty folder
               </li>
@@ -279,8 +398,29 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
       </header>
       {session && (
         <div className="files-head">
-          <div className="files-root" title={cwd}>
-            {name}
+          <div className="files-root-row">
+            <span className="files-root" title={cwd}>
+              {name}
+            </span>
+            {changes.length > 0 && (
+              <>
+                <button className={`btn-sm ghost ${view === 'changes' ? 'on' : ''}`} title={view === 'changes' ? 'Back to the folder tree' : 'Only what changed, by kind'} onClick={() => setView(view === 'changes' ? 'tree' : 'changes')}>
+                  {view === 'changes' ? 'Tree' : 'Changes'}
+                </button>
+                <button
+                  className="btn-sm ghost"
+                  title="Mark everything as seen"
+                  onClick={() => {
+                    if (!id) return
+                    setChanges([])
+                    setView('tree')
+                    void api.resetFileChanges(id).then(reloadAll)
+                  }}
+                >
+                  Clear
+                </button>
+              </>
+            )}
           </div>
           {git && (
             <div className="files-branch" title="Changes against HEAD">
@@ -288,6 +428,20 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
               {total && <Changes add={total.add} del={total.del} letter={`M:${total.n}`} />}
             </div>
           )}
+          <div className="files-summary" title="Since you opened this panel for the session (or since Clear)">
+            {changes.length ? (
+              KINDS.filter((k) => dirCounts.get('')?.[k]).map((k, i) => (
+                <span key={k}>
+                  {i > 0 && ' · '}
+                  <span className={`k-${k}`}>
+                    {dirCounts.get('')![k]} {KIND_LABEL[k].toLowerCase()}
+                  </span>
+                </span>
+              ))
+            ) : (
+              <span className="muted">{truncated ? 'Too many files to follow changes' : 'No changes since opened'}</span>
+            )}
+          </div>
           <input
             className="files-search"
             placeholder="Search files…"
@@ -301,7 +455,47 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
           />
         </div>
       )}
-      {found ? (
+      {view === 'changes' && changes.length > 0 && !found ? (
+        <ul className="file-tree changes-list">
+          {KINDS.filter((k) => changes.some((c) => c.kind === k)).map((k) => (
+            <li key={k}>
+              <div className={`changes-head k-${k}`}>
+                {KIND_LABEL[k]} · {changes.filter((c) => c.kind === k).length}
+              </div>
+              <ul>
+                {changes
+                  .filter((c) => c.kind === k)
+                  .map((c) => {
+                    const slash = c.path.lastIndexOf('/')
+                    const st = look.status(c.path)
+                    return (
+                      <li key={c.path}>
+                        <div
+                          key={`${c.kind}:${c.at}`}
+                          className={`file-row file found c-${c.kind} ${now - c.at < FLASH_MS ? `flash-${c.kind}` : ''}`}
+                          title={`${c.path}\n${KIND_LABEL[c.kind]} ${fmtDate(c.at)}`}
+                          onClick={() => c.kind !== 'deleted' && openFile(c.path)}
+                          onContextMenu={(ev) => {
+                            ev.preventDefault()
+                            if (c.kind !== 'deleted') setMenu({ x: ev.clientX, y: ev.clientY, rel: c.path, dir: false })
+                          }}
+                        >
+                          <span className="file-icon" />
+                          <span className="file-name">
+                            {c.path.slice(slash + 1)}
+                            {slash > 0 && <small> {c.path.slice(0, slash)}</small>}
+                          </span>
+                          {st && <Changes add={st.add} del={st.del} />}
+                          <span className="chg-ago">{ago(c.at, now)}</span>
+                        </div>
+                      </li>
+                    )
+                  })}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      ) : found ? (
         <ul className="file-tree">
           {found.map((rel) => {
             const st = look.status(rel)
@@ -331,7 +525,7 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
         </ul>
       ) : (
         <ul className="file-tree">
-          {(dirs[''] ?? []).map((e) => row(e.name, e, 0))}
+          {childrenOf('').map((e) => row(e.name, e, 0))}
           {session && dirs['']?.length === 0 && <li className="empty">The folder is empty.</li>}
           {session && rootError && <li className="empty">Cannot read the session folder: {rootError}</li>}
           {!session && <li className="empty">No session selected.</li>}

@@ -314,6 +314,15 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   big repos) plus the git dir (ignoring `*.lock`), debounced 400 ms into `files:changed`.
 - `FilesPanel` keeps open folders per session folder in `localStorage` (`filesOpen:<cwd>`) and sums changes per
   folder in the renderer. The right panel tab is `localStorage.rightTab`.
+- Session changes: `ChangeTracker` (main, one per session) takes a snapshot of the folder (mtime and size of each
+  file from `git ls-files -co --exclude-standard` or the bounded walk, up to 20000) the first time the panel asks,
+  and diffs against it: not in the snapshot = created, different mtime/size = modified, seen before and missing
+  now = deleted (so created-then-deleted shows as deleted). The renderer polls every 3 s while focused (closed
+  folders are not watched), adds deleted paths as ghost rows, sums kinds per folder and flashes rows changed in the
+  last 4 s (`key` = kind + time, so the CSS animation restarts).
+- Dialogs: `headerParts` joins the lines between the two `╌` rules of a permission (stripping `│ `) into one
+  `block`, takes the first line as the dialog kind and `Tip:` lines apart. `CommandBlock` colors it as Bash when
+  the kind says so.
 - Non-Markdown files open in `CodeView` (read-only), read with `file:read` (`readText`: 2 MB max, no binaries)
   and followed with the same `doc:watch` polling as Markdown (`readAny`), colored with the same `highlight.ts`
   as the code blocks (by file extension), skipped over 8000 lines.

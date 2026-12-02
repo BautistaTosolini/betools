@@ -589,7 +589,7 @@ button.danger.solid { background: var(--danger); border-color: var(--danger); co
 .file-row.ignored { opacity: 0.45; }
 .file-date { display: none; flex: none; color: var(--muted); font-size: 10.5px; }
 .file-row:hover .file-date { display: inline; }
-.file-row:hover .file-changes { display: none; }
+.file-row:hover .file-date + .file-changes { display: none; }
 .file-changes { flex: none; display: flex; gap: 5px; font-size: 11px; }
 .file-changes .add { color: var(--ok); }
 .file-changes .del { color: var(--danger); }
@@ -648,3 +648,98 @@ button.danger.solid { background: var(--danger); border-color: var(--danger); co
 .toc-item.on { color: var(--text); }
 .toc-item.l1 { padding-left: 20px; }
 .toc-item.l2 { padding-left: 32px; }
+
+/* Panel Files: cambios de la sesión (nuevo / editado / borrado) */
+.k-created { color: var(--ok); }
+.k-modified { color: var(--waiting); }
+.k-deleted { color: var(--danger); }
+.files-root-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.files-root-row .files-root { flex: 1; min-width: 0; }
+.files-root-row .btn-sm { flex: none; height: 20px; padding: 0 7px; font-size: 11px; }
+.files-root-row .btn-sm.on { background: var(--selected); color: var(--text); }
+.files-summary { font-family: var(--mono); font-size: 11.5px; line-height: 1.5; }
+.file-row.c-created .file-name { color: var(--ok); }
+.file-row.c-modified .file-name { color: var(--waiting); }
+.file-row.c-deleted .file-name { color: var(--danger); text-decoration: line-through; opacity: 0.85; }
+.file-row.c-created .file-icon { background: var(--ok); }
+.file-row.c-modified .file-icon { background: var(--waiting); }
+.file-row.c-deleted .file-icon { background: var(--danger); }
+.file-row.c-deleted { cursor: default; }
+.file-row.dir.c-deleted { cursor: pointer; }
+.file-row.c-inside .file-icon.dir { background: var(--waiting); }
+.chg-tag { flex: none; display: flex; align-items: center; gap: 5px; }
+.chg-pill {
+  font-family: var(--sans, inherit); font-size: 9.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  padding: 0 5px; line-height: 15px; border-radius: 2px;
+}
+.chg-pill.k-created { background: color-mix(in srgb, var(--ok) 18%, transparent); }
+.chg-pill.k-modified { background: color-mix(in srgb, var(--waiting) 18%, transparent); }
+.chg-pill.k-deleted { background: color-mix(in srgb, var(--danger) 18%, transparent); }
+.chg-ago { flex: none; font-size: 10.5px; color: var(--muted); min-width: 24px; text-align: right; }
+.chg-counts { flex: none; display: flex; gap: 5px; font-size: 11px; }
+.chg-count.k-created { color: var(--ok); }
+.chg-count.k-modified { color: var(--waiting); }
+.chg-count.k-deleted { color: var(--danger); }
+.changes-head { padding: 8px 12px 3px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-family: inherit; }
+.changes-list .file-row { padding-left: 12px; }
+/* Destello al cambiar: la fila se pinta con su color y se apaga en unos segundos. */
+@keyframes flash-created { from { background: color-mix(in srgb, var(--ok) 30%, transparent); } to { background: transparent; } }
+@keyframes flash-modified { from { background: color-mix(in srgb, var(--waiting) 30%, transparent); } to { background: transparent; } }
+@keyframes flash-deleted { from { background: color-mix(in srgb, var(--danger) 30%, transparent); } to { background: transparent; } }
+.file-row.flash-created { animation: flash-created 3.5s ease-out; }
+.file-row.flash-modified { animation: flash-modified 3.5s ease-out; }
+.file-row.flash-deleted { animation: flash-deleted 3.5s ease-out; }
+@media (prefers-reduced-motion: reduce) { .file-row.flash-created, .file-row.flash-modified, .file-row.flash-deleted { animation: none; } }
+
+/* Panel de diálogos de Claude (permisos, preguntas, menús): más aire, opciones como tarjetas, comando legible */
+.menu-panel {
+  padding: 16px 18px 12px; gap: 10px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--waiting) 6%, transparent), transparent 120px);
+}
+.menu-eyebrow { gap: 8px; }
+.menu-badge { display: inline-flex; align-items: center; gap: 6px; }
+.menu-badge-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--waiting); box-shadow: 0 0 0 3px color-mix(in srgb, var(--waiting) 22%, transparent); animation: menu-pulse 1.8s ease-in-out infinite; }
+@keyframes menu-pulse { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--waiting) 6%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .menu-badge-dot { animation: none; } }
+.menu-kind { font-family: var(--mono); font-size: 11px; color: var(--text-2); padding: 1px 7px; border-radius: 4px; background: var(--card-2); box-shadow: inset 0 0 0 1px var(--border); }
+.menu-tab { border-radius: 4px; }
+.menu-question { font-size: 15px; margin: 4px 0 2px; }
+.menu-label { font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+.menu-tip { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+.menu-tip-label { font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 0 5px; margin-right: 4px; border-radius: 3px; color: var(--text-2); background: var(--card-2); box-shadow: inset 0 0 0 1px var(--border); }
+.menu-code { border-radius: 6px; padding: 8px 12px; }
+
+.menu-command { border-radius: 8px; overflow: hidden; background: #0b0b0d; box-shadow: inset 0 0 0 1px var(--border); }
+.menu-command-bar {
+  display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 12px; height: 26px;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted);
+  border-bottom: 1px solid var(--divider); background: color-mix(in srgb, var(--card-2) 70%, transparent);
+}
+.menu-command-copy { height: 20px; padding: 0 8px; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; border: none; border-radius: 4px; background: transparent; color: var(--muted); }
+.menu-command-copy:hover { background: var(--selected); color: var(--text); }
+.menu-command pre { margin: 0; padding: 10px 14px 12px; max-height: 260px; overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.menu-options { gap: 6px; margin-top: 4px; }
+.menu-option {
+  align-items: center; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--divider); border-left: 1px solid var(--divider);
+  background: var(--card); transition: background 0.12s, border-color 0.12s;
+}
+.menu-option:hover { background: var(--hover); border-color: var(--border); border-left-color: var(--border); }
+.menu-option.on { background: color-mix(in srgb, var(--waiting) 8%, var(--card)); border-color: color-mix(in srgb, var(--waiting) 55%, transparent); border-left-color: color-mix(in srgb, var(--waiting) 55%, transparent); }
+.menu-option kbd { margin-top: 0; min-width: 22px; height: 22px; line-height: 20px; border-radius: 5px; font-size: 11px; background: var(--card-2); }
+.menu-option.on kbd { border-color: color-mix(in srgb, var(--waiting) 60%, transparent); color: var(--text); }
+.menu-option.o-yes:hover kbd, .menu-option.o-yes.on kbd { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+.menu-option.o-no:hover .menu-option-text > span:first-child { color: var(--danger); }
+.menu-option.o-no:hover kbd { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+.menu-option-text { gap: 3px; }
+.menu-option-text small { line-height: 1.45; }
+.menu-check { border-radius: 3px; }
+.menu-keys { padding-top: 10px; margin-top: 2px; border-top: 1px solid var(--divider); }
+.menu-keys .key { border-radius: 5px; }
+.menu-keys .btn-sm { border-radius: 5px; }
+/* Nada del diálogo se achica: si no entra, se desplaza el panel entero (el comando se veía cortado). */
+.menu-panel > * { flex-shrink: 0; }
+.menu-command code { background: none; box-shadow: none; padding: 0; font-size: inherit; color: inherit; }
+.menu-check { width: 14px; height: 14px; margin-top: 0; display: inline-flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1px #5a5a64; }
+.menu-check.on { background: var(--waiting); box-shadow: none; }
+.menu-check.on::after { content: '✓'; font-size: 10px; font-weight: 800; line-height: 1; color: #111; }

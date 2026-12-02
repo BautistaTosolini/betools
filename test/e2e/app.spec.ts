@@ -322,7 +322,17 @@ test.describe('Rendered: dialogs', () => {
 
   test('multi-select question: Submit shows as an option, the options stay when the cursor is on it, and it sends', async () => {
     ctx = await launch()
-    const p = ctx.page
+    let p = ctx.page
+    if (process.env.E2E_SHOTS) {
+      await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900))
+      await p.evaluate(() => {
+        localStorage.setItem('zoomApp', '1')
+        localStorage.setItem('zoomChat', '1')
+      })
+      await p.reload()
+      await p.waitForSelector('.tabbar')
+      p = ctx.page
+    }
     await prompt(ctx, 'questions')
     const opts = p.locator('.menu-panel .menu-option')
     await expect(opts).toHaveCount(5)
@@ -332,6 +342,7 @@ test.describe('Rendered: dialogs', () => {
     await opts.nth(1).click()
     await expect(opts.nth(0).locator('.menu-check.on')).toHaveCount(1)
     await expect(opts.nth(1).locator('.menu-check.on')).toHaveCount(1)
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'menu-question.png') })
     // Con el cursor en Submit (con las flechas) las opciones siguen ahí.
     await p.locator('.menu-keys button[title="Down"]').click()
     await p.locator('.menu-keys button[title="Down"]').click()
@@ -339,6 +350,37 @@ test.describe('Rendered: dialogs', () => {
     await expect(opts).toHaveCount(5)
     await opts.nth(3).click()
     await expect.poll(() => events(ctx).find((e) => e.ev === 'question')?.answer).toEqual(['Accounts', 'Architecture'])
+  })
+
+  test('Bash permission: the command shows as one code block (no │ or ╌), with its kind, the tip apart, and Copy', async () => {
+    ctx = await launch()
+    let p = ctx.page
+    if (process.env.E2E_SHOTS) {
+      await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900))
+      await p.evaluate(() => {
+        localStorage.setItem('zoomApp', '1')
+        localStorage.setItem('zoomChat', '1')
+      })
+      await p.reload()
+      await p.waitForSelector('.tabbar')
+      p = ctx.page
+    }
+    await prompt(ctx, 'askbash')
+    const panel = p.locator('.menu-panel')
+    await expect(panel.locator('.menu-kind')).toHaveText('Bash command')
+    await expect(panel.locator('.menu-tip')).toContainText('auto mode handles these prompts')
+    const code = panel.locator('.menu-command pre')
+    await expect(code).toHaveText("cd /tmp/acme-demo && python3 - <<'EOF'\np = 'config.txt'\nprint(open(p).read())  # show it\nEOF\necho \"done\" | tee /tmp/acme-demo/out.log 2>&1")
+    await expect(panel.locator('.menu-command-bar')).toContainText('Bash')
+    await expect(code.locator('.tok-comment')).toHaveText('# show it')
+    await expect(panel).not.toContainText('╌')
+    await expect(panel).not.toContainText('│')
+    await expect(panel.locator('.menu-question')).toHaveText('Do you want to proceed?')
+    await expect(panel.locator('.menu-option')).toHaveCount(4)
+    await expect(panel.locator('.menu-option').first()).toHaveClass(/o-yes/)
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'menu-bash.png') })
+    await panel.locator('.menu-command-copy').click()
+    await expect(panel.locator('.menu-command-copy')).toHaveText('Copied')
   })
 
   test('a menu without a text answer does not send typed text (no option gets confirmed)', async () => {
@@ -599,6 +641,68 @@ test.describe('Files panel', () => {
     await expect(p.locator('.artifact-list')).toBeVisible()
     await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
     await expect(row('main.tf')).toBeVisible()
+  })
+})
+
+test.describe('Files panel: session changes', () => {
+  test('outside git, new, edited and deleted files show with their color, label and time; Changes and Clear', async () => {
+    ctx = await launch({ files: { 'notes.md': '# Notes\n', 'old.txt': 'bye\n' } })
+    let p = ctx.page
+    if (process.env.E2E_SHOTS) {
+      // Capturas al 100 % y a 1600×900 (con el zoom por defecto la captura sale recortada).
+      await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900))
+      await p.evaluate(() => {
+        localStorage.setItem('zoomApp', '1')
+        localStorage.setItem('zoomChat', '1')
+      })
+      await p.reload()
+      await p.waitForSelector('.tabbar')
+      p = ctx.page
+    }
+    mkdirSync(join(ctx.cwd, 'infra'))
+    writeFileSync(join(ctx.cwd, 'infra', 'keep.tf'), 'x = 1\n')
+    await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
+    const files = p.locator('aside.files')
+    // La foto se toma al abrir el panel: todavía no hay cambios.
+    await expect(files.locator('.files-summary')).toContainText('No changes since opened')
+    const row = (name: string) => files.locator('.file-tree .file-row', { has: p.locator('.file-name', { hasText: new RegExp(`^${name.replace('.', '\\.')}$`) }) })
+
+    writeFileSync(join(ctx.cwd, 'plan.md'), '# Plan\n')
+    writeFileSync(join(ctx.cwd, 'notes.md'), '# Notes\n\nMore.\n')
+    rmSync(join(ctx.cwd, 'old.txt'))
+    // Una carpeta cerrada: lo de adentro se resume en la carpeta.
+    writeFileSync(join(ctx.cwd, 'infra', 'new.tf'), 'y = 2\n')
+    rmSync(join(ctx.cwd, 'infra', 'keep.tf'))
+
+    await expect(row('plan.md')).toHaveClass(/c-created/, { timeout: 8000 })
+    await expect(row('plan.md').locator('.chg-pill')).toHaveText('New')
+    await expect(row('plan.md').locator('.chg-ago')).toHaveText('now')
+    await expect(row('notes.md')).toHaveClass(/c-modified/)
+    await expect(row('notes.md').locator('.chg-pill')).toHaveText('Edited')
+    // Lo borrado sigue en el árbol, tachado.
+    await expect(row('old.txt')).toHaveClass(/c-deleted/)
+    await expect(row('old.txt').locator('.chg-pill')).toHaveText('Deleted')
+    await expect(row('infra').locator('.chg-counts')).toHaveText('+1−1')
+    await expect(files.locator('.files-summary')).toHaveText('2 new · 1 edited · 2 deleted')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'files-changes-tree.png') })
+    // Dentro de la carpeta: el nuevo y el borrado.
+    await row('infra').click()
+    await expect(row('new.tf')).toHaveClass(/c-created/)
+    await expect(row('keep.tf')).toHaveClass(/c-deleted/)
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'files-changes-tree-open.png') })
+
+    // Solo los cambios, agrupados.
+    await files.locator('.files-root-row button', { hasText: 'Changes' }).click()
+    await expect(files.locator('.changes-head')).toHaveText(['New · 2', 'Edited · 1', 'Deleted · 2'])
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'files-changes-list.png') })
+    await files.locator('.changes-list .file-row', { hasText: 'plan.md' }).click()
+    await expect(p.locator('.tabbar .doc-tab.on')).toContainText('plan.md')
+
+    // Clear: todo visto; lo borrado deja de mostrarse.
+    await files.locator('.files-root-row button', { hasText: 'Clear' }).click()
+    await expect(files.locator('.files-summary')).toContainText('No changes since opened')
+    await expect(row('old.txt')).toHaveCount(0)
+    await expect(row('plan.md')).not.toHaveClass(/c-created/)
   })
 })
 

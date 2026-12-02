@@ -199,3 +199,10 @@ export interface GitInfo {
   files: Record<string, GitFile>
   ignored: string[]
 }
+
+// Cambio de un archivo en la sesión (panel Files), desde que se abrió el panel o desde el último Clear.
+export interface FileChange {
+  path: string // relativa a la carpeta de la sesión
+  kind: 'created' | 'modified' | 'deleted'
+  at: number // ms: fecha del archivo, o cuándo se notó que no estaba
+}

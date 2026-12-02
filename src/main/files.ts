@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { lstatSync, readdirSync, readFileSync, statSync, watch, type FSWatcher } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
-import type { FileEntry, GitFile, GitInfo } from '../shared/types'
+import type { FileChange, FileEntry, GitFile, GitInfo } from '../shared/types'
 
 // Árbol de archivos de la carpeta de una sesión (panel Files): listado de a una carpeta, estado de git y búsqueda
 // por nombre. Las rutas que vienen del renderer son relativas a la carpeta de la sesión y no pueden salir de ella.
@@ -183,9 +183,9 @@ function walk(root: string, limit = 50000): string[] {
   return out
 }
 
-async function allFiles(root: string): Promise<string[]> {
+async function allFiles(root: string, fresh = false): Promise<string[]> {
   const hit = listCache.get(root)
-  if (hit && Date.now() - hit.at < 10_000) return hit.files
+  if (!fresh && hit && Date.now() - hit.at < 10_000) return hit.files
   let files: string[]
   try {
     files = (await git(root, ['ls-files', '-co', '--exclude-standard', '-z'])).split('\0').filter(Boolean)
@@ -281,5 +281,69 @@ export class FileWatcher {
     this.dirs.clear()
     this.gitDir?.close()
     if (this.timer) clearTimeout(this.timer)
+  }
+}
+
+// Cambios de la sesión: qué archivos se crearon, editaron o borraron desde que se abrió el panel Files en esta
+// sesión (o desde el último Clear). Funciona sin git: se compara una foto de la carpeta (fecha y tamaño de cada
+// archivo, sin lo ignorado ni carpetas pesadas) con la actual. Un archivo que se crea y se borra queda como borrado.
+const SNAPSHOT_MAX = 20000
+type Stat = { mtime: number; size: number }
+
+async function snapshot(root: string): Promise<{ files: Map<string, Stat>; truncated: boolean }> {
+  const list = await allFiles(root, true)
+  const files = new Map<string, Stat>()
+  for (const rel of list.slice(0, SNAPSHOT_MAX)) {
+    try {
+      const st = statSync(join(root, rel))
+      if (st.isFile()) files.set(rel, { mtime: st.mtimeMs, size: st.size })
+    } catch {
+      // borrado (git todavía lo lista) o sin permiso
+    }
+  }
+  return { files, truncated: list.length > SNAPSHOT_MAX }
+}
+
+export class ChangeTracker {
+  private base = new Map<string, Stat>()
+  private seen = new Map<string, Stat>()
+  private goneAt = new Map<string, number>()
+  private ready: Promise<void>
+  truncated = false
+
+  constructor(private root: string) {
+    this.ready = this.reset()
+  }
+
+  async reset(): Promise<void> {
+    const { files, truncated } = await snapshot(this.root)
+    this.base = files
+    this.seen = new Map(files)
+    this.goneAt.clear()
+    this.truncated = truncated
+  }
+
+  async changes(): Promise<FileChange[]> {
+    await this.ready
+    const { files, truncated } = await snapshot(this.root)
+    this.truncated = truncated
+    const out: FileChange[] = []
+    const now = Date.now()
+    for (const [rel, st] of files) {
+      this.seen.set(rel, st)
+      this.goneAt.delete(rel)
+      const before = this.base.get(rel)
+      if (!before) out.push({ path: rel, kind: 'created', at: st.mtime })
+      else if (before.mtime !== st.mtime || before.size !== st.size) out.push({ path: rel, kind: 'modified', at: st.mtime })
+    }
+    // Con la foto incompleta (carpeta enorme) no se puede saber qué se borró.
+    if (!truncated) {
+      for (const rel of this.seen.keys()) {
+        if (files.has(rel)) continue
+        if (!this.goneAt.has(rel)) this.goneAt.set(rel, now)
+        out.push({ path: rel, kind: 'deleted', at: this.goneAt.get(rel)! })
+      }
+    }
+    return out.sort((a, b) => b.at - a.at)
   }
 }

@@ -301,6 +301,31 @@ function interactive() {
       mode = { kind: 'multi', cursor: 0, checked: new Set() }
       return render()
     }
+    if (cmd === 'askbash') {
+      // Permiso de Bash de Claude Code 2.1.334: el comando entre dos líneas "╌", cada línea con "│ " adelante.
+      hook('Notification', JSON.stringify({ notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }))
+      const dash = '╌'.repeat(70)
+      mode = {
+        kind: 'menu', id: 'askbash', numbered: true, cursor: 0,
+        header: [
+          'Bash command',
+          'Tip: auto mode handles these prompts for you — choose "switch to auto mode" below',
+          'Print the demo config',
+          dash,
+          "│ cd /tmp/acme-demo && python3 - <<'EOF'",
+          "│ p = 'config.txt'",
+          '│ print(open(p).read())  # show it',
+          '│ EOF',
+          '│ echo "done" | tee /tmp/acme-demo/out.log 2>&1',
+          dash,
+          'This command requires approval',
+          'Do you want to proceed?'
+        ],
+        options: ['Yes', 'Yes, and allow /tmp/acme-demo access and python3 - commands', 'Yes, and switch to auto mode · auto mode handles these prompts for you', 'No'],
+        hint: 'Esc to cancel · Tab to amend', amend: null
+      }
+      return render()
+    }
     if (cmd === 'question') {
       mode = { kind: 'question', cursor: 0, text: '' }
       return render()

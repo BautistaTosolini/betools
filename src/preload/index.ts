@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron'
-import type { Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo } from '../shared/types'
+import type { Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo, FileChange } from '../shared/types'
 
 function on<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
   const listener = (_e: IpcRendererEvent, ...args: unknown[]) => cb(...(args as T))
@@ -106,6 +106,8 @@ const api = {
   findFiles: (id: string, query: string): Promise<string[]> => ipcRenderer.invoke('files:find', id, query),
   watchFiles: (id: string, rels: string[]): Promise<void> => ipcRenderer.invoke('files:watch', id, rels),
   onFilesChanged: (cb: (id: string) => void) => on('files:changed', cb),
+  fileChanges: (id: string): Promise<{ changes: FileChange[]; truncated: boolean }> => ipcRenderer.invoke('files:changes', id),
+  resetFileChanges: (id: string): Promise<void> => ipcRenderer.invoke('files:resetChanges', id),
 
   // Zoom de toda la ventana (el del chat se hace en el renderer).
   setZoomFactor: (factor: number) => webFrame.setZoomFactor(factor),

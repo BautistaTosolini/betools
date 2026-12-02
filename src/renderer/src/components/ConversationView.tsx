@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Markdown } from './Markdown'
 import type { ConversationItem, SessionStatus, SlashCommand, ToolCall } from '../../../shared/types'
 import { onScreen, screenLines } from '../term-registry'
+import { highlightLang, langLabel } from '../highlight'
 import { hintKeys, KEYS, parseDialog, SUBMIT_N, textAnswerKeys, type Dialog, type Form, type Menu } from '../menu-parser'
 import { keyToTerm } from '../panel-nav'
 import { TuiPanel } from './TuiPanel'
@@ -163,10 +164,30 @@ function useDialog(id: string): Dialog | null {
 
 // Encabezado del diálogo: pestañas de AskUserQuestion (☐ Color), líneas de código (comando a aprobar,
 // sangradas) y texto. La última línea de texto es la pregunta y va como título.
-function headerParts(lines: string[]) {
+// Partes del encabezado de un diálogo. En un permiso (Claude Code 2.1.33x) el comando va entre dos líneas "╌╌╌",
+// cada línea con "│ " adelante (también las que la terminal parte por largas): se junta en un solo bloque. La primera
+// línea de un permiso es el tipo ("Bash command") y "Tip: …" es un consejo, no parte de la pregunta.
+type HeaderPart = { kind: 'code' | 'text' | 'bullet' | 'title' | 'tip' | 'block'; text: string }
+const DASHED = /^\s*╌{8,}\s*$/
+export function headerParts(lines: string[]) {
   const tabs: string[] = []
-  const rest: { kind: 'code' | 'text' | 'bullet'; text: string }[] = []
+  const rest: HeaderPart[] = []
+  const hasBlock = lines.filter((l) => DASHED.test(l)).length >= 2
+  let inBlock = false
+  let block: string[] = []
   for (const raw of lines) {
+    if (DASHED.test(raw)) {
+      if (inBlock) {
+        rest.push({ kind: 'block', text: block.join('\n') })
+        block = []
+      }
+      inBlock = !inBlock
+      continue
+    }
+    if (inBlock) {
+      block.push(raw.replace(/^\s*│ ?/, '').trimEnd())
+      continue
+    }
     const t = raw.trim()
     if (!t) continue
     // Línea de pestañas: "← ☐ Región  ☐ Entorno  ✔ Submit →" (las flechas indican que hay varias preguntas).
@@ -175,9 +196,12 @@ function headerParts(lines: string[]) {
     // Resumen de respuestas: "● pregunta" / "→ respuesta".
     else if (/^[●•]\s/.test(t)) rest.push({ kind: 'bullet', text: t.replace(/^[●•]\s*/, '') })
     else if (/^→\s/.test(t)) rest.push({ kind: 'bullet', text: t })
+    else if (hasBlock && !rest.length) rest.push({ kind: 'title', text: t })
+    else if (/^Tip:\s/.test(t)) rest.push({ kind: 'tip', text: t.replace(/^Tip:\s*/, '') })
     else if (/^\s{2,}/.test(raw)) rest.push({ kind: 'code', text: t })
     else rest.push({ kind: 'text', text: t })
   }
+  if (inBlock && block.length) rest.push({ kind: 'block', text: block.join('\n') })
   let qi = -1
   for (let i = rest.length - 1; i >= 0; i--) if (rest[i].kind === 'text') { qi = i; break }
   return { tabs, rest, qi }
@@ -362,6 +386,42 @@ function FormPanel({ id, menu, form }: { id: string; menu: Menu; form: Form }) {
   )
 }
 
+// Comando de un permiso: bloque de código con colores (Bash), su lenguaje y un botón para copiarlo. Si es largo, se
+// desplaza dentro del bloque.
+function CommandBlock({ text, lang }: { text: string; lang: string }) {
+  const [copied, setCopied] = useState(false)
+  const lines = highlightLang(text, lang)
+  return (
+    <div className="menu-command">
+      <div className="menu-command-bar">
+        <span>{lang ? langLabel(lang) : 'Command'}</span>
+        <button
+          className="menu-command-copy"
+          onClick={() => {
+            void api.writeClipboard(text)
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1200)
+          }}
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      <pre>
+        <code>
+          {lines
+            ? lines.map((toks, li) => (
+                <span key={li}>
+                  {toks.map((t, k) => (t.kind === 'plain' ? t.text : <span key={k} className={`tok-${t.kind}`}>{t.text}</span>))}
+                  {li < lines.length - 1 ? '\n' : ''}
+                </span>
+              ))
+            : text}
+        </code>
+      </pre>
+    </div>
+  )
+}
+
 function MenuPanel({ id, menu, onText }: { id: string; menu: Menu; onText(): void }) {
   if (menu.form) return <FormPanel id={id} menu={menu} form={menu.form} />
   return <ChoicePanel id={id} menu={menu} onText={onText} />
@@ -383,11 +443,16 @@ function ChoicePanel({ id, menu, onText }: { id: string; menu: Menu; onText(): v
   // "◐ Medium effort (default) ←/→ to adjust" (/model).
   const extra = hintKeys([menu.hint, ...menu.header.filter((l) => l.includes('←/→')).map((l) => l.trim().replace(/^.*?(←\/→ to)/, '$1'))].join(' · '))
   const { tabs, rest, qi } = headerParts(menu.header)
+  const title = rest.find((r) => r.kind === 'title')
   const multiTab = tabs.length > 1
   return (
     <div className="menu-panel">
       <div className="menu-eyebrow">
-        <span className="menu-badge">Needs your input</span>
+        <span className="menu-badge">
+          <span className="menu-badge-dot" />
+          Needs your input
+        </span>
+        {title && <span className="menu-kind">{title.text}</span>}
         {tabs.map((t, i) => (
           <span key={i} className={`menu-tab ${/^[☒✔✓■]/.test(t) ? 'done' : ''}`}>
             {t.replace(/^[☐☒✔✓□■]\s*/, '')}
@@ -395,7 +460,13 @@ function ChoicePanel({ id, menu, onText }: { id: string; menu: Menu; onText(): v
         ))}
       </div>
       {rest.map((r, i) =>
-        r.kind === 'bullet' ? (
+        r.kind === 'title' ? null : r.kind === 'tip' ? (
+          <p key={i} className="menu-tip">
+            <span className="menu-tip-label">Tip</span> {r.text}
+          </p>
+        ) : r.kind === 'block' ? (
+          <CommandBlock key={i} text={r.text} lang={/bash|shell|command/i.test(title?.text ?? '') ? 'bash' : ''} />
+        ) : r.kind === 'bullet' ? (
           <p key={i} className={`menu-bullet ${r.text.startsWith('→') ? 'answer' : ''}`}>{r.text}</p>
         ) : r.kind === 'code' ? (
           <code key={i} className="menu-code">{r.text}</code>
@@ -412,7 +483,7 @@ function ChoicePanel({ id, menu, onText }: { id: string; menu: Menu; onText(): v
               key={o.n}
               role="option"
               aria-selected={o.selected}
-              className={`menu-option ${o.selected ? 'on' : ''}`}
+              className={`menu-option ${o.selected ? 'on' : ''} ${/^Yes\b/.test(o.label) ? 'o-yes' : /^No\b/.test(o.label) ? 'o-no' : ''}`}
               disabled={locked}
               onClick={() => choose(o.n)}
             >

@@ -21,7 +21,7 @@ import { INTERRUPTED } from './transcript-parser'
 import { listSlashCommandsFull } from './slash-commands'
 import { awsProfiles, EnvExistsError, LocalSecrets, moveEnv, resolveEnv, resolveRef, validateName } from './secrets'
 import { readAny, readDoc, writeDoc } from './docs'
-import { FileWatcher, findFiles, gitInfo, listDir } from './files'
+import { ChangeTracker, FileWatcher, findFiles, gitInfo, listDir } from './files'
 import { contextMenuTemplate } from './context-menu'
 import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Session, SessionMeta, SessionStatus, Settings } from '../shared/types'
 
@@ -717,6 +717,18 @@ function registerIpc(): void {
   ipcMain.handle('files:list', (_e, id: string, rel: string) => listDir(cwdOf(id), rel))
   ipcMain.handle('files:git', (_e, id: string) => gitInfo(cwdOf(id)))
   ipcMain.handle('files:find', (_e, id: string, query: string) => findFiles(cwdOf(id), query))
+  // Cambios de la sesión desde que se abrió el panel (la foto se toma la primera vez que se piden).
+  const trackers = new Map<string, ChangeTracker>()
+  const trackerOf = (id: string) => {
+    let t = trackers.get(id)
+    if (!t) trackers.set(id, (t = new ChangeTracker(cwdOf(id))))
+    return t
+  }
+  ipcMain.handle('files:changes', async (_e, id: string) => {
+    const t = trackerOf(id)
+    return { changes: await t.changes(), truncated: t.truncated }
+  })
+  ipcMain.handle('files:resetChanges', (_e, id: string) => trackerOf(id).reset())
   // Carpetas abiertas en el árbol; [] deja de vigilar la sesión.
   ipcMain.handle('files:watch', async (_e, id: string, rels: string[]) => {
     let w = fileWatchers.get(id)

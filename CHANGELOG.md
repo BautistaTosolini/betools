@@ -19,10 +19,18 @@ no tag or release.
   changes on disk. Markdown files still open in the document viewer.
 - Right-click on a file or folder: **Open**, **Open in editor**, **Copy path**, **Copy relative path** and
   **Show in folder**.
+- The Files panel shows what changed in the session, also outside git: new files in green (**New**), edited in
+  amber (**Edited**) and deleted ones stay in the tree in red and struck through (**Deleted**), with how long ago.
+  A row flashes in its color when it changes, folders sum what changed inside (`+2 ~1 −1`, even when closed), the
+  top line sums it up, **Changes** lists only what changed by kind and **Clear** marks everything as seen.
 
 ### Changed
 
 - Document tabs show the file type (`MD`, `TF`, `YAML`…) instead of always `MD`.
+- Claude's dialogs in Rendered (permissions, questions, menus) look better: options as cards, the dialog kind
+  (`Bash command`) as a label, the tip apart, and checked boxes with a ✓.
+- The command of a permission shows as one code block with Bash colors and a **Copy** button, instead of loose
+  lines with the CLI's `│` and `╌` borders.
 
 ## [0.20.10] - 2026-12-02
 
