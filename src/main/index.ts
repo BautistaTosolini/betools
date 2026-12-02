@@ -697,6 +697,18 @@ function registerIpc(): void {
     writeFileSync(file, bytes)
     return file
   })
+  // Imagen local de una respuesta (Markdown ![](ruta)): solo imágenes, hasta 10 MB, como data URL.
+  ipcMain.handle('image:read', (_e, ref: string) => {
+    let path = String(ref)
+    if (path.startsWith('file://')) path = decodeURIComponent(new URL(path).pathname)
+    if (path.startsWith('~/')) path = join(homedir(), path.slice(2))
+    const mime = ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' } as Record<string, string>)[extname(path).toLowerCase()]
+    if (!mime) throw new Error('not an image')
+    const st = statSync(path)
+    if (!st.isFile()) throw new Error('not a file')
+    if (st.size > 10 * 1024 * 1024) throw new Error('over 10 MB')
+    return `data:${mime};base64,${readFileSync(path).toString('base64')}`
+  })
   ipcMain.handle('settings:get', () => settings.get())
   ipcMain.handle('settings:update', (_e, patch: Partial<Settings>) => settings.update(patch))
 

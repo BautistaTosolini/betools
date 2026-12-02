@@ -23,6 +23,8 @@ no tag or release.
   amber (**Edited**) and deleted ones stay in the tree in red and struck through (**Deleted**), with how long ago.
   A row flashes in its color when it changes, folders sum what changed inside (`+2 ~1 −1`, even when closed), the
   top line sums it up, **Changes** lists only what changed by kind and **Clear** marks everything as seen.
+- Local images in Claude's replies show in Rendered: a Markdown image with a path on disk (`![caption](/path/shot.png)`;
+  png, jpg, gif or webp up to 10 MB) appears in the conversation, and a click opens it large.
 
 ### Changed
 

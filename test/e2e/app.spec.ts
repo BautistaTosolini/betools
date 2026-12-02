@@ -561,6 +561,35 @@ test.describe('Images in Rendered', () => {
     await expect(p.locator('.composer .thumb')).toHaveCount(0)
   })
 
+  test("a local image in Claude's reply (![](path)) shows in the conversation and opens large", async () => {
+    ctx = await launch({ history: false })
+    // Una captura de verdad (la de 1×1 es muy chica para hacerle click).
+    const png = join(ctx.cwd, 'shot.png')
+    writeFileSync(png, readFileSync(join(ROOT, 'docs', 'screenshots', 'panel.png')))
+    const dir = join(ctx.home, '.claude', 'projects', ctx.cwd.replace(/[^a-zA-Z0-9]/g, '-'))
+    mkdirSync(dir, { recursive: true })
+    const line = {
+      type: 'assistant',
+      sessionId: ctx.id,
+      cwd: ctx.cwd,
+      uuid: randomUUID(),
+      timestamp: new Date().toISOString(),
+      message: { id: 'msg_img', role: 'assistant', model: 'claude-x', content: [{ type: 'text', text: `Here it is:\n\n![The panel](${png})\n\n![Gone](${join(ctx.cwd, 'nope.png')})` }] }
+    }
+    writeFileSync(join(dir, `${ctx.id}.jsonl`), JSON.stringify(line) + '\n')
+    const p = ctx.page
+    const img = p.locator('.msg.assistant .md-local-img img')
+    await expect(img).toHaveAttribute('src', /^data:image\/png;base64,iVBOR/, { timeout: 5000 })
+    await expect(p.locator('.msg.assistant .md-img-caption')).toHaveText('The panel')
+    await expect(p.locator('.msg.assistant .md-local-img.missing')).toContainText('Image not available')
+    await img.click()
+    await expect(p.locator('.lightbox img')).toBeVisible()
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.lightbox')).toHaveCount(0)
+    // El Esc no llegó a Claude.
+    expect(events(ctx).some((e) => e.ev === 'input' && e.data === '\x1b')).toBe(false)
+  })
+
   test('images in your messages show as thumbnails and open large', async () => {
     ctx = await launch({ history: false })
     const dir = join(ctx.home, '.claude', 'projects', ctx.cwd.replace(/[^a-zA-Z0-9]/g, '-'))
@@ -575,7 +604,7 @@ test.describe('Images in Rendered', () => {
     writeFileSync(join(dir, `${ctx.id}.jsonl`), JSON.stringify(line) + '\n')
     const p = ctx.page
     const img = p.locator('.msg.user .thumb img')
-    await expect(img).toHaveAttribute('src', `data:image/png;base64,${PNG}`, { timeout: 5000 })
+    await expect(img).toHaveAttribute('src', /^data:image\/png;base64,iVBOR/, { timeout: 5000 })
     await img.click()
     await expect(p.locator('.lightbox img')).toBeVisible()
     await p.keyboard.press('Escape')

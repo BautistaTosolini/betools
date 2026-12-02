@@ -9,6 +9,13 @@ import { highlightLang, langLabel } from '../highlight'
 const md = new Marked({ gfm: true, breaks: false })
 md.use({
   renderer: {
+    // Imagen con una ruta local (p. ej. una captura que Claude guardó): se lee del disco y se muestra acá. Las
+    // remotas no se cargan (la política de contenido de la app solo permite imágenes propias).
+    image(token) {
+      const href = token.href ?? ''
+      if (!/^(\/|~\/|file:\/\/)/.test(href)) return false
+      return `<span class="md-local-img" data-local-src="${esc(href)}" data-alt="${esc(token.text ?? '')}"></span>`
+    },
     code(token) {
       const lang = (token.lang ?? '').trim().split(/\s+/)[0]
       if (lang.toLowerCase() !== 'html' || !token.text.trim()) return codeBlock(token.text, lang)
@@ -34,7 +41,68 @@ function codeBlock(text: string, lang: string): string {
 
 function toHtml(markdown: string): string {
   const raw = md.parse(markdown, { async: false }) as string
-  return DOMPurify.sanitize(raw, { FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'], ADD_ATTR: ['data-src'] })
+  return DOMPurify.sanitize(raw, { FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'], ADD_ATTR: ['data-src', 'data-local-src', 'data-alt'] })
+}
+
+// Imágenes locales: se piden al proceso principal como data URL (una vez por ruta) y un click las abre grandes.
+const imageCache = new Map<string, Promise<string>>()
+function openLightbox(src: string, alt: string): void {
+  const box = document.createElement('div')
+  box.className = 'lightbox'
+  box.setAttribute('role', 'dialog')
+  const img = document.createElement('img')
+  img.src = src
+  img.alt = alt
+  box.append(img)
+  const close = () => {
+    box.remove()
+    window.removeEventListener('keydown', onKey, true)
+  }
+  // Esc cierra la imagen y no llega a Claude (que lo tomaría como "interrumpir").
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    e.stopPropagation()
+    close()
+  }
+  box.addEventListener('click', close)
+  window.addEventListener('keydown', onKey, true)
+  document.body.append(box)
+}
+function mountImages(root: HTMLElement): void {
+  const api = (window as unknown as { clawhip?: { readImage?: (p: string) => Promise<string> } }).clawhip
+  root.querySelectorAll<HTMLSpanElement>('.md-local-img[data-local-src]').forEach((el) => {
+    if (el.dataset.mounted || !api?.readImage) return
+    el.dataset.mounted = '1'
+    const path = el.dataset.localSrc ?? ''
+    const alt = el.dataset.alt ?? ''
+    let p = imageCache.get(path)
+    if (!p) {
+      p = api.readImage(path)
+      imageCache.set(path, p)
+      p.catch(() => imageCache.delete(path))
+    }
+    p.then(
+      (src) => {
+        const img = document.createElement('img')
+        img.src = src
+        img.alt = alt
+        img.title = alt ? `${alt}\n${path}` : path
+        img.addEventListener('click', () => openLightbox(src, alt))
+        el.replaceChildren(img)
+        if (alt) {
+          const cap = document.createElement('span')
+          cap.className = 'md-img-caption'
+          cap.textContent = alt
+          el.append(cap)
+        }
+      },
+      (e: unknown) => {
+        el.classList.add('missing')
+        el.textContent = `Image not available: ${path}${e instanceof Error ? ` (${e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')})` : ''}`
+      }
+    )
+  })
 }
 
 // Monta las vistas previas HTML dentro de iframes aislados y ajusta su alto al contenido.
@@ -70,7 +138,10 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const html = useMemo(() => toHtml(text), [text])
   useLayoutEffect(() => {
-    if (ref.current) mountPreviews(ref.current)
+    if (ref.current) {
+      mountPreviews(ref.current)
+      mountImages(ref.current)
+    }
   }, [html])
   return <div ref={ref} className="md" dangerouslySetInnerHTML={{ __html: html }} />
 })

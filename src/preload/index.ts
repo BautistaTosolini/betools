@@ -116,7 +116,9 @@ const api = {
   // Electron 45 (llegaba undefined y copiar/pegar fallaba sin error visible).
   readClipboard: (): Promise<string> => ipcRenderer.invoke('clipboard:read'),
   writeClipboard: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
-  saveAttachment: (bytes: Uint8Array, mime: string): Promise<string> => ipcRenderer.invoke('attachments:save', bytes, mime)
+  saveAttachment: (bytes: Uint8Array, mime: string): Promise<string> => ipcRenderer.invoke('attachments:save', bytes, mime),
+  // Imagen local de una respuesta de Claude, como data URL.
+  readImage: (path: string): Promise<string> => ipcRenderer.invoke('image:read', path)
 }
 
 contextBridge.exposeInMainWorld('clawhip', api)
