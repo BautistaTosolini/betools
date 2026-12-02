@@ -33,6 +33,14 @@ no tag or release.
   (`Bash command`) as a label, the tip apart, and checked boxes with a ✓.
 - The command of a permission shows as one code block with Bash colors and a **Copy** button, instead of loose
   lines with the CLI's `│` and `╌` borders.
+- The Artifacts list looks better: one line per file with a tinted type icon, a label for what Claude did (**New**,
+  **Edited**, **Cmd** when seen in a command, **Deleted**) and the files grouped by day (Today, Yesterday,
+  Earlier).
+
+### Fixed
+
+- Hovering an artifact could make its row taller: the Show in folder and Copy path buttons took room and the path
+  wrapped. They now float over the row.
 
 ## [0.20.10] - 2026-12-02
 

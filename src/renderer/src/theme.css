@@ -749,3 +749,27 @@ button.danger.solid { background: var(--danger); border-color: var(--danger); co
 .md-local-img img { max-width: 100%; max-height: 420px; object-fit: contain; align-self: flex-start; border-radius: 6px; box-shadow: 0 0 0 1px var(--border); cursor: zoom-in; }
 .md-img-caption { font-size: 11.5px; color: var(--muted); }
 .md-local-img.missing { font-size: 11.5px; color: var(--muted); font-style: italic; }
+
+/* Panel Artifacts: filas de una línea, ícono con tinte, etiqueta de qué hizo Claude, acciones flotantes */
+.artifacts .seg { border-radius: 6px; overflow: hidden; }
+.artifacts .seg button { border-radius: 4px; }
+.artifact-list { padding: 4px 8px 16px; }
+.artifact-list ul { list-style: none; margin: 0; padding: 0; }
+.artifact-group-label { padding: 10px 6px 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.artifact { position: relative; padding: 6px 8px; gap: 10px; border-radius: 6px; min-height: 44px; box-sizing: border-box; }
+.artifact:hover { background: var(--hover); }
+.artifact .badge { width: 30px; height: 30px; border-radius: 6px; font-size: 8.5px; font-weight: 800; letter-spacing: 0.03em; }
+.artifact-text { gap: 1px; }
+.artifact-name, .artifact-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.artifact-name { font-size: 12.5px; font-weight: 500; }
+.artifact .chg-pill { flex: none; }
+.chg-pill.k-cmd { color: var(--link); background: color-mix(in srgb, var(--link) 16%, transparent); }
+.artifact.missing { opacity: 0.6; }
+.artifact.missing .badge { filter: grayscale(1); }
+.artifact-actions {
+  display: flex; position: absolute; right: 6px; top: 50%; transform: translateY(-50%); gap: 2px; padding-left: 18px;
+  background: linear-gradient(90deg, transparent, var(--hover) 16px); opacity: 0; pointer-events: none; transition: opacity 0.12s;
+}
+.artifact:hover .artifact-actions { opacity: 1; pointer-events: auto; }
+.artifact-actions .icon-btn { width: 24px; height: 24px; border-radius: 5px; }
+.artifact-actions .icon-btn:hover { background: var(--selected); color: var(--text); }

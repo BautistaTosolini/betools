@@ -740,6 +740,39 @@ test.describe('Files panel: session changes', () => {
   })
 })
 
+test.describe('Artifacts panel', () => {
+  test('rows keep their size on hover (actions float), say what Claude did, and group by day', async () => {
+    ctx = await launch({ files: { 'README.md': '# Readme\n' } })
+    let p = ctx.page
+    if (process.env.E2E_SHOTS) {
+      await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900))
+      await p.evaluate(() => {
+        localStorage.setItem('zoomApp', '1')
+        localStorage.setItem('zoomChat', '1')
+      })
+      await p.reload()
+      await p.waitForSelector('.tabbar')
+      p = ctx.page
+    }
+    const row = p.locator('.artifact', { hasText: 'README.md' })
+    await expect(row.locator('.chg-pill')).toHaveText('Edited')
+    await expect(p.locator('.artifact-group-label').first()).toHaveText(/Today|Yesterday|Earlier/)
+    const before = await row.boundingBox()
+    await row.hover()
+    await expect(row.locator('.artifact-actions')).toHaveCSS('opacity', '1')
+    const after = await row.boundingBox()
+    expect(after!.height).toBe(before!.height)
+    expect(after!.width).toBe(before!.width)
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'artifacts-hover.png') })
+    await p.locator('.artifacts .seg button', { hasText: 'All' }).click()
+    if (process.env.E2E_SHOTS) {
+      await p.mouse.move(700, 600)
+      await p.waitForTimeout(300)
+      await p.screenshot({ path: join(process.env.E2E_SHOTS, 'artifacts-all.png') })
+    }
+  })
+})
+
 test.describe('Rendered scroll', () => {
   test('coming back from the CLI tab it stays at the end even if the content grows right after', async () => {
     ctx = await launch({ history: false })

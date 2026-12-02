@@ -39,6 +39,14 @@ const BADGE_COLORS: Record<string, string> = {
   pptx: '#d97757', csv: '#4fbf7f', png: '#c678dd', jpg: '#c678dd', jpeg: '#c678dd', svg: '#c678dd'
 }
 
+// Qué hizo Claude con el archivo, con los mismos colores que el panel Files.
+function artifactTag(a: Artifact): { kind: 'created' | 'modified' | 'deleted' | 'cmd'; label: string } {
+  if (!a.exists) return { kind: 'deleted', label: 'Deleted' }
+  if (a.sources.includes('Write')) return { kind: 'created', label: 'New' }
+  if (a.sources.some((x) => x === 'Edit' || x === 'MultiEdit' || x === 'NotebookEdit')) return { kind: 'modified', label: 'Edited' }
+  return { kind: 'cmd', label: 'Cmd' }
+}
+
 export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Props) {
   const [artifacts, setArtifacts] = useState<Artifact[]>([])
   const [onlyDocs, setOnlyDocs] = useState(true)
@@ -68,7 +76,24 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
     return () => clearInterval(t)
   }, [])
 
-  const visible = useMemo(() => (onlyDocs ? artifacts.filter((a) => a.isDocument) : artifacts), [artifacts, onlyDocs])
+  const visible = useMemo(
+    () => (onlyDocs ? artifacts.filter((a) => a.isDocument) : artifacts).slice().sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt)),
+    [artifacts, onlyDocs]
+  )
+  // Agrupados por el día del último cambio: Today, Yesterday, Earlier.
+  const groups = useMemo(() => {
+    const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+    const today = day(new Date())
+    const out: { label: string; items: Artifact[] }[] = []
+    for (const a of visible) {
+      const d = day(new Date(a.lastAt))
+      const label = d >= today ? 'Today' : d >= today - 86_400_000 ? 'Yesterday' : 'Earlier'
+      const g = out[out.length - 1]
+      if (g && g.label === label) g.items.push(a)
+      else out.push({ label, items: [a] })
+    }
+    return out
+  }, [visible])
 
   const open = async (a: Artifact) => {
     setError(null)
@@ -100,50 +125,61 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
         </div>
       </header>
       <ul className="artifact-list">
-        {visible.map((a) => {
-          const ext = a.ext.replace('.', '') || '—'
-          return (
-            <li
-              key={a.path}
-              className={`artifact ${a.exists ? '' : 'missing'}`}
-              onClick={() => a.exists && open(a)}
-              title={`${a.path}\n${a.sources.join(' + ')}${a.sources.includes('Bash') ? ' (detected in a command)' : ''}${a.exists ? '' : '\nThe file no longer exists'}`}
-            >
-              <span className="badge" style={{ background: BADGE_COLORS[ext] ?? 'var(--panel-2)' }}>
-                {ext.slice(0, 4)}
-              </span>
-              <div className="artifact-text">
-                <span className="artifact-name">{a.name}</span>
-                <span className="artifact-meta">
-                  {[session && displayDir(a.path, session.cwd), ago(a.lastAt)].filter((x) => x && x !== '.').join(' · ')}
-                </span>
-              </div>
-              <div className="artifact-actions">
-                <button
-                  className="icon-btn"
-                  title="Show in folder"
-                  disabled={!a.exists}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    api.revealArtifact(a.path)
-                  }}
-                >
-                  ↗
-                </button>
-                <button
-                  className="icon-btn"
-                  title="Copy path"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    api.writeClipboard(a.path)
-                  }}
-                >
-                  ⧉
-                </button>
-              </div>
-            </li>
-          )
-        })}
+        {groups.map((g) => (
+          <li key={g.label} className="artifact-group">
+            <div className="artifact-group-label">{g.label}</div>
+            <ul>
+              {g.items.map((a) => {
+                const ext = a.ext.replace('.', '') || '—'
+                const color = BADGE_COLORS[ext.toLowerCase()] ?? '#8a8a94'
+                const tag = artifactTag(a)
+                return (
+                  <li
+                    key={a.path}
+                    className={`artifact ${a.exists ? '' : 'missing'}`}
+                    onClick={() => a.exists && open(a)}
+                    title={`${a.path}\n${a.sources.join(' + ')}${a.sources.includes('Bash') ? ' (detected in a command)' : ''}${a.exists ? '' : '\nThe file no longer exists'}`}
+                  >
+                    <span className="badge" style={{ color, background: `color-mix(in srgb, ${color} 16%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 35%, transparent)` }}>
+                      {ext.slice(0, 4)}
+                    </span>
+                    <div className="artifact-text">
+                      <span className="artifact-name">{a.name}</span>
+                      <span className="artifact-meta">
+                        {[session && displayDir(a.path, session.cwd), ago(a.lastAt)].filter((x) => x && x !== '.').join(' · ')}
+                      </span>
+                    </div>
+                    <span className={`chg-pill k-${tag.kind}`}>{tag.label}</span>
+                    {/* Acciones encima de la fila (sin mover nada): antes aparecían ocupando lugar y la fila crecía. */}
+                    <div className="artifact-actions">
+                      <button
+                        className="icon-btn"
+                        title="Show in folder"
+                        disabled={!a.exists}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          api.revealArtifact(a.path)
+                        }}
+                      >
+                        ↗
+                      </button>
+                      <button
+                        className="icon-btn"
+                        title="Copy path"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          api.writeClipboard(a.path)
+                        }}
+                      >
+                        ⧉
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </li>
+        ))}
         {session && visible.length === 0 && (
           <li className="empty">
             {artifacts.length === 0
