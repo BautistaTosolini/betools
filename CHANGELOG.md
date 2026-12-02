@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [Unreleased]
+
+### Added
+
+- **Code editor**: files that are not Markdown now open in an editor like VS Code's, with syntax colors (HCL/Terraform,
+  YAML, JSON, Dockerfile, shell, Python, Go, TypeScript/JavaScript, SQL and more), line numbers, multiple cursors
+  (Ctrl+D), move and copy lines (Alt+↑/↓, Shift+Alt+↓), comment (Ctrl+/), find and replace (Ctrl+F / Ctrl+H), go
+  to line (Ctrl+G), command palette (F1), folding and sticky scroll. JSON files are validated as you type.
+- Edit and save with **Ctrl+S** or the **Save** button. A ● on the tab and in the bar shows unsaved changes, and
+  closing a tab with unsaved changes asks first. Saving never overwrites a file that changed on disk without
+  asking.
+- When Claude changes the file on disk: with no edits of yours the editor updates in place (your cursor and scroll
+  stay); with unsaved edits a **Changed on disk** banner offers **Compare**, **Reload** and **Keep mine**. If the
+  file is deleted, your text stays so you can save it back.
+- **Diff** button in the editor bar: compare the file with **HEAD** (git), with how it was when you **opened** the
+  tab (to see what Claude changed meanwhile) or, during a conflict, with the **disk**. Side by side or inline, with
+  `+N −M`, previous/next change buttons (F7 / Shift+F7); the right side stays editable and Ctrl+S saves from there.
+- Language picker and cursor position in the bar, as in VS Code's status bar.
+- Right-click on a file with git changes in the Files panel: **Open diff**.
+
+### Changed
+
+- The editor follows the chat zoom (Ctrl+wheel over it, or Ctrl+Shift +/−) and the app theme. **Open in editor**
+  and **Copy path** stay in the bar. Files over 2 MB and binary files still show a message instead of opening.
+
 ## [0.21.1] - 2026-12-02
 
 ### Fixed

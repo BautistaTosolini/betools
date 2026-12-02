@@ -10,6 +10,8 @@ interface Props {
   onCollapse(): void
   // Abre el archivo como pestaña: los .md en el visor de documentos, el resto de solo lectura.
   onOpenFile(path: string): void
+  // Abre el archivo (que no es Markdown) directamente en la vista de diferencias con git HEAD.
+  onOpenDiff(path: string): void
 }
 
 const fmtDate = (ms: number) =>
@@ -172,7 +174,7 @@ const activitySince = new Map<string, number>()
 const coll = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 type Row = FileEntry & { ghost?: boolean }
 
-export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props) {
+export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDiff }: Props) {
   const id = session?.id
   const cwd = session?.cwd ?? ''
   const [dirs, setDirs] = useState<Record<string, FileEntry[]>>({})
@@ -799,6 +801,9 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile }: Props)
       {menu && (
         <div className="menu file-menu" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 140) }} onMouseDown={(e) => e.stopPropagation()}>
           {!menu.dir && <button className="menu-item" onClick={() => run(() => openFile(menu.rel))}>Open</button>}
+          {!menu.dir && git?.files[menu.rel] && git.files[menu.rel].status !== 'D' && !/\.(md|markdown|mdx)$/i.test(menu.rel) && (
+            <button className="menu-item" onClick={() => run(() => onOpenDiff(abs(menu.rel)))}>Open diff</button>
+          )}
           <button className="menu-item" onClick={() => run(() => api.openArtifact(abs(menu.rel)))}>{menu.dir ? 'Open folder' : 'Open in editor'}</button>
           <button className="menu-item" onClick={() => run(() => api.writeClipboard(abs(menu.rel)))}>Copy path</button>
           <button className="menu-item" onClick={() => run(() => api.writeClipboard(menu.rel))}>Copy relative path</button>

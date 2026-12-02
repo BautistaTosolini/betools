@@ -99,6 +99,11 @@ const api = {
   onDocChanged: (cb: (path: string, doc: { text: string; mtime: number } | null) => void) => on('doc:changed', cb),
   // Cualquier archivo de texto, para el visor de solo lectura (vigilado con watchDoc, como los .md).
   readFile: (path: string): Promise<{ text: string; mtime: number }> => ipcRenderer.invoke('file:read', path),
+  // Guarda un archivo de texto editado en el editor de código; mtime y CONFLICT: como en writeDoc.
+  writeFile: (path: string, text: string, mtime: number | null): Promise<{ text: string; mtime: number }> =>
+    ipcRenderer.invoke('file:write', path, text, mtime),
+  // El archivo en git HEAD (text null: 'not-git' o 'new-file').
+  fileHead: (path: string): Promise<{ text: string | null; reason?: 'not-git' | 'new-file' }> => ipcRenderer.invoke('file:head', path),
 
   // Panel Files: árbol de la carpeta de la sesión (rutas relativas a ella).
   listFiles: (id: string, rel: string): Promise<FileEntry[]> => ipcRenderer.invoke('files:list', id, rel),

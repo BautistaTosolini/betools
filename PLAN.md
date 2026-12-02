@@ -302,6 +302,50 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.22.0 — Code editor
+
+- Files that are not Markdown open in `CodeEditor.tsx` (Monaco 0.57.0, replaces the read-only `CodeView`). Monaco is
+  a **devDependency**: the renderer is bundled by Vite, and electron-builder packs `dependencies` into the asar.
+- Lean bundle (`monaco-setup.ts`): `editor.api` plus the editor contributions that are used (find, folding,
+  multicursor, lines operations, comment, bracket matching, word highlighter, suggest, hover, context menu, sticky
+  scroll, go to line and F1 quick access, diff editor, codicons) and the basic language registrations, which load
+  their tokenizer lazily. JSON has its language feature (validation, folding) and worker. No TypeScript language
+  service (heavy): TS/JS only get syntax colors. The editor chunk itself is loaded with `React.lazy` the first
+  time a code file is opened.
+- The package `exports` of monaco-editor do not allow `monaco-editor/esm/vs/...` or its `.css`, so `@monaco` is a
+  Vite alias (and a `paths` entry in tsconfig) to `node_modules/monaco-editor/esm/vs`.
+- Workers: `?worker` imports (`editor.worker`, `json.worker`) become files in `out/renderer/assets` loaded with
+  relative URLs, so they work from `file://` in the packaged app. The CSP did not need changes: workers fall back
+  to `default-src 'self'` and the codicon font to `font-src` → `default-src`. An e2e test checks that JSON
+  validation runs there and that no CSP violation is logged.
+- Theme (`defineTheme`): built at runtime from the CSS variables of `theme.css` (`--card`, `--text`, `--link`, …)
+  and the colors of the `.tok-*` classes. Font is `--mono`; the size follows the chat zoom (`useZoom('chat')`).
+- Language (`editor-lang.ts`): from the file name or extension (`.tf/.tfvars/.hcl` → hcl, `Dockerfile*`, `.env*` →
+  ini, Makefile → shell…); the bar has a picker, like VS Code's status bar.
+- Saving: `writeText` in `docs.ts` shares `atomicWrite` with `writeDoc` (same temp file + rename, permissions,
+  symlink and `CONFLICT:` rules); 2 MB limit, any extension. With `expected = null` it also recreates a deleted
+  file (only `writeText`; `writeDoc` still fails). IPC `file:write`, preload `writeFile`.
+- Buffers live in memory until the tab is closed (`buffers` map in `CodeEditor.tsx`, `editor-dirty.ts`), not only
+  while the component is mounted: switching session keeps unsaved text and undo history. Dirty = the model's
+  `getAlternativeVersionId()` differs from the saved one (so undoing back to the saved text is clean). The tab
+  shows ●; closing it (middle click, ×, Ctrl+W) with unsaved changes asks first and then frees the model.
+- Disk changes (`syncDisk`): same text as the buffer → only the base mtime moves; no unsaved edits → the model is
+  updated with a minimal edit (common prefix/suffix trimmed, one undo step), so cursor and scroll stay; unsaved
+  edits → banner **Changed on disk** with Compare (diff disk vs yours), Reload and Keep mine. Keep mine saves
+  with the new disk mtime as expected (not `null`), so if the file changes again the banner comes back. A save
+  that gets `CONFLICT:` reads the disk and shows the same banner. A deleted file keeps its buffer; saving recreates
+  it. Ctrl+S is handled on the wrapper in capture phase (and on `window` when focus is outside the editor).
+- Diff: Monaco diff editor (side by side or inline) with the buffer's model as the editable modified side.
+  Sources: **HEAD** (`file:head` → `headContent` in `files.ts`: `rev-parse --show-toplevel`, then
+  `git --no-optional-locks show HEAD:<rel>`; `not-git` or `new-file` otherwise), **On open** (text when the tab was
+  opened) and **Disk** (only while there is a conflict). F7 / Shift+F7 and the ↑ ↓ buttons go through
+  `goToDiff`; "+N −M" comes from `getLineChanges()` (`countChanges`).
+- Keys: the editor does not use `useFindKey`, so Ctrl+F opens Monaco's own find widget. The app's global capture
+  handlers (zoom, Ctrl+W, Ctrl+`, Ctrl+Tab, Ctrl+1…9, Ctrl+Shift+N) do not clash with Monaco's keys.
+- Files panel: right-click → **Open diff** on files with changes (not Markdown, not deleted) opens the tab in
+  the HEAD diff (`requestDiff` in `editor-dirty.ts`, also when the tab is already open).
+- Tests: unit tests for `writeText`, `headContent` and `editor-lang.ts`; 7 e2e tests under "Code editor".
+
 ### v0.21.0 — Files panel
 
 - `src/main/files.ts`: `listDir` (one folder at a time, folders first, without `.git`, at most 3000 entries),

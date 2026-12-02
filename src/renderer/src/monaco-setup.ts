@@ -1,0 +1,190 @@
+// Monaco a medida: solo el núcleo del editor, las contribuciones que se usan y los lenguajes básicos (que se cargan
+// recién cuando se abre un archivo de ese tipo). Sin el servicio de TypeScript (pesado): TS/JS solo tienen colores.
+// '@monaco' apunta a monaco-editor/esm/vs (alias en electron.vite.config.ts): el campo exports del paquete no deja
+// importar los .css ni los archivos de las contribuciones.
+import * as monaco from '@monaco/editor/editor.api'
+import '@monaco/base/browser/ui/codicons/codicon/codicon.css'
+import '@monaco/base/browser/ui/codicons/codicon/codicon-modifiers.css'
+import '@monaco/editor/browser/coreCommands.js'
+import '@monaco/editor/browser/widget/codeEditor/codeEditorWidget.js'
+import '@monaco/editor/browser/widget/diffEditor/diffEditor.contribution.js'
+import '@monaco/editor/standalone/browser/quickAccess/standaloneGotoLineQuickAccess.js'
+import '@monaco/editor/standalone/browser/quickAccess/standaloneCommandsQuickAccess.js'
+import '@monaco/editor/standalone/browser/quickAccess/standaloneHelpQuickAccess.js'
+import '@monaco/editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.js'
+import '@monaco/editor/common/standaloneStrings.js'
+import '@monaco/features/find/register.js'
+import '@monaco/editor/contrib/anchorSelect/browser/anchorSelect.js'
+import '@monaco/editor/contrib/bracketMatching/browser/bracketMatching.js'
+import '@monaco/editor/contrib/caretOperations/browser/transpose.js'
+import '@monaco/editor/contrib/clipboard/browser/clipboard.js'
+import '@monaco/editor/contrib/codeAction/browser/codeActionContributions.js'
+import '@monaco/editor/contrib/comment/browser/comment.js'
+import '@monaco/editor/contrib/contextmenu/browser/contextmenu.js'
+import '@monaco/editor/contrib/cursorUndo/browser/cursorUndo.js'
+import '@monaco/editor/contrib/dnd/browser/dnd.js'
+import '@monaco/editor/contrib/documentSymbols/browser/documentSymbols.js'
+import '@monaco/editor/contrib/find/browser/findController.js'
+import '@monaco/editor/contrib/folding/browser/folding.js'
+import '@monaco/editor/contrib/format/browser/formatActions.js'
+import '@monaco/editor/contrib/hover/browser/hoverContribution.js'
+import '@monaco/editor/contrib/indentation/browser/indentation.js'
+import '@monaco/editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.js'
+import '@monaco/editor/contrib/lineSelection/browser/lineSelection.js'
+import '@monaco/editor/contrib/linesOperations/browser/linesOperations.js'
+import '@monaco/editor/contrib/multicursor/browser/multicursor.js'
+import '@monaco/editor/contrib/smartSelect/browser/smartSelect.js'
+import '@monaco/editor/contrib/snippet/browser/snippetController2.js'
+import '@monaco/editor/contrib/stickyScroll/browser/stickyScrollContribution.js'
+import '@monaco/editor/contrib/suggest/browser/suggestController.js'
+import '@monaco/editor/contrib/suggest/browser/suggestInlineCompletions.js'
+import '@monaco/editor/contrib/tokenization/browser/tokenization.js'
+import '@monaco/editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.js'
+import '@monaco/editor/contrib/unusualLineTerminators/browser/unusualLineTerminators.js'
+import '@monaco/editor/contrib/wordHighlighter/browser/wordHighlighter.js'
+import '@monaco/editor/contrib/wordOperations/browser/wordOperations.js'
+import '@monaco/editor/contrib/wordPartOperations/browser/wordPartOperations.js'
+import '@monaco/editor/contrib/caretOperations/browser/caretOperations.js'
+// Lenguajes (registro liviano; el tokenizador de cada uno se carga al usarlo).
+import '@monaco/languages/definitions/hcl/register.js'
+import '@monaco/languages/definitions/yaml/register.js'
+import '@monaco/languages/definitions/dockerfile/register.js'
+import '@monaco/languages/definitions/shell/register.js'
+import '@monaco/languages/definitions/python/register.js'
+import '@monaco/languages/definitions/go/register.js'
+import '@monaco/languages/definitions/javascript/register.js'
+import '@monaco/languages/definitions/typescript/register.js'
+import '@monaco/languages/definitions/ini/register.js'
+import '@monaco/languages/definitions/sql/register.js'
+import '@monaco/languages/definitions/mysql/register.js'
+import '@monaco/languages/definitions/pgsql/register.js'
+import '@monaco/languages/definitions/xml/register.js'
+import '@monaco/languages/definitions/html/register.js'
+import '@monaco/languages/definitions/css/register.js'
+import '@monaco/languages/definitions/scss/register.js'
+import '@monaco/languages/definitions/less/register.js'
+import '@monaco/languages/definitions/markdown/register.js'
+import '@monaco/languages/definitions/ruby/register.js'
+import '@monaco/languages/definitions/rust/register.js'
+import '@monaco/languages/definitions/java/register.js'
+import '@monaco/languages/definitions/powershell/register.js'
+import '@monaco/languages/definitions/cpp/register.js'
+import '@monaco/languages/definitions/csharp/register.js'
+import '@monaco/languages/definitions/php/register.js'
+import '@monaco/languages/definitions/kotlin/register.js'
+import '@monaco/languages/definitions/swift/register.js'
+import '@monaco/languages/definitions/lua/register.js'
+import '@monaco/languages/definitions/graphql/register.js'
+import '@monaco/languages/definitions/protobuf/register.js'
+import '@monaco/languages/definitions/bicep/register.js'
+import '@monaco/languages/definitions/bat/register.js'
+// JSON: validación, plegado y símbolos (con su worker).
+import '@monaco/languages/features/json/register.js'
+import EditorWorker from '@monaco/editor/editor.worker.js?worker'
+import JsonWorker from '@monaco/language/json/json.worker.js?worker'
+
+// Workers empaquetados por Vite (archivos propios en out/renderer/assets, sin CDN).
+self.MonacoEnvironment = {
+  getWorker: (_id: string, label: string) => (label === 'json' ? new JsonWorker() : new EditorWorker())
+}
+
+export { monaco }
+
+const css = (name: string, fallback: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+
+// Tema de Monaco armado con los colores de la app (theme.css) y los de los .tok-* del visor anterior.
+export const THEME = 'betools'
+let defined = false
+export function defineTheme(): void {
+  if (defined) return
+  defined = true
+  const card = css('--card', '#0f0f11')
+  const card2 = css('--card-2', '#151518')
+  const text = css('--text', '#ededef')
+  const text2 = css('--text-2', '#b4b4bc')
+  const muted = css('--muted', '#6f6f79')
+  const link = css('--link', '#8ab4ff')
+  const warn = css('--waiting', '#f5a524')
+  const ok = css('--ok', '#3ecf8e')
+  const danger = css('--danger', '#ff6369')
+  const border = css('--border', '#27272c')
+  const selected = css('--selected', '#1c1c20')
+  const hover = css('--hover', '#17171a')
+  const h = (c: string) => c.replace('#', '')
+  monaco.editor.defineTheme(THEME, {
+    base: 'vs-dark',
+    inherit: true,
+    rules: [
+      { token: '', foreground: h(text) },
+      { token: 'comment', foreground: '6f7a87', fontStyle: 'italic' },
+      { token: 'string', foreground: '98c379' },
+      { token: 'string.escape', foreground: '56b6c2' },
+      { token: 'number', foreground: 'd19a66' },
+      { token: 'keyword', foreground: 'c678dd' },
+      { token: 'type', foreground: 'e5c07b' },
+      { token: 'tag', foreground: 'e06c75' },
+      { token: 'attribute.name', foreground: 'd19a66' },
+      { token: 'attribute.value', foreground: '98c379' },
+      { token: 'variable', foreground: 'e06c75' },
+      { token: 'regexp', foreground: '56b6c2' },
+      { token: 'delimiter', foreground: h(text2) },
+      // Claves de JSON, YAML e INI, como .tok-key
+      { token: 'string.key.json', foreground: '61afef' },
+      { token: 'type.yaml', foreground: '61afef' },
+      { token: 'attribute.name.ini', foreground: '61afef' },
+      { token: 'predefined', foreground: '61afef' }
+    ],
+    colors: {
+      'editor.background': card,
+      'editor.foreground': text,
+      'editorLineNumber.foreground': '#4d4d56',
+      'editorLineNumber.activeForeground': text2,
+      'editorCursor.foreground': link,
+      'editor.selectionBackground': link + '40',
+      'editor.inactiveSelectionBackground': link + '22',
+      'editor.lineHighlightBackground': hover,
+      'editor.lineHighlightBorder': '#00000000',
+      'editor.findMatchBackground': warn + '66',
+      'editor.findMatchHighlightBackground': warn + '33',
+      'editor.wordHighlightBackground': link + '22',
+      'editorIndentGuide.background1': border,
+      'editorIndentGuide.activeBackground1': muted,
+      'editorWhitespace.foreground': '#3a3a42',
+      'editorBracketMatch.background': link + '33',
+      'editorBracketMatch.border': '#00000000',
+      'editorGutter.background': card,
+      'editorWidget.background': card2,
+      'editorWidget.border': border,
+      'editorSuggestWidget.background': card2,
+      'editorSuggestWidget.border': border,
+      'editorSuggestWidget.selectedBackground': selected,
+      'editorHoverWidget.background': card2,
+      'editorHoverWidget.border': border,
+      'input.background': '#0b0b0d',
+      'input.border': border,
+      focusBorder: link,
+      'list.hoverBackground': selected,
+      'list.activeSelectionBackground': selected,
+      'list.activeSelectionForeground': text,
+      'menu.background': card2,
+      'menu.foreground': text2,
+      'menu.selectionBackground': selected,
+      'menu.separatorBackground': border,
+      'quickInput.background': card2,
+      'quickInputList.focusBackground': selected,
+      'scrollbarSlider.background': '#ffffff14',
+      'scrollbarSlider.hoverBackground': '#ffffff24',
+      'scrollbarSlider.activeBackground': '#ffffff30',
+      'editorStickyScroll.background': card2,
+      'editorStickyScrollHover.background': selected,
+      'diffEditor.insertedTextBackground': ok + '26',
+      'diffEditor.insertedLineBackground': ok + '14',
+      'diffEditor.removedTextBackground': danger + '2e',
+      'diffEditor.removedLineBackground': danger + '14',
+      'diffEditor.diagonalFill': border,
+      'diffEditorGutter.insertedLineBackground': ok + '30',
+      'diffEditorGutter.removedLineBackground': danger + '30',
+      'editorOverviewRuler.border': '#00000000'
+    }
+  })
+}

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { findFiles, gitInfo, inside, listDir, parseNumstat, parseStatus } from '../../src/main/files'
+import { findFiles, gitInfo, headContent, inside, listDir, parseNumstat, parseStatus } from '../../src/main/files'
 
 describe('inside', () => {
   it('resolves paths in the folder and refuses the ones that leave it', () => {
@@ -67,6 +67,15 @@ describe('listDir, gitInfo and findFiles on a real repo', () => {
     expect(info?.files['modules/eks/main.tf']).toEqual({ status: 'M', add: 2, del: 1 })
     expect(info?.files['modules/eks/variables.tf']).toEqual({ status: 'U', add: 2, del: 0 })
     expect(info?.ignored).toContain('.terraform/')
+  })
+
+  it('reads a file at HEAD, and says why when there is none', async () => {
+    expect(await headContent(join(repo, 'infra/modules/eks/main.tf'))).toEqual({ text: 'a\nb\nc\n' })
+    expect(await headContent(join(repo, 'infra/modules/eks/variables.tf'))).toEqual({ text: null, reason: 'new-file' })
+    const out = realpathSync(mkdtempSync(join(tmpdir(), 'betools-nogit-')))
+    writeFileSync(join(out, 'a.txt'), 'x')
+    expect(await headContent(join(out, 'a.txt'))).toEqual({ text: null, reason: 'not-git' })
+    expect(await headContent(join(out, 'missing.txt'))).toEqual({ text: null, reason: 'not-git' })
   })
 
   it('returns null outside a repo', async () => {

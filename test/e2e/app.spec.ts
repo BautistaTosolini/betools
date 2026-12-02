@@ -641,12 +641,12 @@ test.describe('Files panel', () => {
     await row('eks').click()
     await expect(row('main.tf')).toHaveClass(/s-M/)
     await expect(row('main.tf').locator('.file-changes')).toContainText('+1')
-    // Un archivo que no es Markdown se abre de solo lectura, con colores.
+    // Un archivo que no es Markdown se abre en el editor de código, con colores.
     await row('main.tf').click()
     await expect(p.locator('.tabbar .doc-tab.on')).toContainText('main.tf')
     await expect(p.locator('.tabbar .doc-tab.on .doc-icon')).toHaveText('TF')
-    await expect(p.locator('.code-view .tok-keyword').first()).toHaveText('resource')
-    await expect(p.locator('.code-view .tok-comment')).toHaveText('# versioned')
+    await expect(p.locator('.code-view .code-lang')).toHaveValue('hcl')
+    await expect(p.locator('.code-view .view-lines')).toContainText('# versioned')
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'files-panel.png') })
     // Un .md, en el visor de documentos.
     await row('NOTES.md').click()
@@ -663,7 +663,7 @@ test.describe('Files panel', () => {
     await expect(files.locator('.file-row.found')).toHaveCount(0)
     // Click derecho: menú con las acciones; Esc lo cierra.
     await row('main.tf').click({ button: 'right' })
-    await expect(files.locator('.file-menu .menu-item')).toHaveText(['Open', 'Open in editor', 'Copy path', 'Copy relative path', 'Show in folder'])
+    await expect(files.locator('.file-menu .menu-item')).toHaveText(['Open', 'Open diff', 'Open in editor', 'Copy path', 'Copy relative path', 'Show in folder'])
     await p.keyboard.press('Escape')
     await expect(files.locator('.file-menu')).toHaveCount(0)
     // La pestaña del panel y las carpetas abiertas se recuerdan.
@@ -1835,5 +1835,202 @@ test.describe('Continue in new session', () => {
     await p.waitForTimeout(2500)
     expect(requested()).toBe(false)
     await expect(p.locator('.sidebar .session')).toHaveCount(1)
+  })
+})
+
+// Editor de código (Monaco) para los archivos que no son Markdown.
+test.describe('Code editor', () => {
+  const gitIn = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-C', cwd, '-c', 'user.email=dev@example.com', '-c', 'user.name=Dev', ...args], { stdio: 'pipe' })
+  const openFile = async (p: Page, name: string) => {
+    await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
+    await p.locator('aside.files .file-row', { has: p.locator('.file-name', { hasText: new RegExp(`^${name.replace('.', '\\.')}$`) }) }).click()
+    await expect(p.locator('.tabbar .doc-tab.on')).toContainText(name)
+    await expect(p.locator('.code-view:visible .monaco-editor').first()).toBeVisible({ timeout: 15_000 })
+  }
+  const lines = (p: Page) => p.locator('.code-view:visible .view-lines').first()
+  const typeAtEnd = async (p: Page, text: string) => {
+    await p.locator('.code-view:visible .monaco-editor .view-lines').first().click()
+    await p.keyboard.press('Control+End')
+    await p.keyboard.type(text)
+  }
+  const TF = 'resource "aws_s3_bucket" "logs" {\n  bucket = "acme-logs"\n}\n'
+
+  test('opens a .tf file with HCL colors, edits it and saves with Ctrl+S', async () => {
+    ctx = await launch({ files: { 'main.tf': TF } })
+    let p = ctx.page
+    if (process.env.E2E_SHOTS) {
+      // Capturas al 100 % y a 1600×900.
+      await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900))
+      await p.evaluate(() => {
+        localStorage.setItem('zoomApp', '1')
+        localStorage.setItem('zoomChat', '1')
+      })
+      await p.reload()
+      await p.waitForSelector('.tabbar')
+      p = ctx.page
+    }
+    await openFile(p, 'main.tf')
+    await expect(p.locator('.code-view:visible .code-lang')).toHaveValue('hcl')
+    // Colores: "resource" no tiene el color del texto normal.
+    const kw = p.locator('.code-view:visible .view-line span', { hasText: /^resource$/ }).first()
+    await expect(kw).toBeVisible()
+    const color = (l: ReturnType<Page['locator']>) => l.evaluate((el) => getComputedStyle(el).color)
+    const plain = p.locator('.code-view:visible .view-line span', { hasText: /^bucket$/ }).first()
+    expect(await color(kw)).not.toBe(await color(plain))
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'editor-hcl.png') })
+
+    await typeAtEnd(p, '# my note')
+    await expect(lines(p)).toContainText('# my note')
+    await expect(p.locator('.tabbar .doc-tab.on .doc-dirty')).toBeVisible()
+    await expect(p.locator('.code-view:visible .doc-bar .doc-state.dirty')).toBeVisible()
+    // Todavía no se guardó.
+    expect(readFileSync(join(ctx.cwd, 'main.tf'), 'utf8')).toBe(TF)
+    await p.keyboard.press('Control+S')
+    await expect(p.locator('.tabbar .doc-tab.on .doc-dirty')).toHaveCount(0)
+    expect(readFileSync(join(ctx.cwd, 'main.tf'), 'utf8')).toBe(TF + '# my note')
+  })
+
+  test("Ctrl+F opens the editor's own find widget, and Ctrl+/ comments the line", async () => {
+    ctx = await launch({ files: { 'values.yaml': 'replicas: 2\nimage: acme/api\n' } })
+    const p = ctx.page
+    await openFile(p, 'values.yaml')
+    await expect(p.locator('.code-view:visible .code-lang')).toHaveValue('yaml')
+    await p.locator('.code-view:visible .monaco-editor .view-lines').first().click()
+    await p.keyboard.press('Control+F')
+    await expect(p.locator('.code-view:visible .monaco-editor .find-widget.visible')).toBeVisible()
+    await expect(p.locator('.find-bar')).toHaveCount(0)
+    await p.keyboard.press('Escape')
+    await p.keyboard.press('Control+Home')
+    await p.keyboard.press('Control+/')
+    await expect(lines(p)).toContainText('# replicas: 2')
+  })
+
+  test('JSON is validated by the bundled worker under the strict CSP', async () => {
+    ctx = await launch({ files: { 'bad.json': '{\n  "name": "acme",\n  "port": ,\n}\n' } })
+    const p = ctx.page
+    const violations: string[] = []
+    p.on('console', (m) => /Content Security Policy/i.test(m.text()) && violations.push(m.text()))
+    await openFile(p, 'bad.json')
+    await expect(p.locator('.code-view:visible .code-lang')).toHaveValue('json')
+    await expect(p.locator('.code-view:visible .squiggly-error').first()).toBeVisible({ timeout: 10_000 })
+    expect(violations).toEqual([])
+  })
+
+  test('a change on disk with no edits updates the editor in place', async () => {
+    ctx = await launch({ files: { 'app.py': 'print("one")\n' } })
+    const p = ctx.page
+    await openFile(p, 'app.py')
+    await expect(lines(p)).toContainText('print("one")')
+    writeFileSync(join(ctx.cwd, 'app.py'), 'print("one")\nprint("two from claude")\n')
+    await expect(lines(p)).toContainText('two from claude', { timeout: 6000 })
+    await expect(p.locator('.doc-conflict')).toHaveCount(0)
+    await expect(p.locator('.tabbar .doc-tab.on .doc-dirty')).toHaveCount(0)
+  })
+
+  test('a change on disk with unsaved edits shows the banner: Compare, Reload and Keep mine', async () => {
+    ctx = await launch({ files: { 'app.go': 'package main\n' } })
+    const p = ctx.page
+    const file = join(ctx.cwd, 'app.go')
+    await openFile(p, 'app.go')
+    await typeAtEnd(p, '// mine')
+    await expect(p.locator('.tabbar .doc-tab.on .doc-dirty')).toBeVisible()
+    writeFileSync(file, 'package main\n// claude\n')
+    const banner = p.locator('.doc-conflict', { hasText: 'Changed on disk' })
+    await expect(banner).toBeVisible({ timeout: 6000 })
+    // Lo escrito no se perdió ni se pisó el disco.
+    await expect(lines(p)).toContainText('// mine')
+    expect(readFileSync(file, 'utf8')).toBe('package main\n// claude\n')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'editor-conflict.png') })
+    // Compare: diferencias entre el disco y lo propio.
+    await banner.locator('button', { hasText: 'Compare' }).click()
+    await expect(p.locator('.code-view:visible .monaco-diff-editor')).toBeVisible()
+    await expect(p.locator('.code-diffbar .seg button.on').first()).toHaveText('Disk')
+    // Un guardado con la versión vieja no pisa: sigue el aviso.
+    await p.keyboard.press('Control+S')
+    await expect(banner).toBeVisible()
+    expect(readFileSync(file, 'utf8')).toBe('package main\n// claude\n')
+    // Reload: se descarta lo propio.
+    await banner.locator('button', { hasText: 'Reload' }).click()
+    await expect(banner).toHaveCount(0)
+    await expect(p.locator('.code-view:visible .monaco-diff-editor')).toHaveCount(0)
+    await expect(lines(p)).toContainText('// claude')
+    await expect(lines(p)).not.toContainText('// mine')
+    await expect(p.locator('.tabbar .doc-tab.on .doc-dirty')).toHaveCount(0)
+
+    // Keep mine: el próximo guardado pisa esa versión del disco.
+    await typeAtEnd(p, '// again')
+    writeFileSync(file, 'package main\n// claude v2\n')
+    await expect(banner).toBeVisible({ timeout: 6000 })
+    await banner.locator('button', { hasText: 'Keep mine' }).click()
+    await expect(banner).toHaveCount(0)
+    expect(readFileSync(file, 'utf8')).toBe('package main\n// claude v2\n')
+    await p.keyboard.press('Control+S')
+    await expect(p.locator('.tabbar .doc-tab.on .doc-dirty')).toHaveCount(0)
+    expect(readFileSync(file, 'utf8')).toContain('// again')
+  })
+
+  test('Diff compares with git HEAD and with the file as opened; untracked files are new', async () => {
+    ctx = await launch({ files: { 'main.tf': TF, 'notes.txt': 'one\n' } })
+    const p = ctx.page
+    gitIn(ctx.cwd, 'init', '-q', '-b', 'main')
+    gitIn(ctx.cwd, 'add', 'main.tf')
+    gitIn(ctx.cwd, 'commit', '-q', '-m', 'init')
+    writeFileSync(join(ctx.cwd, 'main.tf'), TF.replace('acme-logs', 'acme-logs-v2') + '# tags\n')
+    await openFile(p, 'main.tf')
+    const toggle = p.locator('.code-view:visible .doc-bar button', { hasText: /^Diff$/ })
+    await toggle.click()
+    await expect(p.locator('.code-view:visible .monaco-diff-editor')).toBeVisible()
+    await expect(p.locator('.code-diffbar .seg button.on').first()).toHaveText('HEAD')
+    await expect(p.locator('.code-stat')).toHaveText('+2 −1', { timeout: 10_000 })
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'editor-diff-head.png') })
+    // Se sigue editando el lado modificado y se guarda desde la vista de diferencias.
+    await p.locator('.code-view:visible .monaco-diff-editor .editor.modified .view-lines').click()
+    await p.keyboard.press('Control+End')
+    await p.keyboard.type('# from diff')
+    await p.keyboard.press('Control+S')
+    await expect(p.locator('.tabbar .doc-tab.on .doc-dirty')).toHaveCount(0)
+    expect(readFileSync(join(ctx.cwd, 'main.tf'), 'utf8')).toContain('# from diff')
+    // Desde que se abrió: solo lo que se escribió aquí.
+    await p.locator('.code-diffbar .seg button', { hasText: 'On open' }).click()
+    await expect(p.locator('.code-stat')).toHaveText('+1 −1', { timeout: 10_000 })
+    // Inline.
+    await p.locator('.code-diffbar .seg button', { hasText: 'Inline' }).click()
+    await expect(p.locator('.code-view:visible .monaco-diff-editor')).toBeVisible()
+    await expect(p.locator('.code-view:visible .monaco-diff-editor.side-by-side')).toHaveCount(0)
+    await toggle.click()
+    await expect(p.locator('.code-view:visible .monaco-diff-editor')).toHaveCount(0)
+
+    // Un archivo sin seguir es nuevo: todo suma.
+    await openFile(p, 'notes.txt')
+    await p.locator('.code-view:visible .doc-bar button', { hasText: /^Diff$/ }).click()
+    await expect(p.locator('.code-diffbar')).toContainText('New file')
+    await expect(p.locator('.code-stat')).toHaveText('+1 −0', { timeout: 10_000 })
+
+    // Click derecho en un archivo con cambios: "Open diff" abre la pestaña ya en la vista de diferencias.
+    await p.locator('.code-view:visible .doc-bar button', { hasText: /^Diff$/ }).click()
+    await expect(p.locator('.code-view:visible .monaco-diff-editor')).toHaveCount(0)
+    await p.locator('aside.files .file-row', { has: p.locator('.file-name', { hasText: /^main\.tf$/ }) }).click({ button: 'right' })
+    await p.locator('aside.files .file-menu .menu-item', { hasText: 'Open diff' }).click()
+    await expect(p.locator('.tabbar .doc-tab.on')).toContainText('main.tf')
+    await expect(p.locator('.code-view:visible .monaco-diff-editor')).toBeVisible()
+    await expect(p.locator('.code-diffbar .seg button.on').first()).toHaveText('HEAD')
+  })
+
+  test('closing a tab with unsaved changes asks first', async () => {
+    ctx = await launch({ files: { 'run.sh': 'echo hi\n' } })
+    const p = ctx.page
+    await openFile(p, 'run.sh')
+    await typeAtEnd(p, 'echo bye')
+    await p.keyboard.press('Control+W')
+    const dlg = p.locator('.modal.confirm')
+    await expect(dlg).toContainText('unsaved changes')
+    await dlg.locator('button', { hasText: 'Cancel' }).click()
+    await expect(p.locator('.tabbar .doc-tab')).toHaveCount(1)
+    await expect(lines(p)).toContainText('echo bye')
+    await p.keyboard.press('Control+W')
+    await p.locator('.modal.confirm button', { hasText: 'Discard and close' }).click()
+    await expect(p.locator('.tabbar .doc-tab')).toHaveCount(0)
+    expect(readFileSync(join(ctx.cwd, 'run.sh'), 'utf8')).toBe('echo hi\n')
   })
 })
