@@ -670,6 +670,42 @@ function Composer({ id, status, visible, onOpenCli }: { id: string; status: Sess
   const [flash, setFlash] = useState<string | null>(null)
   useEffect(() => setFlash(null), [!!menu, !!panel])
   const lastEsc = useRef(0)
+
+  // Con un diálogo de Claude abierto, las teclas de navegación siguen llegando aunque el foco haya salido de la caja
+  // (un clic en la pregunta, en una opción o en el comando lo deja en el panel o en ninguna parte). Se manejan
+  // igual que en la caja y el foco vuelve a ella, así las siguientes van por el camino de siempre.
+  const textRef = useRef(text)
+  textRef.current = text
+  useEffect(() => {
+    if (!visible || (!menu && !panel)) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return
+      const a = document.activeElement as HTMLElement | null
+      const inDialog = !!a?.closest('.menu-panel')
+      if (a && a !== document.body && !inDialog) return
+      if (a && inDialog && a.matches('input, textarea, select, [contenteditable]')) return
+      // Botones que no son opciones (Copy, Cancel, Confirm…): Enter y Espacio los activan.
+      if ((e.key === 'Enter' || e.key === ' ') && a?.tagName === 'BUTTON' && !a.classList.contains('menu-option')) return
+      if (document.querySelector('.modal, [role="dialog"]')) return
+      let k: string | null = null
+      if (panel) k = keyToTerm(e)
+      else if (menu) {
+        if (/^[0-9]$/.test(e.key) && !menu.form) {
+          e.preventDefault()
+          if (!e.repeat) chooseOption(id, menu, Number(e.key))
+          ref.current?.focus()
+          return
+        }
+        if (!textRef.current) k = MENU_KEYS[e.key] ?? null
+      }
+      if (k === null) return
+      e.preventDefault()
+      api.input(id, k)
+      ref.current?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [visible, menu, panel, id])
   const working = status === 'working'
   const off = status === 'stopped' || status === 'exited'
 

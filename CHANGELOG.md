@@ -31,6 +31,12 @@ no tag or release.
 - The editor follows the chat zoom (Ctrl+wheel over it, or Ctrl+Shift +/−) and the app theme. **Open in editor**
   and **Copy path** stay in the bar. Files over 2 MB and binary files still show a message instead of opening.
 
+### Fixed
+
+- Arrow keys in Claude's dialogs (permissions, questions, panels) stopped working after clicking anywhere in the
+  dialog (the question, an option, the command). They now keep moving the cursor, and the focus goes back to the
+  message box.
+
 ## [0.21.1] - 2026-12-02
 
 ### Fixed

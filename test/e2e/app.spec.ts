@@ -321,6 +321,29 @@ test.describe('Rendered: dialogs', () => {
     await expect.poll(() => events(ctx).find((e) => e.ev === 'question')?.answer).toBe('amarillo')
   })
 
+  test('arrows move the cursor of a dialog even after clicking in the panel', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'askbash')
+    const opts = p.locator('.menu-panel .menu-option')
+    await expect(opts).toHaveCount(4)
+    const on = () => opts.evaluateAll((els) => els.findIndex((e) => e.classList.contains('on')))
+    await p.keyboard.press('ArrowDown')
+    await expect.poll(on).toBe(1)
+    // Un clic en la pregunta o en el comando saca el foco de la caja: las flechas siguen andando.
+    await p.locator('.menu-panel .menu-question').click()
+    await p.keyboard.press('ArrowDown')
+    await expect.poll(on).toBe(2)
+    await p.locator('.menu-panel .menu-command pre').click()
+    await p.keyboard.press('ArrowUp')
+    await expect.poll(on).toBe(1)
+    // Y el foco vuelve a la caja.
+    await expect(p.locator('.composer textarea')).toBeFocused()
+    await p.locator('.menu-panel .menu-question').click()
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.menu-panel')).toHaveCount(0)
+  })
+
   test('multi-select question: Submit shows as an option, the options stay when the cursor is on it, and it sends', async () => {
     ctx = await launch()
     let p = ctx.page
