@@ -76,10 +76,67 @@ const PAGE = 200
 
 // Escribe en el mismo proceso de Claude que la pestaña CLI. Varias líneas van como pegado (bracketed paste)
 // para que Claude no tome cada salto como Enter; el Enter final va aparte, después de que procese el texto.
-function sendPrompt(id: string, text: string): void {
-  api.input(id, text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text)
-  setTimeout(() => api.input(id, '\r'), 120)
+// Cada imagen va antes como la ruta de su archivo pegada sola: Claude la lee y la adjunta como "[Image #N]",
+// igual que al arrastrar una imagen a la terminal. Leerla le lleva un momento, por eso las pausas.
+export const IMAGE_PASTE_MS = 400
+// "Enviar ahora" de Claude Code (chat:sendNow, Ctrl+X Ctrl+S): con Claude trabajando corta el paso en curso y le
+// manda el mensaje ya, en vez de dejarlo encolado; sin borrador manda los encolados. Con Claude quieto es un envío
+// normal. Va como el acorde y no como Ctrl+Enter porque la terminal no distingue Ctrl+Enter de Enter.
+export const SEND_NOW = ['\x18', '\x13']
+function sendNowKeys(id: string, at = 0): void {
+  setTimeout(() => api.input(id, SEND_NOW[0]), at)
+  setTimeout(() => api.input(id, SEND_NOW[1]), at + 40)
 }
+function sendPrompt(id: string, text: string, images: string[] = [], now = false): void {
+  let at = 0
+  for (const path of images) {
+    setTimeout(() => api.input(id, `\x1b[200~${path}\x1b[201~`), at)
+    at += IMAGE_PASTE_MS
+    setTimeout(() => api.input(id, ' '), at)
+    at += 30
+  }
+  if (text) setTimeout(() => api.input(id, text.includes('\n') ? `\x1b[200~${text}\x1b[201~` : text), at)
+  if (now) sendNowKeys(id, at + 120)
+  else setTimeout(() => api.input(id, '\r'), at + 120)
+}
+
+// Miniaturas de imágenes; un click abre la imagen grande (Esc o un click la cierra).
+function Thumbs({ urls, onRemove }: { urls: string[]; onRemove?: (i: number) => void }) {
+  const [big, setBig] = useState<string | null>(null)
+  useEffect(() => {
+    if (!big) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setBig(null)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [big])
+  return (
+    <div className="thumbs">
+      {urls.map((u, i) => (
+        <div key={i} className="thumb">
+          <img src={u} alt={`Image ${i + 1}`} title="Click to enlarge" onClick={() => setBig(u)} />
+          {onRemove && (
+            <button className="thumb-remove" title="Remove image" onClick={() => onRemove(i)}>
+              ×
+            </button>
+          )}
+        </div>
+      ))}
+      {big && (
+        <div className="lightbox" role="dialog" aria-label="Image" onClick={() => setBig(null)}>
+          <img src={big} alt="" />
+        </div>
+      )}
+    </div>
+  )
+}
+
+const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp)$/
+const imageFiles = (list: FileList | null | undefined) => [...(list ?? [])].filter((f) => IMAGE_TYPES.test(f.type))
 
 // Diálogo que Claude muestra en la terminal (leído de la pantalla), actualizado en cada escritura: un menú o
 // formulario conocido, o el panel de un comando (/usage, /config…).
@@ -476,6 +533,24 @@ const SOURCE_LABEL: Record<SlashCommand['source'], string> = { builtin: 'claude'
 function Composer({ id, status, visible, onOpenCli }: { id: string; status: SessionStatus; visible: boolean; onOpenCli(): void }) {
   const [text, setText] = useDraft(id)
   const cli = useCliInput(id)
+  // Imágenes pegadas, arrastradas o elegidas: ya guardadas en un archivo (path) y su vista previa (url).
+  const [images, setImages] = useState<{ path: string; url: string }[]>([])
+  const fileRef = useRef<HTMLInputElement>(null)
+  const addImages = async (files: File[]) => {
+    for (const f of files) {
+      try {
+        const path = await api.saveAttachment(new Uint8Array(await f.arrayBuffer()), f.type)
+        setImages((l) => [...l, { path, url: URL.createObjectURL(f) }])
+      } catch (err) {
+        setFlash(`Could not attach ${f.name || 'the image'}: ${(err as Error).message}`)
+      }
+    }
+  }
+  const removeImage = (i: number) =>
+    setImages((l) => {
+      URL.revokeObjectURL(l[i].url)
+      return l.filter((_, k) => k !== i)
+    })
   // Autocompletado de "/": en la palabra "/algo" donde está el cursor, en cualquier parte del mensaje.
   const [caret, setCaret] = useState(text.length)
   const slashTok = useMemo(() => slashAt(text, Math.min(caret, text.length)), [text, caret])
@@ -572,9 +647,13 @@ function Composer({ id, status, visible, onOpenCli }: { id: string; status: Sess
     return () => window.removeEventListener('keydown', onKey, true)
   }, [id])
 
-  const send = () => {
+  const send = (now = false) => {
     const t = text.trim()
-    if (!t || off) return
+    if ((!t && !images.length) || off) return
+    if (images.length && (menu || panel)) {
+      setFlash('Images go in a new message: answer the dialog above first.')
+      return
+    }
     if (menu?.form) {
       // Formulario MCP: el texto va al campo de texto enfocado.
       api.input(id, t)
@@ -586,12 +665,27 @@ function Composer({ id, status, visible, onOpenCli }: { id: string; status: Sess
         return
       }
       void answerWithText(id, t)
-    } else sendPrompt(id, t)
+    } else {
+      sendPrompt(id, t, images.map((im) => im.path), now)
+      images.forEach((im) => URL.revokeObjectURL(im.url))
+      setImages([])
+    }
     setText('')
   }
 
   return (
-    <div className={`composer ${menu || panel ? 'with-menu' : ''}`}>
+    <div
+      className={`composer ${menu || panel ? 'with-menu' : ''}`}
+      onDragOver={(e) => {
+        if (!panel && !off && [...e.dataTransfer.items].some((it) => it.kind === 'file')) e.preventDefault()
+      }}
+      onDrop={(e) => {
+        const files = imageFiles(e.dataTransfer.files)
+        if (panel || off || !files.length) return
+        e.preventDefault()
+        void addImages(files)
+      }}
+    >
       {menu && <MenuPanel id={id} menu={menu} onText={() => requestAnimationFrame(() => ref.current?.focus())} />}
       {panel && <TuiPanel id={id} panel={panel} onFocusKeys={() => ref.current?.focus()} />}
       {flash && <div className="composer-flash">{flash}</div>}
@@ -631,6 +725,7 @@ function Composer({ id, status, visible, onOpenCli }: { id: string; status: Sess
           </button>
         </div>
       )}
+      {images.length > 0 && <Thumbs urls={images.map((im) => im.url)} onRemove={removeImage} />}
       <textarea
         ref={ref}
         rows={1}
@@ -662,6 +757,13 @@ function Composer({ id, status, visible, onOpenCli }: { id: string; status: Sess
         }}
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onPaste={(e) => {
+          // Imagen en el portapapeles (captura, imagen copiada): se adjunta.
+          const files = imageFiles(e.clipboardData.files)
+          if (!panel && files.length) {
+            e.preventDefault()
+            void addImages(files)
+            return
+          }
           // En un panel lo pegado va directo (p. ej. al buscador).
           if (!panel) return
           e.preventDefault()
@@ -733,12 +835,10 @@ function Composer({ id, status, visible, onOpenCli }: { id: string; status: Sess
             e.preventDefault()
             send()
           }
-          if (e.key === 'Enter' && e.ctrlKey) {
+          // Ctrl+Enter: enviar ahora, como en la CLI (sin esperar en la cola).
+          if (e.key === 'Enter' && e.ctrlKey && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing) {
             e.preventDefault()
-            const el = e.currentTarget
-            const at = el.selectionStart
-            setText(text.slice(0, at) + '\n' + text.slice(el.selectionEnd))
-            requestAnimationFrame(() => el.setSelectionRange(at + 1, at + 1))
+            send(true)
           }
         }}
       />
@@ -759,12 +859,42 @@ function Composer({ id, status, visible, onOpenCli }: { id: string; status: Sess
           ) : (
             <>
               <kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>Shift</kbd>+<kbd>Tab</kbd> mode
-              {working ? <> · <kbd>Esc</kbd> stop</> : <> · <kbd>Esc</kbd><kbd>Esc</kbd> rewind</>}
+              {working ? (
+                <>
+                  {' '}· <kbd>Ctrl</kbd>+<kbd>Enter</kbd> send now · <kbd>Esc</kbd> stop
+                </>
+              ) : (
+                <> · <kbd>Esc</kbd><kbd>Esc</kbd> rewind</>
+              )}
             </>
           )}
         </span>
         <span style={{ flex: 1 }} />
-        <button className="primary btn-sm" disabled={!text.trim() || off || !!panel} onClick={send}>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          multiple
+          hidden
+          onChange={(e) => {
+            void addImages(imageFiles(e.currentTarget.files))
+            e.currentTarget.value = ''
+          }}
+        />
+        <button className="btn-sm ghost" title="Attach images (or paste / drop them in the box)" disabled={off || !!panel} onClick={() => fileRef.current?.click()}>
+          Image
+        </button>
+        {working && !menu && !panel && (
+          <button
+            className="btn-sm ghost"
+            title="Stop the current step and send this now, instead of queuing it (Ctrl+Enter)"
+            disabled={(!text.trim() && !images.length) || off}
+            onClick={() => send(true)}
+          >
+            Send now
+          </button>
+        )}
+        <button className="primary btn-sm" disabled={(!text.trim() && !images.length) || off || !!panel} onClick={() => send()}>
           Send
         </button>
       </div>
@@ -926,24 +1056,16 @@ export function ConversationView({
   const [shown, setShown] = useState(PAGE)
   const scrollRef = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const lastTop = useRef(0)
   const chatZoom = useZoom('chat')
   const queued = useQueued(id)
   const activity = useActivity(id, status === 'working')
   const live = useLive(id)
 
-  // Desde qué ítem se anima la aparición: solo lo que llega mientras mirás la conversación. El historial y lo
-  // que llegó estando en otra pestaña se muestra de una (al volver no se re-anima).
-  const streamFrom = useRef(Infinity)
   useEffect(() => {
     if (!active || items !== null) return
-    api.getConversation(id).then((list) => {
-      streamFrom.current = list.length
-      setItems(list)
-    })
+    api.getConversation(id).then(setItems)
   }, [active, id, items])
-  useEffect(() => {
-    if (!visible && items) streamFrom.current = items.length
-  }, [visible, items])
 
   // Si estabas abajo, se sigue el final cuando cambia cualquier alto: el texto que aparece, una vista previa que
   // termina de cargar, o el área visible que se achica porque aparece el menú o la línea de actividad (al volver
@@ -960,9 +1082,14 @@ export function ConversationView({
     const inner = innerRef.current
     if (!el || !inner || !visible) return
     const follow = () => {
-      if (stick.current) el.scrollTop = el.scrollHeight
+      if (!stick.current) return
+      el.scrollTop = el.scrollHeight
+      lastTop.current = el.scrollTop
     }
-    follow()
+    // Al volver de otra pestaña la vista se monta de nuevo (arriba de todo): si no seguías el final, vuelve a
+    // donde estabas.
+    if (stick.current) follow()
+    else el.scrollTop = lastTop.current
     const ro = new ResizeObserver(follow)
     ro.observe(el)
     ro.observe(inner)
@@ -981,12 +1108,20 @@ export function ConversationView({
   // Si estabas al final, se sigue el final cuando llegan mensajes nuevos.
   useLayoutEffect(() => {
     const el = scrollRef.current
-    if (el && visible && stick.current) el.scrollTop = el.scrollHeight
+    if (!el || !visible || !stick.current) return
+    el.scrollTop = el.scrollHeight
+    lastTop.current = el.scrollTop
   }, [items, visible])
 
+  // El final se suelta solo cuando se sube a mano. El evento de scroll llega un cuadro después del salto al final: si en el
+  // medio el contenido creció (una vista previa, una imagen, al volver de otra pestaña), mirar solo la distancia
+  // al final lo tomaba como que habías subido y la conversación quedaba arriba.
   const onScroll = () => {
     const el = scrollRef.current
-    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+    if (!el) return
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) stick.current = true
+    else if (el.scrollTop < lastTop.current - 1) stick.current = false
+    lastTop.current = el.scrollTop
   }
 
   // Links: nunca navegan la ventana; http(s) se abre en el navegador.
@@ -1022,11 +1157,12 @@ export function ConversationView({
               <div className="msg-head">
                 You <span className="muted">{time(b.item.at)}</span>
               </div>
-              <UserText text={b.item.text} />
+              {b.item.text && <UserText text={b.item.text} />}
+              {b.item.images?.length ? <Thumbs urls={b.item.images} /> : null}
             </div>
           ) : b.item.kind === 'assistant' ? (
             <div key={b.key} className="msg assistant">
-              <Markdown text={b.item.text} stream={b.key >= streamFrom.current} />
+              <Markdown text={b.item.text} />
             </div>
           ) : b.item.kind === 'thinking' ? (
             <details key={b.key} className="msg thinking">
@@ -1072,6 +1208,15 @@ export function ConversationView({
             <div className="msg-head">
               You <span className="queued-badge">Queued</span>
               <span className="muted"> · Claude reads it when it finishes the current step</span>
+              {i === queued.length - 1 && (
+                <button
+                  className="btn-sm ghost queued-now"
+                  title="Stop the current step and send the queued messages now"
+                  onClick={() => sendNowKeys(id)}
+                >
+                  Send now
+                </button>
+              )}
             </div>
             <UserText text={q} />
           </div>

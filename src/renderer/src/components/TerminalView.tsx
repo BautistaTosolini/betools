@@ -55,11 +55,17 @@ export function TerminalView({ id, visible, active = visible }: Props) {
     // Copiar: Ctrl+Shift+C o clic derecho con texto seleccionado. Pegar: Ctrl+Shift+V. Ctrl+C va siempre al
     // proceso (interrumpir), aunque haya selección. El resto de las teclas va al proceso.
     term.attachCustomKeyEventHandler((e) => {
-      // Salto de línea en el prompt de Claude: la terminal no distingue Ctrl/Shift+Enter de Enter
-      // (los tres mandan "\r" = enviar). Se manda "\n" (Ctrl+J), que Claude Code toma como nueva línea.
+      // La terminal no distingue Ctrl/Shift+Enter de Enter (los tres mandan "\r" = enviar), así que se traducen:
+      // Shift+Enter manda "\n" (Ctrl+J), que Claude Code toma como nueva línea; Ctrl+Enter, el acorde de "enviar
+      // ahora" (Ctrl+X Ctrl+S), que no espera en la cola si Claude está trabajando.
       // Se corta en todos los tipos de evento para que xterm no mande además el "\r".
       if (e.key === 'Enter' && (e.ctrlKey || e.shiftKey) && !e.altKey && !e.metaKey && !id.startsWith('shell:')) {
-        if (e.type === 'keydown') api.input(id, '\n')
+        if (e.type === 'keydown') {
+          if (e.ctrlKey && !e.shiftKey) {
+            api.input(id, '\x18')
+            setTimeout(() => api.input(id, '\x13'), 40)
+          } else api.input(id, '\n')
+        }
         return false
       }
       if (e.type !== 'keydown' || !e.ctrlKey || !e.shiftKey) return true

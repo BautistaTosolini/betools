@@ -161,6 +161,9 @@ export function parseMenu(lines: string[]): Menu | null {
 
   let start = hintIdx - 1
   while (start >= 0 && !ABOVE.test(lines[start])) start--
+  // Con la caja del prompt a la vista no hay diálogo (un diálogo la reemplaza): lo de abajo es el pie de la CLI,
+  // que a veces trae un aviso con forma de ayuda ("Continuing shortly · Esc to cancel"), y se tomaba como menú.
+  for (let i = Math.max(0, start); i < hintIdx; i++) if (isPromptAt(lines, i)) return null
   return parseRegion(lines.slice(start + 1, hintIdx), hint, true)
 }
 

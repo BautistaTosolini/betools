@@ -254,8 +254,17 @@ export class TranscriptParser {
         typeof content === 'string'
           ? [content]
           : Array.isArray(content)
-            ? content.flatMap((c: any) => (c?.type === 'text' && typeof c.text === 'string' ? [c.text] : c?.type === 'image' ? ['[image]'] : []))
+            ? content.flatMap((c: any) => (c?.type === 'text' && typeof c.text === 'string' ? [c.text] : []))
             : []
+      // Imágenes adjuntas ("[Image #1]"): van con el mensaje para mostrarlas en Rendered.
+      const images: string[] = Array.isArray(content)
+        ? content.flatMap((c: any) =>
+            c?.type === 'image' && c.source?.type === 'base64' && /^image\/[\w.+-]+$/.test(c.source.media_type ?? '') && typeof c.source.data === 'string'
+              ? [`data:${c.source.media_type};base64,${c.source.data}`]
+              : []
+          )
+        : []
+      const before = this.items.length
       for (const raw of texts) {
         const t = raw.trim()
         if (!t) continue
@@ -285,6 +294,14 @@ export class TranscriptParser {
           continue
         }
         this.push_({ kind: 'user', text: t, at })
+      }
+      if (images.length) {
+        const i = this.items.length - 1
+        const own = this.items.length > before ? this.items[i] : null
+        if (own?.kind === 'user') {
+          this.items[i] = { ...own, images: [...(own.images ?? []), ...images] }
+          this.touch(i)
+        } else this.push_({ kind: 'user', text: '', at, images })
       }
       return
     }

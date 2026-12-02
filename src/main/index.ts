@@ -684,6 +684,18 @@ function registerIpc(): void {
 
   ipcMain.handle('clipboard:read', () => clipboard.readText())
   ipcMain.handle('clipboard:write', (_e, text: string) => clipboard.writeText(String(text)))
+  // Imagen pegada o arrastrada en Rendered: se guarda en un archivo y su ruta se pega en Claude, que la adjunta
+  // como "[Image #N]" (igual que al arrastrar una imagen a la terminal).
+  ipcMain.handle('attachments:save', (_e, bytes: Uint8Array, mime: string) => {
+    const ext = ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' } as Record<string, string>)[mime]
+    if (!ext) throw new Error(`Unsupported image type: ${mime}`)
+    if (!(bytes instanceof Uint8Array) || bytes.length > 20 * 1024 * 1024) throw new Error('Image too large (max 20 MB)')
+    const dir = join(app.getPath('userData'), 'attachments')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, `${randomUUID()}.${ext}`)
+    writeFileSync(file, bytes)
+    return file
+  })
   ipcMain.handle('settings:get', () => settings.get())
   ipcMain.handle('settings:update', (_e, patch: Partial<Settings>) => settings.update(patch))
 

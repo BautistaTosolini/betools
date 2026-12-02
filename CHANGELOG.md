@@ -6,6 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [0.20.8] - 2026-12-02
+
+### Added
+
+- Images in Rendered: paste one (a screenshot or a copied image), drop it on the message box or choose it with
+  **Image**. It shows as a thumbnail you can remove and goes to Claude as `[Image #N]`, as when you drop an image
+  on the terminal.
+- The images in your messages show as thumbnails in the conversation; a click opens them large.
+- Send now: while Claude works, **Ctrl+Enter** (or **Send now**) stops the current step and sends your message
+  right away instead of queuing it, like Claude Code's own send-now. Queued messages get a **Send now** button too.
+
+### Changed
+
+- Claude's replies show whole as soon as they arrive, without the word-by-word animation, which replayed the
+  CLI's cascade after the reply had already finished.
+- Messages and replies reach Rendered as soon as Claude writes them, instead of up to a second later.
+- **Ctrl+Enter** no longer adds a new line in Rendered or the CLI tab: it sends now. **Shift+Enter** still adds
+  a new line.
+
+### Fixed
+
+- Coming back to Rendered from another tab sometimes left the conversation scrolled far up: if something grew
+  right after the jump to the end (a preview, an image), it stopped following the end. Now only scrolling up
+  yourself lets go of the end, and if you were reading further up, it comes back to the same place instead of the
+  top.
+- A "Needs your input" box with no options sometimes showed up in Rendered with the CLI footer as its text: a
+  notice under the prompt box (such as "Continuing shortly · Esc to cancel") was taken for a dialog.
+- The ⋮ menus of the sidebar (settings and folders) opened cut off by the window edge or the session list. Menus
+  now stay inside the window, opening upwards or scrolling when they do not fit below.
+
 ## [0.20.7] - 2026-11-30
 
 ### Added
@@ -346,6 +376,7 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
+[0.20.8]: https://github.com/BautistaTosolini/betools/compare/v0.20.7...v0.20.8
 [0.20.7]: https://github.com/BautistaTosolini/betools/compare/v0.20.6...v0.20.7
 [0.20.6]: https://github.com/BautistaTosolini/betools/compare/v0.20.5...v0.20.6
 [0.20.5]: https://github.com/BautistaTosolini/betools/compare/v0.20.4...v0.20.5

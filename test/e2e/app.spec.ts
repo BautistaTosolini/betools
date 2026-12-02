@@ -428,6 +428,199 @@ test('Rendered stays at the bottom after switching tabs', async () => {
   }
 })
 
+test('the ⋮ menus of the sidebar open whole, inside the window', async () => {
+  ctx = await launch({ folderEnv: { AWS_PROFILE: 'acme-dev' } })
+  const p = ctx.page
+  const inside = async () => {
+    const menu = p.locator('.menu')
+    await expect(menu).toBeVisible()
+    const box = (await menu.boundingBox())!
+    const vp = p.viewportSize() ?? (await p.evaluate(() => ({ width: innerWidth, height: innerHeight })))
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(vp.width)
+    expect(box.y + box.height).toBeLessThanOrEqual(vp.height)
+    // Nada lo tapa ni lo recorta: el punto de cada esquina es el menú.
+    const corners = await menu.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return [
+        [r.left + 3, r.top + 3],
+        [r.right - 3, r.top + 3],
+        [r.left + 3, r.bottom - 3],
+        [r.right - 3, r.bottom - 3]
+      ].map(([x, y]) => el.contains(document.elementFromPoint(x, y)))
+    })
+    expect(corners).toEqual([true, true, true, true])
+  }
+  await p.locator('.sidebar header .kebab > button').click()
+  await inside()
+  await p.keyboard.press('Escape')
+  await p.locator('.group-header').first().hover()
+  await p.locator('.folder-actions .kebab > button').first().click()
+  await inside()
+  await expect(p.locator('.menu .menu-item', { hasText: 'Delete folder' })).toBeVisible()
+})
+
+test.describe('Images in Rendered', () => {
+  // PNG de 1×1 (fijo, sin datos reales).
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
+  const pastes = (c: Ctx) =>
+    events(c)
+      .filter((e) => e.ev === 'input')
+      .map((e) => e.data as string)
+      .join('')
+
+  test('a pasted or chosen image shows as a thumbnail and is sent as a pasted file path before the text', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await expect.poll(() => events(ctx).some((e) => e.ev === 'hook' && e.event === 'SessionStart')).toBe(true)
+    // Pegar una imagen (como una captura en el portapapeles).
+    await composer(p).focus()
+    await composer(p).evaluate((el, b64) => {
+      const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))
+      const dt = new DataTransfer()
+      dt.items.add(new File([bytes], 'shot.png', { type: 'image/png' }))
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+    }, PNG)
+    // Elegir otra con el botón Image.
+    await p.locator('.composer input[type=file]').setInputFiles({ name: 'diagram.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
+    await expect(p.locator('.composer .thumb img')).toHaveCount(2)
+    // Se puede quitar una.
+    await p.locator('.composer .thumb-remove').first().click()
+    await expect(p.locator('.composer .thumb img')).toHaveCount(1)
+
+    await composer(p).fill('what is this')
+    await composer(p).press('Enter')
+    await expect.poll(() => pastes(ctx)).toMatch(/\x1b\[200~[^\x1b]*attachments[/\\][0-9a-f-]+\.png\x1b\[201~ what is this\r/)
+    const path = /\x1b\[200~([^\x1b]*attachments[^\x1b]*\.png)\x1b\[201~/.exec(pastes(ctx))![1]
+    expect(readFileSync(path).toString('base64')).toBe(PNG)
+    await expect(p.locator('.composer .thumb')).toHaveCount(0)
+  })
+
+  test('images in your messages show as thumbnails and open large', async () => {
+    ctx = await launch({ history: false })
+    const dir = join(ctx.home, '.claude', 'projects', ctx.cwd.replace(/[^a-zA-Z0-9]/g, '-'))
+    mkdirSync(dir, { recursive: true })
+    const line = {
+      type: 'user',
+      sessionId: ctx.id,
+      cwd: ctx.cwd,
+      timestamp: new Date().toISOString(),
+      message: { role: 'user', content: [{ type: 'text', text: '[Image #1] what color is this' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: PNG } }] }
+    }
+    writeFileSync(join(dir, `${ctx.id}.jsonl`), JSON.stringify(line) + '\n')
+    const p = ctx.page
+    const img = p.locator('.msg.user .thumb img')
+    await expect(img).toHaveAttribute('src', `data:image/png;base64,${PNG}`, { timeout: 5000 })
+    await img.click()
+    await expect(p.locator('.lightbox img')).toBeVisible()
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.lightbox')).toHaveCount(0)
+  })
+})
+
+test.describe('Rendered scroll', () => {
+  test('coming back from the CLI tab it stays at the end even if the content grows right after', async () => {
+    ctx = await launch({ history: false })
+    const dir = join(ctx.home, '.claude', 'projects', ctx.cwd.replace(/[^a-zA-Z0-9]/g, '-'))
+    mkdirSync(dir, { recursive: true })
+    const at = Date.now()
+    const lines = Array.from({ length: 40 }, (_, i) => ({
+      type: i % 2 ? 'assistant' : 'user',
+      sessionId: ctx.id,
+      cwd: ctx.cwd,
+      uuid: randomUUID(),
+      timestamp: new Date(at + i * 1000).toISOString(),
+      message: i % 2 ? { role: 'assistant', content: [{ type: 'text', text: `Reply ${i}\n\n${'Some long text. '.repeat(30)}` }] } : { role: 'user', content: `Question ${i}` }
+    }))
+    writeFileSync(join(dir, `${ctx.id}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\n')
+    const p = ctx.page
+    await expect(p.locator('.msg.assistant').last()).toContainText('Reply 39', { timeout: 5000 })
+    const gap = () => p.locator('.conversation').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
+    await expect.poll(gap).toBeLessThan(5)
+    // Al volver, el Rendered baja al final; si algo crece antes de que llegue el evento de scroll de ese salto
+    // (una vista previa, una imagen), el evento lo veía "lejos del final" y dejaba de seguirlo.
+    await tab(p, 'CLI')
+    await p.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          // Apenas aparece la conversación (ya montada y bajada al final), antes del siguiente cuadro, crece.
+          const mo = new MutationObserver(() => {
+            const inner = document.querySelector('.conversation-inner')
+            if (!inner) return
+            mo.disconnect()
+            const grow = document.createElement('div')
+            grow.style.height = '600px'
+            inner.appendChild(grow)
+            done()
+          })
+          mo.observe(document.body, { childList: true, subtree: true })
+          ;[...document.querySelectorAll<HTMLElement>('.tabbar .tab')].find((b) => b.textContent === 'Rendered')!.click()
+        })
+    )
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))))
+    await expect.poll(gap).toBeLessThan(5)
+    // Subir a mano sigue soltando el final.
+    await p.locator('.conversation').evaluate((el) => el.scrollBy(0, -400))
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    await p.locator('.conversation-inner').evaluate((el) => el.appendChild(Object.assign(document.createElement('div'), { style: 'height:300px' })))
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    expect(await gap()).toBeGreaterThan(300)
+    // Y al ir y volver de la CLI queda donde estaba, no arriba de todo. (Sin los bloques de prueba, que no
+    // vuelven al montarse de nuevo.)
+    await p.locator('.conversation').evaluate((el) => {
+      el.querySelectorAll('.conversation-inner > div:not([class])').forEach((d) => d.remove())
+      el.scrollTop = 1500
+    })
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    const top = await p.locator('.conversation').evaluate((el) => el.scrollTop)
+    expect(top).toBe(1500)
+    await tab(p, 'CLI')
+    await tab(p, 'Rendered')
+    await expect.poll(() => p.locator('.conversation').evaluate((el) => el.scrollTop)).toBeGreaterThan(top - 5)
+    expect(await p.locator('.conversation').evaluate((el) => el.scrollTop)).toBeLessThan(top + 5)
+  })
+})
+
+test.describe('Send now (skip the queue)', () => {
+  const typed = (c: Ctx) =>
+    events(c)
+      .filter((e) => e.ev === 'input')
+      .map((e) => e.data as string)
+      .join('')
+
+  test('while Claude works, Ctrl+Enter and Send now send with the send-now chord instead of Enter', async () => {
+    ctx = await launch({})
+    const p = ctx.page
+    await prompt(ctx, 'work')
+    await expect(p.locator('.sidebar .session .status.working')).toBeVisible()
+    await expect(p.locator('.composer-hint')).toContainText('send now')
+    const before = typed(ctx).length
+    await composer(p).fill('urgent fix')
+    await composer(p).press('Control+Enter')
+    await expect.poll(() => typed(ctx).slice(before)).toBe('urgent fix\x18\x13')
+    await expect(composer(p)).toHaveValue('')
+    // El botón hace lo mismo.
+    const mid = typed(ctx).length
+    await composer(p).fill('another one')
+    await p.locator('.composer button', { hasText: 'Send now' }).click()
+    await expect.poll(() => typed(ctx).slice(mid)).toBe('another one\x18\x13')
+  })
+
+  test('the CLI tab: Ctrl+Enter sends the send-now chord and Shift+Enter a new line', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await expect.poll(() => events(ctx).some((e) => e.ev === 'hook' && e.event === 'SessionStart')).toBe(true)
+    await tab(p, 'CLI')
+    await expect(p.locator('.terminal-wrap:visible .xterm-screen')).toBeVisible()
+    await p.locator('.terminal-wrap:visible .xterm-screen').click()
+    const before = typed(ctx).length
+    await p.keyboard.press('Shift+Enter')
+    await p.keyboard.press('Control+Enter')
+    await expect.poll(() => typed(ctx).slice(before)).toBe('\n\x18\x13')
+  })
+})
+
 test.describe('Saved commands', () => {
   const store = (c: Ctx) => JSON.parse(readFileSync(join(c.home, '..', 'userdata', 'sessions.json'), 'utf8'))
 

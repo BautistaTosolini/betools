@@ -77,12 +77,9 @@ describe('user messages', () => {
     expect(p.items).toEqual([{ kind: 'user', text: 'hola', at: TS }])
   })
 
-  it('array content with text and image', () => {
-    const p = parse(user([{ type: 'text', text: 'mira esto' }, { type: 'image', source: {} }]))
-    expect(p.items.map((i) => [i.kind, i.text])).toEqual([
-      ['user', 'mira esto'],
-      ['user', '[image]']
-    ])
+  it('array content with text and image: the image goes with the message (see "images in your messages")', () => {
+    const p = parse(user([{ type: 'text', text: 'mira esto' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } }]))
+    expect(p.items.map((i) => [i.kind, i.text, i.images])).toEqual([['user', 'mira esto', ['data:image/png;base64,AA==']]])
   })
 
   it('skips empty text', () => {
@@ -683,3 +680,28 @@ describe('artifacts list()', () => {
   })
 })
 
+
+describe('images in your messages', () => {
+  const png = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }
+
+  it('keeps the attached images with the message, as data URLs', () => {
+    const p = parse(
+      user([{ type: 'text', text: '[Image #1] what color is this' }, png], { origin: { kind: 'human' }, imagePasteIds: [1] }),
+      // Claude Code agrega una entrada interna con la ruta del archivo: no es un mensaje tuyo.
+      user([{ type: 'text', text: '[Image: source: /home/user/workdir/clients/acme/shot.png]' }], { isMeta: true })
+    )
+    expect(p.items).toEqual([
+      { kind: 'user', text: '[Image #1] what color is this', at: TS, images: ['data:image/png;base64,iVBORw0KGgo='] }
+    ])
+  })
+
+  it('shows a message with only images', () => {
+    const p = parse(user([png, png]))
+    expect(p.items).toEqual([{ kind: 'user', text: '', at: TS, images: ['data:image/png;base64,iVBORw0KGgo=', 'data:image/png;base64,iVBORw0KGgo='] }])
+  })
+
+  it('ignores images that are not base64 images', () => {
+    const p = parse(user([{ type: 'text', text: 'hi' }, { type: 'image', source: { type: 'url', url: 'https://acme.example/x.png' } }, { type: 'image', source: { type: 'base64', media_type: 'text/html', data: 'PGgxPg==' } }]))
+    expect(p.items).toEqual([{ kind: 'user', text: 'hi', at: TS }])
+  })
+})

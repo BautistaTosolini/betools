@@ -302,6 +302,25 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.20.8 — Images in Rendered, faster replies, menus inside the window
+
+- Images: the composer saves each pasted, dropped or chosen image through `attachments:save` to
+  `userData/attachments/<uuid>.<ext>` (png, jpeg, gif, webp; max 20 MB). `sendPrompt` pastes each path on its
+  own (bracketed paste), waits `IMAGE_PASTE_MS` (400 ms) for Claude to read it, types a space and then the text.
+  Checked against the real CLI (with a dead `ANTHROPIC_BASE_URL`, no model call): the prompt becomes
+  `[Image #1] …` and the transcript stores a user entry with a `text` block and an `image` block (base64), plus
+  an `isMeta` entry `[Image: source: <path>]` that the parser already skips.
+- The parser puts base64 `image` blocks of a user entry on its user item as `images` (data URLs), or on an
+  item of their own if the entry has no text. `Thumbs` shows them; a click opens a `.lightbox` (`role="dialog"`,
+  so the global Esc does not reach Claude).
+- `Markdown` no longer has `useReveal` (the word-by-word reveal of new replies, up to ~2 s) nor the `stream` prop.
+- `TranscriptWatcher` adds `fs.watch` on the transcript folder, filtered by file name, besides the 1 s
+  `fs.watchFile` polling (which stays for files or folders that do not exist yet and replaced files).
+- `Kebab` places its menu with `position: fixed`, measured in a layout effect: right-aligned to the button,
+  clamped to the window with an 8 px margin, opened upwards when there is more room above, and with
+  `max-height` and scroll otherwise. It follows resize and scroll. Before, `right: 0` pushed menus opened from
+  the sidebar past the left edge, and `.groups` (`overflow-y: auto`) clipped the folder menus.
+
 ### v0.20.7 — Right-click menu
 
 - `src/main/context-menu.ts` builds the template from the `context-menu` event params (link, selection,

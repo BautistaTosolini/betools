@@ -1,4 +1,5 @@
-import { closeSync, openSync, readSync, statSync, unwatchFile, watchFile } from 'node:fs'
+import { closeSync, openSync, readSync, statSync, unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import { findTranscript, transcriptPath } from './claude-paths'
 import { TranscriptParser } from './transcript-parser'
 import type { Artifact, ConversationItem, Session } from '../shared/types'
@@ -9,11 +10,13 @@ interface Watched {
   file: string
   offset: number
   parser: TranscriptParser
+  dirWatch?: FSWatcher
 }
 
 // Sigue el .jsonl de cada sesión y avisa cuando cambian sus artefactos.
-// fs.watchFile (polling) porque el archivo puede no existir todavía (sesión nueva sin mensajes)
-// y porque fs.watch pierde eventos cuando el archivo se reemplaza.
+// fs.watch sobre la carpeta lee apenas Claude escribe (con solo el polling, cada mensaje llegaba hasta 1 s
+// tarde a Rendered). fs.watchFile (polling) queda de respaldo: el archivo o su carpeta pueden no existir todavía
+// (sesión nueva sin mensajes) y fs.watch pierde eventos cuando el archivo se reemplaza.
 export class TranscriptWatcher {
   private readonly watched = new Map<string, Watched>()
 
@@ -48,13 +51,34 @@ export class TranscriptWatcher {
     const w: Watched = { file, offset: 0, parser: new TranscriptParser() }
     this.watched.set(session.id, w)
     this.read(session.id, w)
-    watchFile(w.file, { interval: 1000 }, () => this.read(session.id, w))
+    watchFile(w.file, { interval: 1000 }, () => {
+      this.read(session.id, w)
+      this.watchDir(session.id, w)
+    })
+    this.watchDir(session.id, w)
+  }
+
+  private watchDir(id: string, w: Watched): void {
+    if (w.dirWatch) return
+    const name = basename(w.file)
+    try {
+      w.dirWatch = watch(dirname(w.file), (_ev, f) => {
+        if (!f || f.toString() === name) this.read(id, w)
+      })
+      w.dirWatch.on('error', () => {
+        w.dirWatch?.close()
+        w.dirWatch = undefined
+      })
+    } catch {
+      // La carpeta todavía no existe: el polling la vuelve a intentar.
+    }
   }
 
   unwatch(id: string): void {
     const w = this.watched.get(id)
     if (!w) return
     unwatchFile(w.file)
+    w.dirWatch?.close()
     this.watched.delete(id)
   }
 

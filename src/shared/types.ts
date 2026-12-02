@@ -146,6 +146,8 @@ export interface ConversationItem {
   tool?: ToolCall
   // notice: tipo, para el ícono y el color
   level?: 'info' | 'warn' | 'error' | 'done'
+  // user: imágenes adjuntas, como data URL
+  images?: string[]
 }
 
 // Llamada a una herramienta con su resultado (el ítem se actualiza cuando llega el resultado).

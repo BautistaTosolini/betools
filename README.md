@@ -26,6 +26,10 @@ Each session runs the real `claude` CLI. Slash commands, skills, permissions, MC
 - Sessions are restored when the app or the computer restarts (`claude --resume`).
 - A session started outside betools can be imported.
 - `Ctrl+1…9` and `Ctrl+Tab` switch sessions (each session's number shows on hover).
+- Paste an image, drop it on the message box or choose it with **Image** to send it to Claude (it arrives as
+  `[Image #N]`). The images in your messages show as thumbnails; click one to see it large.
+- While Claude works, a message you send waits in a queue until the current step ends. **Ctrl+Enter** (or
+  **Send now**) sends it right away instead, like Claude Code's send-now. It works in the CLI tab too.
 - Right-click a link to open or copy it, selected text to copy it, or a text field to cut, copy or paste. In the
   Terminal tab, right-click copies the selection.
 

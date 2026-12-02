@@ -104,7 +104,8 @@ const api = {
   // El portapapeles va por el proceso principal: el módulo clipboard ya no está disponible en el preload de
   // Electron 45 (llegaba undefined y copiar/pegar fallaba sin error visible).
   readClipboard: (): Promise<string> => ipcRenderer.invoke('clipboard:read'),
-  writeClipboard: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text)
+  writeClipboard: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
+  saveAttachment: (bytes: Uint8Array, mime: string): Promise<string> => ipcRenderer.invoke('attachments:save', bytes, mime)
 }
 
 contextBridge.exposeInMainWorld('clawhip', api)

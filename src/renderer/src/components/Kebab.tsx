@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 export interface KebabItem {
   label: string;
@@ -25,7 +25,47 @@ export function Kebab({
   btnClass?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<CSSProperties | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // El menú se ubica en la pantalla (position: fixed) alineado al borde derecho del botón, y se corre para no
+  // salirse de la ventana: abierto desde la sidebar no hay lugar a la izquierda, y dentro de una lista con scroll
+  // quedaba recortado. Si no entra abajo, se abre hacia arriba o se achica con scroll.
+  useLayoutEffect(() => {
+    if (!open) return setPos(null);
+    const place = () => {
+      const btn = ref.current?.querySelector("button")?.getBoundingClientRect();
+      const menu = menuRef.current;
+      if (!btn || !menu) return;
+      const M = 8;
+      const w = menu.offsetWidth;
+      const h = menu.scrollHeight;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const left = Math.max(M, Math.min(btn.right - w, vw - M - w));
+      const below = vh - btn.bottom - M;
+      const above = btn.top - M;
+      const up = h > below && above > below;
+      const room = up ? above : below;
+      setPos({
+        position: "fixed",
+        left,
+        right: "auto",
+        top: up ? Math.max(M, btn.top - 2 - Math.min(h, room)) : btn.bottom + 2,
+        maxHeight: room,
+        overflowY: h > room ? "auto" : undefined,
+      });
+    };
+    place();
+    // Sigue al botón si la ventana cambia de tamaño o la lista hace scroll.
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -55,7 +95,7 @@ export function Kebab({
         {label ?? "⋮"}
       </button>
       {open && (
-        <div className="menu">
+        <div className="menu" ref={menuRef} style={pos ?? { position: "fixed", left: 0, top: 0, right: "auto", visibility: "hidden" }}>
           {children ??
             items?.map((it, i) =>
               it.heading ? (

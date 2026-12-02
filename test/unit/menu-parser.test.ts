@@ -104,6 +104,21 @@ describe('parseMenu: numbered menus', () => {
     ).toBeNull()
   })
 
+  it('a notice under the prompt box that looks like a hint is not a dialog', () => {
+    expect(
+      parseMenu([
+        '● Done.',
+        '',
+        RULE,
+        '❯ ',
+        RULE,
+        '  acme-infra (main)',
+        '  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt',
+        '  Continuing shortly · Esc to cancel'
+      ])
+    ).toBeNull()
+  })
+
   it('does not take the user prompt "❯ 1. algo" above as the dialog start', () => {
     const m = parseMenu([
       '❯ 1. haz esto primero',

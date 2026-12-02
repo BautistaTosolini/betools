@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
 
@@ -49,32 +49,14 @@ function mountPreviews(root: HTMLElement): void {
   })
 }
 
-// Aparición en cascada (como en la CLI): el texto se revela de a palabras. Los mensajes cortos van a ritmo
-// fijo; los largos se aceleran para terminar en ~2 s. Si el texto crece (otro bloque de la misma respuesta),
-// sigue desde donde iba. Sin animación con "reducir movimiento".
-const REDUCED = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-const TICK = 20
-function useReveal(text: string, on: boolean): string {
-  const parts = useMemo(() => text.split(/(\s+)/), [text])
-  const [n, setN] = useState(on && !REDUCED ? 0 : Infinity)
-  useEffect(() => {
-    if (n >= parts.length) return
-    const step = Math.max(1, Math.ceil(parts.length / (2000 / TICK)))
-    const t = setTimeout(() => setN((v) => Math.min(parts.length, v + step)), TICK)
-    return () => clearTimeout(t)
-  }, [n, parts.length])
-  return n >= parts.length ? text : parts.slice(0, n).join('')
-}
-
-export const Markdown = memo(function Markdown({ text, stream = false }: { text: string; stream?: boolean }) {
+// El texto se muestra completo apenas llega: una animación de aparición repetía la cascada de la CLI después de
+// que la respuesta ya había terminado, y la hacía llegar más tarde.
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const ref = useRef<HTMLDivElement>(null)
-  const shown = useReveal(text, stream)
-  const done = shown === text
-  const html = useMemo(() => toHtml(shown), [shown])
-  // Las vistas previas HTML se montan al terminar (con el bloque completo).
+  const html = useMemo(() => toHtml(text), [text])
   useLayoutEffect(() => {
-    if (ref.current && done) mountPreviews(ref.current)
-  }, [html, done])
+    if (ref.current) mountPreviews(ref.current)
+  }, [html])
   return <div ref={ref} className="md" dangerouslySetInnerHTML={{ __html: html }} />
 })
 
