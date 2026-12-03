@@ -291,6 +291,7 @@ function interactive() {
     busy = true
     const cmd = text.trim()
     if (cmd === 'work') return work()
+    if (cmd === 'stream') return stream()
     if (cmd === 'ask') {
       hook('Notification', JSON.stringify({ notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }))
       // Permiso de Claude Code 2.1.332: Tab sobre Yes/No agrega texto ("No, and tell Claude what to do differently").
@@ -427,6 +428,26 @@ function interactive() {
     }
     history.push('● All 42 tests pass.')
     assistant([{ type: 'text', text: 'All **42 tests** pass.\n\n```sh\nnpm test\nnpm run e2e\n```' }])
+    endTurn()
+  }
+
+  // Como Claude Code 2.1.335 al escribir la respuesta: primero la línea de actividad y, mientras el texto sale en
+  // cascada, la CLI la saca (solo se ve el texto que va llegando) hasta que termina el turno.
+  async function stream() {
+    for (let s = 0; s < 2; s++) {
+      mode = { kind: 'working', live: [`✻ Leavening… (${s}s · ↓ ${s * 100} tokens · esc to interrupt)`] }
+      render()
+      await sleep(500)
+    }
+    const out = []
+    for (let i = 1; i <= 6; i++) {
+      out.push(`${i}. Lighthouse fact ${i}.`)
+      mode = { kind: 'working', live: ['● ' + out[0], ...out.slice(1).map((l) => '  ' + l)] }
+      render()
+      await sleep(500)
+    }
+    history.push('● ' + out.join(' '))
+    assistant([{ type: 'text', text: out.join('\n') }])
     endTurn()
   }
 

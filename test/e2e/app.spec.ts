@@ -2454,3 +2454,16 @@ test("a Claude reply that arrives live animates in once; history and replies see
   await expect(reply).toBeVisible()
   await expect(p.locator('.msg.assistant.fresh')).toHaveCount(0)
 })
+
+test('while Claude streams the reply (the CLI hides its activity line), Rendered keeps the activity block', async () => {
+  ctx = await launch()
+  const p = ctx.page
+  await prompt(ctx, 'stream')
+  await expect(p.locator('.activity-label')).toHaveText('Leavening…')
+  // After a second the CLI shows only the text coming in, without the activity line (for about 3 seconds).
+  await p.waitForTimeout(1800)
+  await expect(p.locator('.activity-label')).toHaveText('Leavening…')
+  await expect(p.locator('.activity-detail')).toHaveText('writing the reply')
+  await expect(p.locator('.msg.assistant', { hasText: 'Lighthouse fact 6.' })).toBeVisible({ timeout: 10_000 })
+  await expect(p.locator('.activity')).toHaveCount(0)
+})

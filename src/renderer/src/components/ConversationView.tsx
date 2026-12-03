@@ -1020,10 +1020,16 @@ function useActivity(id: string, working: boolean): Activity | null {
   useEffect(() => {
     if (!working) return setA(null)
     let raf = 0
+    // Mientras Claude escribe la respuesta, la CLI saca su línea de actividad ("✻ Leavening… (12s · …)") hasta
+    // terminar: sin esto el bloque desaparecía y la sesión parecía trabada. Sigue con el último nombre y avisa que
+    // está escribiendo, hasta que el turno termina (working pasa a false).
+    let last = ''
     const read = () => {
       cancelAnimationFrame(raf)
       raf = requestAnimationFrame(() => {
-        const next = readActivity(id)
+        const seen = readActivity(id)
+        if (seen) last = seen.label
+        const next: Activity = seen ?? { label: last || 'Working…', detail: 'writing the reply', tip: '' }
         setA((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
       })
     }

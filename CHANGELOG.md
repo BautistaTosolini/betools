@@ -6,15 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
-## [Unreleased]
+## [0.24.1] - 2026-12-03
 
-### Added
+### Changed
 
 - Claude's replies in Rendered fade in with a short slide (180 ms) when they arrive. Only new replies: opening a
   session or coming back to it later does not replay it, and it is off when the system asks for reduced motion.
 
 ### Fixed
 
+- While Claude streamed its reply, Rendered dropped the activity block and the session looked stuck until the
+  reply was written down. Claude Code hides its activity line while the text comes in; betools now keeps the block
+  (last activity name, "writing the reply") until the turn ends.
 - The code editor's right-click menu had no background and its text was almost invisible, in both themes. It was
   drawn inside a shadow root, where the theme colors did not reach it.
 
@@ -575,6 +578,7 @@ no tag or release.
 - Web version for Raspberry Pi.
 
 [Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.23.0...HEAD
+[0.24.1]: https://github.com/BautistaTosolini/betools/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/BautistaTosolini/betools/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/BautistaTosolini/betools/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/BautistaTosolini/betools/compare/v0.21.0...v0.22.0

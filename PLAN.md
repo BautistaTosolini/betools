@@ -302,6 +302,16 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.24.1 — Streaming activity, editor menu, reply fade-in
+
+- Claude Code 2.1.335 removes its activity line ("✻ Leavening… (12s · …)") while the reply text streams, until the
+  turn ends. `useActivity` keeps the last label with "writing the reply" while the session is still working.
+  fake-claude has a `stream` mode that reproduces it.
+- Monaco editors use `useShadowDOM: false`: in a shadow root the context menu did not get the theme's
+  `--vscode-menu-*` variables (they are set on `.monaco-editor`, not an ancestor of the shadow host).
+- New assistant blocks get `.fresh` (180 ms fade/slide) only if their index is past the length seen when the
+  conversation loaded and their timestamp is under 3 s old, so history and remounts do not replay it.
+
 ### v0.24.0 — Industrial dark theme
 
 - Themes are scoped by a class on `<html>`: `theme-industrial` (default) or `theme-classic`. `theme-industrial.css`
