@@ -33,6 +33,10 @@ no tag or release.
 
 ### Fixed
 
+- Task lists (`- [x]` / `- [ ]`) showed as plain bullets in the document view and in Rendered, and only showed
+  their checkboxes while editing. They now show checked and empty boxes everywhere.
+- An image pasted in the message box was lost after switching to another tab or session and back (the text was
+  kept). Images now stay too, until you send or remove them.
 - Typing stuttered every few seconds with the **Files** panel open on a large folder: betools scanned the whole
   folder (tens of thousands of files) every 3 s and blocked while doing it, so keystrokes on their way to Claude
   waited. The scan no longer blocks, runs every 3 s only while Claude works (15 s otherwise, at most every 3 s

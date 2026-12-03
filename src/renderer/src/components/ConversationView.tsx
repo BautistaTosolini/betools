@@ -1,5 +1,5 @@
 import { applySlash, slashAt } from '../slash-token'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Markdown } from './Markdown'
 import type { ConversationItem, SessionStatus, SlashCommand, ToolCall } from '../../../shared/types'
 import { onScreen, screenLines } from '../term-registry'
@@ -603,11 +603,30 @@ function rank(list: SlashCommand[], q: string): SlashCommand[] {
 
 const SOURCE_LABEL: Record<SlashCommand['source'], string> = { builtin: 'claude', user: 'skill', project: 'project', plugin: 'plugin' }
 
+type PendingImage = { path: string; url: string }
+const pendingImages = new Map<string, PendingImage[]>()
+function usePendingImages(id: string): [PendingImage[], (next: PendingImage[] | ((l: PendingImage[]) => PendingImage[])) => void] {
+  const [v, setV] = useState<PendingImage[]>(() => pendingImages.get(id) ?? [])
+  useEffect(() => setV(pendingImages.get(id) ?? []), [id])
+  const set = useCallback(
+    (next: PendingImage[] | ((l: PendingImage[]) => PendingImage[])) => {
+      const cur = pendingImages.get(id) ?? []
+      const value = typeof next === 'function' ? next(cur) : next
+      if (value.length) pendingImages.set(id, value)
+      else pendingImages.delete(id)
+      setV(value)
+    },
+    [id]
+  )
+  return [v, set]
+}
+
 function Composer({ id, status, visible, onOpenCli }: { id: string; status: SessionStatus; visible: boolean; onOpenCli(): void }) {
   const [text, setText] = useDraft(id)
   const cli = useCliInput(id)
-  // Imágenes pegadas, arrastradas o elegidas: ya guardadas en un archivo (path) y su vista previa (url).
-  const [images, setImages] = useState<{ path: string; url: string }[]>([])
+  // Imágenes pegadas, arrastradas o elegidas: ya guardadas en un archivo (path) y su vista previa (url). Quedan por
+  // sesión fuera del componente, como el texto: al cambiar de pestaña o de sesión y volver, siguen ahí.
+  const [images, setImages] = usePendingImages(id)
   const fileRef = useRef<HTMLInputElement>(null)
   const addImages = async (files: File[]) => {
     for (const f of files) {

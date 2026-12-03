@@ -585,6 +585,26 @@ test.describe('Images in Rendered', () => {
     await expect(p.locator('.composer .thumb')).toHaveCount(0)
   })
 
+  test('a pasted image stays in the message box after switching tabs and coming back', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await composer(p).focus()
+    await composer(p).evaluate((el, b64) => {
+      const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))
+      const dt = new DataTransfer()
+      dt.items.add(new File([bytes], 'shot.png', { type: 'image/png' }))
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+    }, PNG)
+    await composer(p).fill('look at this')
+    await expect(p.locator('.composer .thumb img')).toHaveCount(1)
+    await tab(p, 'Terminal')
+    await expect(p.locator('.composer')).toHaveCount(0)
+    await tab(p, 'CLI')
+    await tab(p, 'Rendered')
+    await expect(composer(p)).toHaveValue('look at this')
+    await expect(p.locator('.composer .thumb img')).toHaveCount(1)
+  })
+
   test("a local image in Claude's reply (![](path)) shows in the conversation and opens large", async () => {
     ctx = await launch({ history: false })
     // Una captura de verdad (la de 1×1 es muy chica para hacerle click).
@@ -1729,6 +1749,16 @@ test.describe('Markdown viewer: editing', () => {
     await p.locator('.doc-conflict button', { hasText: 'Load the disk version' }).click()
     await expect(rich(p).locator('p')).toHaveText('otra vez Claude')
     await expect(p.locator('.doc-state')).toHaveText('Saved')
+  })
+
+  test('task lists show their checkboxes in the document view too, not only while editing', async () => {
+    ctx = await launch({ files: { 'README.md': '# Tasks\n\n- [x] done one\n- [ ] still to do\n- plain item\n' } })
+    const p = ctx.page
+    await p.locator('.artifact-name', { hasText: 'README.md' }).click()
+    await expect(p.locator('.doc li .md-check')).toHaveCount(2)
+    await expect(p.locator('.doc li .md-check.on')).toHaveCount(1)
+    await expect(p.locator('.doc li', { hasText: 'done one' }).locator('.md-check.on')).toHaveCount(1)
+    await expect(p.locator('.doc li', { hasText: 'plain item' }).locator('.md-check')).toHaveCount(0)
   })
 
   test('files the visual editor cannot keep intact open in Source mode with the reason', async () => {

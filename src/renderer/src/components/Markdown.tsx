@@ -17,6 +17,11 @@ md.use({
       if (!/^(\/|~\/|file:\/\/)/.test(href)) return false
       return `<span class="md-local-img" data-local-src="${esc(href)}" data-alt="${esc(token.text ?? '')}"></span>`
     },
+    // Casillas de tareas (- [x] / - [ ]): DOMPurify quita los <input>, así que se dibujan como un span (solo lectura,
+    // como en GitHub). Antes la vista las perdía y se veían como viñetas comunes.
+    checkbox({ checked }) {
+      return `<span class="md-check${checked ? ' on' : ''}" role="img" aria-label="${checked ? 'done' : 'to do'}"></span>`
+    },
     code(token) {
       const lang = (token.lang ?? '').trim().split(/\s+/)[0]
       if (lang.toLowerCase() !== 'html' || !token.text.trim()) return codeBlock(token.text, lang)
