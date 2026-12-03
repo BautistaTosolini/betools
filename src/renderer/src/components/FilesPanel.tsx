@@ -15,10 +15,24 @@ interface Props {
   // Pedido de mostrar una ruta en el árbol (menú de las pestañas): abre las carpetas hasta ella y la deja a la
   // vista. `n` cambia con cada pedido, así que se atiende también si la ruta es la misma.
   reveal?: { path: string; n: number } | null
+  // Claude está trabajando en la sesión: los cambios se buscan más seguido.
+  working?: boolean
 }
 
-const fmtDate = (ms: number) =>
-  ms ? new Date(ms).toLocaleString('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '') : ''
+// Un solo formateador y un caché por instante: formatear fechas era lo más caro de dibujar el árbol (cientos de filas).
+const dateFmt = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+const dateCache = new Map<number, string>()
+const fmtDate = (ms: number): string => {
+  if (!ms) return ''
+  const key = Math.floor(ms / 60_000)
+  let s = dateCache.get(key)
+  if (s === undefined) {
+    if (dateCache.size > 5000) dateCache.clear()
+    s = dateFmt.format(ms).replace(',', '')
+    dateCache.set(key, s)
+  }
+  return s
+}
 
 // Carpetas abiertas, por carpeta de sesión: se recuerdan entre reinicios.
 const openKey = (cwd: string) => `filesOpen:${cwd}`
@@ -180,7 +194,7 @@ let lastRevealN = 0
 const coll = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 type Row = FileEntry & { ghost?: boolean }
 
-export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDiff, reveal: revealAsk }: Props) {
+export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDiff, reveal: revealAsk, working = false }: Props) {
   const id = session?.id
   const cwd = session?.cwd ?? ''
   const [dirs, setDirs] = useState<Record<string, FileEntry[]>>({})
@@ -197,6 +211,12 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
   const [now, setNow] = useState(() => Date.now())
   const openRef = useRef(open)
   openRef.current = open
+  const lastScan = useRef(0)
+  const pendingScan = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const reloadRef = useRef<() => void>(() => {})
+  useEffect(() => () => {
+    if (pendingScan.current) clearTimeout(pendingScan.current)
+  }, [])
   const [items, setItems] = useState<ConversationItem[] | null>(null)
   const [since, setSince] = useState(0)
   const [follow, setFollowState] = useState(() => {
@@ -230,7 +250,8 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
       if (!id) return
       api.listFiles(id, rel).then(
         (list) => {
-          setDirs((d) => ({ ...d, [rel]: list }))
+          // Sin cambios, el árbol no se vuelve a dibujar.
+          setDirs((d) => (d[rel] && JSON.stringify(d[rel]) === JSON.stringify(list) ? d : { ...d, [rel]: list }))
           if (!rel) setRootError(null)
         },
         (e) => {
@@ -246,7 +267,23 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
     if (!id) return
     load('')
     for (const rel of openRef.current) load(rel)
-    api.gitInfo(id).then(setGit, () => setGit(null))
+    api.gitInfo(id).then(
+      (g) => setGit((prev) => (JSON.stringify(prev) === JSON.stringify(g) ? prev : g)),
+      () => setGit(null)
+    )
+    // Los avisos del disco llegan seguido mientras Claude escribe: la búsqueda de cambios (que recorre toda la
+    // carpeta) va como mucho cada 3 s.
+    const t = Date.now()
+    const wait = 3000 - (t - lastScan.current)
+    if (wait > 0) {
+      // Lo que llegó dentro de la pausa se busca apenas termina (una sola vez).
+      if (!pendingScan.current) pendingScan.current = setTimeout(() => {
+        pendingScan.current = null
+        reloadRef.current()
+      }, wait)
+      return
+    }
+    lastScan.current = t
     api.fileChanges(id).then(
       (r) => {
         setChanges((prev) => (JSON.stringify(prev) === JSON.stringify(r.changes) ? prev : r.changes))
@@ -256,6 +293,7 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
       () => setChanges([])
     )
   }, [id, load])
+  reloadRef.current = reloadAll
 
   useEffect(() => {
     setDirs({})
@@ -266,6 +304,7 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
     setFound(null)
     setChanges([])
     if (!id) return
+    lastScan.current = 0
     const o = loadOpen(cwd)
     openRef.current = o
     setOpenState(o)
@@ -298,15 +337,19 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
     }
   }, [id])
 
-  // Los cambios en carpetas cerradas (que no se vigilan) se buscan cada 3 s; el "hace X" se refresca con eso.
+  // Los cambios en carpetas cerradas (que no se vigilan) se buscan cada 3 s mientras Claude trabaja y cada 15 s si
+  // no: en carpetas grandes cada búsqueda recorre miles de archivos. El "hace X" se refresca con eso.
   useEffect(() => {
     if (!id) return
-    const t = setInterval(() => {
-      if (document.hasFocus()) reloadAll()
-      else setNow(Date.now())
-    }, 3000)
+    const t = setInterval(
+      () => {
+        if (document.hasFocus()) reloadAll()
+        else setNow(Date.now())
+      },
+      working ? 3000 : 15000
+    )
     return () => clearInterval(t)
-  }, [id, reloadAll])
+  }, [id, reloadAll, working])
 
   // Se vigilan la raíz y las carpetas abiertas.
   useEffect(() => {
@@ -606,7 +649,10 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
         <button className="icon-btn" title="Collapse all folders" disabled={!open.size} onClick={() => setOpen(new Set())}>
           ⊟
         </button>
-        <button className="icon-btn" title="Refresh" onClick={reloadAll}>
+        <button className="icon-btn" title="Refresh" onClick={() => {
+            lastScan.current = 0
+            reloadAll()
+          }}>
           ↻
         </button>
         <button className="icon-btn" title="Collapse panel" onClick={onCollapse}>
@@ -634,7 +680,10 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
                     const t = Date.now()
                     activitySince.set(id, t)
                     setSince(t)
-                    void api.resetFileChanges(id).then(reloadAll)
+                    void api.resetFileChanges(id).then(() => {
+                      lastScan.current = 0
+                      reloadAll()
+                    })
                   }}
                 >
                   Clear

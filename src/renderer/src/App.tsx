@@ -742,6 +742,7 @@ export function App() {
               onCollapse={() => setRightOpen(false)}
               onOpenFile={(p) => selected && openDoc(selected.id, p)}
               reveal={revealReq}
+              working={!!selected && status[selected.id] === 'working'}
               onOpenDiff={(p) => {
                 if (!selected) return
                 openDoc(selected.id, p)

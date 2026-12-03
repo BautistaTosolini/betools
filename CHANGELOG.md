@@ -31,6 +31,15 @@ no tag or release.
 
 - SVG files are shown as images, so scripts inside them never run.
 
+### Fixed
+
+- Typing stuttered every few seconds with the **Files** panel open on a large folder: betools scanned the whole
+  folder (tens of thousands of files) every 3 s and blocked while doing it, so keystrokes on their way to Claude
+  waited. The scan no longer blocks, runs every 3 s only while Claude works (15 s otherwise, at most every 3 s
+  on disk events), and the tree no longer redraws when nothing changed.
+- Pulsing dots (working, needs input, live file activity) made the window redraw 60 times per second while
+  visible; they now pulse in a few steps, which costs a fraction of the CPU and GPU.
+
 ## [0.22.0] - 2026-12-02
 
 ### Added

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, watch, type FSWatcher } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import type { FileChange, FileEntry, GitFile, GitInfo } from '../shared/types'
 
 // Árbol de archivos de la carpeta de una sesión (panel Files): listado de a una carpeta, estado de git y búsqueda
@@ -100,11 +101,11 @@ function statusLetter(x: string, y: string): GitFile['status'] {
   return 'M'
 }
 
-const lineCount = (abs: string): number => {
+const lineCount = async (abs: string): Promise<number> => {
   try {
-    const st = statSync(abs)
+    const st = await stat(abs)
     if (!st.isFile() || st.size > 1024 * 1024) return 0
-    const buf = readFileSync(abs)
+    const buf = await readFile(abs)
     if (buf.subarray(0, 8000).includes(0)) return 0
     let n = 0
     for (const b of buf) if (b === 10) n++
@@ -168,7 +169,7 @@ export async function gitInfo(root: string): Promise<GitInfo | null> {
     const del = n?.del ?? 0
     // Un archivo nuevo sin seguir: sus líneas cuentan como agregadas (las primeras 500, para no leer de más).
     if (status === 'U' && !rel.endsWith('/') && untrackedLines < 500) {
-      add = lineCount(join(top, e.path))
+      add = await lineCount(join(top, e.path))
       untrackedLines++
     }
     files[rel] = { status, add, del }
@@ -180,7 +181,9 @@ export async function gitInfo(root: string): Promise<GitInfo | null> {
 // de la carpeta. La lista se guarda unos segundos para que escribir la búsqueda no recorra el disco cada vez.
 const listCache = new Map<string, { at: number; files: string[] }>()
 
-function walk(root: string, limit = 50000): string[] {
+// Asíncrono: en carpetas grandes (decenas de miles de archivos) un recorrido síncrono congelaba el proceso
+// principal medio segundo, y con él las teclas que van a Claude.
+async function walk(root: string, limit = 50000): Promise<string[]> {
   const out: string[] = []
   const skip = new Set(['.git', 'node_modules', '.terraform', '.venv', 'venv', '__pycache__', 'dist', 'build', 'target'])
   const stack = ['']
@@ -188,7 +191,7 @@ function walk(root: string, limit = 50000): string[] {
     const rel = stack.pop()!
     let list
     try {
-      list = readdirSync(join(root, rel), { withFileTypes: true })
+      list = await readdir(join(root, rel), { withFileTypes: true })
     } catch {
       continue
     }
@@ -209,7 +212,7 @@ async function allFiles(root: string, fresh = false): Promise<string[]> {
   try {
     files = (await git(root, ['ls-files', '-co', '--exclude-standard', '-z'])).split('\0').filter(Boolean)
   } catch {
-    files = walk(root)
+    files = await walk(root)
   }
   listCache.set(root, { at: Date.now(), files })
   return files
@@ -312,13 +315,19 @@ type Stat = { mtime: number; size: number }
 async function snapshot(root: string): Promise<{ files: Map<string, Stat>; truncated: boolean }> {
   const list = await allFiles(root, true)
   const files = new Map<string, Stat>()
-  for (const rel of list.slice(0, SNAPSHOT_MAX)) {
-    try {
-      const st = statSync(join(root, rel))
-      if (st.isFile()) files.set(rel, { mtime: st.mtimeMs, size: st.size })
-    } catch {
-      // borrado (git todavía lo lista) o sin permiso
-    }
+  // stat asíncrono en tandas: el proceso principal sigue atendiendo (teclas, terminales) mientras tanto.
+  const todo = list.slice(0, SNAPSHOT_MAX)
+  for (let i = 0; i < todo.length; i += 256) {
+    await Promise.all(
+      todo.slice(i, i + 256).map(async (rel) => {
+        try {
+          const st = await stat(join(root, rel))
+          if (st.isFile()) files.set(rel, { mtime: st.mtimeMs, size: st.size })
+        } catch {
+          // borrado (git todavía lo lista) o sin permiso
+        }
+      })
+    )
   }
   return { files, truncated: list.length > SNAPSHOT_MAX }
 }
@@ -342,9 +351,13 @@ export class ChangeTracker {
     this.truncated = truncated
   }
 
+  // Un recorrido a la vez: si el anterior sigue en curso (carpeta grande), se usa el mismo.
+  private running: Promise<{ files: Map<string, Stat>; truncated: boolean }> | null = null
+
   async changes(): Promise<FileChange[]> {
     await this.ready
-    const { files, truncated } = await snapshot(this.root)
+    const run = (this.running ??= snapshot(this.root).finally(() => (this.running = null)))
+    const { files, truncated } = await run
     this.truncated = truncated
     const out: FileChange[] = []
     const now = Date.now()

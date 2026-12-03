@@ -852,3 +852,10 @@ button.danger.solid { background: var(--danger); border-color: var(--danger); co
 .tab-menu .menu-item:disabled { opacity: 0.4; cursor: default; }
 .tab-menu .menu-item:disabled:hover { background: none; }
 .tab-menu hr { border: 0; border-top: 1px solid var(--divider); margin: 5px 0; }
+
+/* Puntos que laten y spinner: a saltos (pocos cuadros por segundo) en vez de animación continua. Con la animación
+   continua la ventana redibujaba 60 veces por segundo mientras Claude trabajaba, y eso se notaba al escribir. */
+.activity-dot, .tool-state.running, .handoff-dot, .act-live i, .act-dot, .files-live-item i, .menu-badge-dot, .dot.working {
+  animation-timing-function: steps(3, jump-none) !important;
+}
+.handoff-spin { animation-timing-function: steps(8, end) !important; }
