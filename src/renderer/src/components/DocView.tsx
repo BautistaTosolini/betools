@@ -7,6 +7,7 @@ import { applyShortcut, shortcutFor } from '../md-shortcuts'
 import { FindBar } from './FindBar'
 import { useFindKey } from '../find-key'
 import { useZoom } from '../zoom'
+import { setDirty } from '../editor-dirty'
 
 const api = window.clawhip
 
@@ -36,6 +37,8 @@ interface Draft {
   base: number | null
 }
 const drafts = new Map<string, Draft>()
+// Se cierra la pestaña (ya confirmado si había cambios): el borrador se descarta.
+export const dropDraft = (path: string): void => void drafts.delete(path)
 
 // Dónde estabas leyendo cada archivo (vista y fuente). La pestaña se desmonta al cambiar de sesión o de pestaña y,
 // al volver, el documento abría arriba de todo.
@@ -103,6 +106,10 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
     setDraftState(d)
   }
   const dirty = !!draft && draft.text !== text
+  // La marca ● de la pestaña y la confirmación al cerrar usan el mismo registro que el editor de código.
+  useEffect(() => {
+    setDirty(path, dirty)
+  }, [path, dirty])
 
   useEffect(() => {
     let alive = true
