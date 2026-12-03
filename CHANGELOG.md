@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
-## [Unreleased]
+## [0.23.0] - 2026-12-03
 
 ### Added
 
@@ -537,6 +537,7 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
+[0.23.0]: https://github.com/BautistaTosolini/betools/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/BautistaTosolini/betools/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/BautistaTosolini/betools/compare/v0.20.10...v0.21.0
 [0.20.10]: https://github.com/BautistaTosolini/betools/compare/v0.20.9...v0.20.10
