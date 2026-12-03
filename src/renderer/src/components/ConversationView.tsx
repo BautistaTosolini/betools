@@ -53,9 +53,35 @@ function UserText({ text }: { text: string }) {
   )
 }
 
+// Un formateador y un caché por instante: con miles de mensajes, toLocaleString por mensaje se notaba al cambiar de
+// sesión.
+const timeFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+const timeCache = new Map<string, string>()
 const time = (iso: string) => {
-  const d = new Date(iso)
-  return isNaN(d.getTime()) ? '' : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  let s = timeCache.get(iso)
+  if (s === undefined) {
+    const d = new Date(iso)
+    s = isNaN(d.getTime()) ? '' : timeFmt.format(d)
+    if (timeCache.size > 20000) timeCache.clear()
+    timeCache.set(iso, s)
+  }
+  return s
+}
+
+// Conversaciones de las últimas sesiones abiertas, al día con los avisos del proceso principal: volver a una sesión
+// no vuelve a pedir la conversación entera (con imágenes pueden ser decenas de MB y se notaba al cambiar).
+const CONV_CACHE_MAX = 4
+const convCache = new Map<string, ConversationItem[]>()
+// Se registra al cargar el módulo: así corre antes que el de cada vista, que lee el caché ya actualizado.
+api?.onConversation?.((sid, start, add) => {
+  const prev = convCache.get(sid)
+  if (prev) convCache.set(sid, [...prev.slice(0, start), ...add])
+})
+function cacheConversation(id: string, list: ConversationItem[]): ConversationItem[] {
+  convCache.delete(id)
+  convCache.set(id, list)
+  while (convCache.size > CONV_CACHE_MAX) convCache.delete(convCache.keys().next().value as string)
+  return list
 }
 
 type Block = { kind: 'item'; item: ConversationItem; key: number } | { kind: 'tools'; items: ConversationItem[]; key: number }
@@ -1182,7 +1208,12 @@ export function ConversationView({
   status: SessionStatus
   onReply(): void
 }) {
-  const [items, setItems] = useState<ConversationItem[] | null>(null)
+  const [items, setItems] = useState<ConversationItem[] | null>(() => convCache.get(id) ?? null)
+  // La sesión que se abre pasa a ser la más reciente del caché.
+  useEffect(() => {
+    const c = convCache.get(id)
+    if (c) cacheConversation(id, c)
+  }, [id])
   const [shown, setShown] = useState(PAGE)
   const scrollRef = useRef<HTMLDivElement>(null)
   // Se recuerdan por sesión: al cambiar de sesión la vista se desmonta y, al volver, quedaba al final aunque
@@ -1197,7 +1228,9 @@ export function ConversationView({
 
   useEffect(() => {
     if (!active || items !== null) return
-    api.getConversation(id).then(setItems)
+    const cached = convCache.get(id)
+    if (cached) return setItems(cached)
+    api.getConversation(id).then((list) => setItems(cacheConversation(id, list)))
   }, [active, id, items])
 
   // Si estabas abajo, se sigue el final cuando cambia cualquier alto: el texto que aparece, una vista previa que
@@ -1233,7 +1266,8 @@ export function ConversationView({
     () =>
       api.onConversation((sid, start, add) => {
         if (sid !== id) return
-        setItems((prev) => (prev === null ? prev : [...prev.slice(0, start), ...add]))
+        // El caché ya se actualizó con este mismo aviso (su listener se registra antes).
+        setItems((prev) => (prev === null ? prev : (convCache.get(id) ?? [...prev.slice(0, start), ...add])))
       }),
     [id]
   )

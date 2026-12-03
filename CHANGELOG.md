@@ -33,6 +33,10 @@ no tag or release.
 
 ### Fixed
 
+- Switching to a session with a long conversation is faster: the last 4 conversations you opened stay in memory
+  (kept up to date), messages are sanitized with a fixed configuration and their times are formatted once, and
+  the Files panel asks for a light version of the conversation (only which files each tool touched) instead of
+  the whole thing with its images.
 - Task lists (`- [x]` / `- [ ]`) showed as plain bullets in the document view and in Rendered, and only showed
   their checkboxes while editing. They now show checked and empty boxes everywhere.
 - An image pasted in the message box was lost after switching to another tab or session and back (the text was

@@ -19,7 +19,8 @@
     "test:e2e": "npm run build && playwright test -c test/e2e/playwright.config.ts",
     "test:all": "npm run typecheck && npm test && npm run test:e2e",
     "test:e2e:bg": "npm run build && xvfb-run -a -s '-screen 0 2560x1440x24' playwright test -c test/e2e/playwright.config.ts",
-    "shots": "README_SHOTS=1 npm run test:e2e:bg -- readme-shots"
+    "shots": "README_SHOTS=1 npm run test:e2e:bg -- readme-shots",
+    "perf": "npm run build && PERF=1 xvfb-run -a -s '-screen 0 2560x1440x24' playwright test -c test/e2e/playwright.config.ts perf-bench --reporter=line"
   },
   "dependencies": {
     "node-pty": "^1.1.0",

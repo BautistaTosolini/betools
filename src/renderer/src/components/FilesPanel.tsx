@@ -327,7 +327,7 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
     setSince(id ? (activitySince.get(id) ?? 0) : 0)
     if (!id) return
     let alive = true
-    api.getConversation(id).then((list) => alive && setItems(list))
+    api.conversationFiles(id).then((list) => alive && setItems(list))
     const off = api.onConversation((sid, start, add) => {
       if (sid === id) setItems((prev) => (prev === null ? prev : [...prev.slice(0, start), ...add]))
     })

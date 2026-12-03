@@ -81,6 +81,7 @@ const api = {
   onDaily: (cb: (daily: DailyTokens) => void) => on('usage:daily', cb),
 
   getConversation: (id: string): Promise<ConversationItem[]> => ipcRenderer.invoke('conversation:get', id),
+  conversationFiles: (id: string): Promise<ConversationItem[]> => ipcRenderer.invoke('conversation:files', id),
   onConversation: (cb: (id: string, start: number, items: ConversationItem[]) => void) => on('conversation:changed', cb),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('shell:openExternal', url),
   pendingRestarts: (): Promise<string[]> => ipcRenderer.invoke('sessions:pendingRestart'),

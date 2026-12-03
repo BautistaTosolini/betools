@@ -32,6 +32,9 @@ md.use({
   }
 })
 
+// Configuración fija de una vez: pasarla en cada llamada hacía que DOMPurify la procesara de nuevo por mensaje.
+DOMPurify.setConfig({ FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'], ADD_ATTR: ['data-src', 'data-local-src', 'data-alt'] })
+
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 // Bloque ```lenguaje: con colores según el lenguaje (como en Notion) y su nombre arriba a la derecha. Sin un
@@ -47,7 +50,7 @@ function codeBlock(text: string, lang: string): string {
 
 function toHtml(markdown: string): string {
   const raw = md.parse(lenientLists(markdown), { async: false }) as string
-  return DOMPurify.sanitize(raw, { FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'], ADD_ATTR: ['data-src', 'data-local-src', 'data-alt'] })
+  return DOMPurify.sanitize(raw)
 }
 
 // Imágenes locales: se piden al proceso principal como data URL (una vez por ruta) y un click las abre grandes.

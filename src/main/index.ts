@@ -640,6 +640,15 @@ function registerIpc(): void {
   })
   ipcMain.handle('sessions:pendingRestart', () => [...pendingRestart])
   ipcMain.handle('conversation:get', (_e, id: string) => watcher.conversation(id))
+  // Versión liviana para el panel Files: mismo largo (los índices coinciden con conversation:changed) pero sin textos
+  // ni imágenes, solo los archivos que tocó cada herramienta. La conversación entera puede pesar decenas de MB.
+  ipcMain.handle('conversation:files', (_e, id: string) =>
+    watcher.conversation(id).map((it) =>
+      it.tool?.files?.length
+        ? { kind: it.kind, text: '', at: it.at, tool: { id: it.tool.id, name: it.tool.name, input: '', done: it.tool.done, error: it.tool.error, files: it.tool.files } }
+        : { kind: it.kind, text: '', at: it.at }
+    )
+  )
   // Links de la vista Rendered: solo http(s) y mailto, en el navegador del sistema.
   ipcMain.handle('shell:openExternal', (_e, url: string) => {
     if (/^(https?:|mailto:)/i.test(url)) return shell.openExternal(url)
