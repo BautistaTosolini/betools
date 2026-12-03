@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [Unreleased]
+
+### Fixed
+
+- A long question from Claude (AskUserQuestion) showed split in two: the first lines as grey text with a stray
+  "│" and only the last line as the question. Claude Code wraps long questions and puts a "│" bar on every line;
+  those lines are now joined into one question.
+
 ## [0.23.0] - 2026-12-03
 
 ### Added

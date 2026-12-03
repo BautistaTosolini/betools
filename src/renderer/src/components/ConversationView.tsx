@@ -1,3 +1,4 @@
+import { headerParts } from '../menu-header'
 import { applySlash, slashAt } from '../slash-token'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Markdown } from './Markdown'
@@ -188,50 +189,6 @@ function useDialog(id: string): Dialog | null {
   return dialog
 }
 
-// Encabezado del diálogo: pestañas de AskUserQuestion (☐ Color), líneas de código (comando a aprobar,
-// sangradas) y texto. La última línea de texto es la pregunta y va como título.
-// Partes del encabezado de un diálogo. En un permiso (Claude Code 2.1.33x) el comando va entre dos líneas "╌╌╌",
-// cada línea con "│ " adelante (también las que la terminal parte por largas): se junta en un solo bloque. La primera
-// línea de un permiso es el tipo ("Bash command") y "Tip: …" es un consejo, no parte de la pregunta.
-type HeaderPart = { kind: 'code' | 'text' | 'bullet' | 'title' | 'tip' | 'block'; text: string }
-const DASHED = /^\s*╌{8,}\s*$/
-export function headerParts(lines: string[]) {
-  const tabs: string[] = []
-  const rest: HeaderPart[] = []
-  const hasBlock = lines.filter((l) => DASHED.test(l)).length >= 2
-  let inBlock = false
-  let block: string[] = []
-  for (const raw of lines) {
-    if (DASHED.test(raw)) {
-      if (inBlock) {
-        rest.push({ kind: 'block', text: block.join('\n') })
-        block = []
-      }
-      inBlock = !inBlock
-      continue
-    }
-    if (inBlock) {
-      block.push(raw.replace(/^\s*│ ?/, '').trimEnd())
-      continue
-    }
-    const t = raw.trim()
-    if (!t) continue
-    // Línea de pestañas: "← ☐ Región  ☐ Entorno  ✔ Submit →" (las flechas indican que hay varias preguntas).
-    const bare = t.replace(/^←\s*/, '').replace(/\s*→$/, '')
-    if (/^[☐☒✔✓□■]/.test(bare)) tabs.push(...bare.split(/(?=[☐☒✔✓□■])/).map((x) => x.trim()).filter(Boolean))
-    // Resumen de respuestas: "● pregunta" / "→ respuesta".
-    else if (/^[●•]\s/.test(t)) rest.push({ kind: 'bullet', text: t.replace(/^[●•]\s*/, '') })
-    else if (/^→\s/.test(t)) rest.push({ kind: 'bullet', text: t })
-    else if (hasBlock && !rest.length) rest.push({ kind: 'title', text: t })
-    else if (/^Tip:\s/.test(t)) rest.push({ kind: 'tip', text: t.replace(/^Tip:\s*/, '') })
-    else if (/^\s{2,}/.test(raw)) rest.push({ kind: 'code', text: t })
-    else rest.push({ kind: 'text', text: t })
-  }
-  if (inBlock && block.length) rest.push({ kind: 'block', text: block.join('\n') })
-  let qi = -1
-  for (let i = rest.length - 1; i >= 0; i--) if (rest[i].kind === 'text') { qi = i; break }
-  return { tabs, rest, qi }
-}
 
 // Elegir una opción moviendo el cursor con flechas y confirmando, en vez de mandar el número: en algunos
 // menús (p. ej. la opción "Type something" de AskUserQuestion) el número se escribía como texto y se acumulaba.
