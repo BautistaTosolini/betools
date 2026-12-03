@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -8,6 +8,8 @@ import { SHELL_PREFIX, ShellManager } from './shell-manager'
 import { SessionStore } from './session-store'
 import { TranscriptWatcher } from './transcript-watcher'
 import { openArtifact, revealArtifact } from './artifact-opener'
+import { readImageFile } from './images'
+import { isImagePath } from '../shared/file-kinds'
 import { StatusTracker } from './status-tracker'
 import { SettingsStore } from './settings'
 import { discoverSessions } from './discover'
@@ -117,7 +119,8 @@ function watchDoc(path: string): void {
   watchFile(path, { interval: 1000 }, (cur, prev) => {
     if (cur.mtimeMs === prev.mtimeMs && cur.size === prev.size) return
     try {
-      send('doc:changed', path, readAny(path))
+      // Las imágenes no se leen aquí: el visor las pide de nuevo cuando cambian.
+      send('doc:changed', path, isImagePath(path) ? { text: '', mtime: statSync(path).mtimeMs } : readAny(path))
     } catch {
       send('doc:changed', path, null) // se borró o se volvió ilegible
     }
@@ -705,12 +708,22 @@ function registerIpc(): void {
     let path = String(ref)
     if (path.startsWith('file://')) path = decodeURIComponent(new URL(path).pathname)
     if (path.startsWith('~/')) path = join(homedir(), path.slice(2))
-    const mime = ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' } as Record<string, string>)[extname(path).toLowerCase()]
-    if (!mime) throw new Error('not an image')
-    const st = statSync(path)
-    if (!st.isFile()) throw new Error('not a file')
-    if (st.size > 10 * 1024 * 1024) throw new Error('over 10 MB')
-    return `data:${mime};base64,${readFileSync(path).toString('base64')}`
+    return readImageFile(path).url
+  })
+  // Visor de imágenes: lo mismo con el tamaño y la fecha, y copiar la imagen al portapapeles.
+  ipcMain.handle('image:open', (_e, path: string) => {
+    try {
+      return readImageFile(String(path))
+    } catch (e) {
+      if ((e as Error).message === 'over 10 MB') throw new Error('The image is too large to show (over 10 MB). Open it externally.')
+      throw e
+    }
+  })
+  ipcMain.handle('image:copy', async (_e, path: string) => {
+    const img = nativeImage.createFromPath(String(path))
+    if (img.isEmpty()) throw new Error('This image cannot be copied to the clipboard.')
+    // El portapapeles de Electron 45 es la API asíncrona tipo W3C: la imagen va como PNG.
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(img.toPNG())], { type: 'image/png' }) })])
   })
   ipcMain.handle('settings:get', () => settings.get())
   ipcMain.handle('settings:update', (_e, patch: Partial<Settings>) => settings.update(patch))
