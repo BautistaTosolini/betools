@@ -975,7 +975,7 @@ test.describe('Saved commands', () => {
       globalCommands: [{ id: 'g1', name: 'Global hello', command: 'echo e2e-global-ran' }]
     })
     const p = ctx.page
-    await p.locator('.tabbar .kebab button', { hasText: 'Commands' }).click()
+    await p.locator('.composer-tools .kebab button', { hasText: 'Commands' }).click()
     await expect(p.locator('.menu .menu-heading')).toHaveText(['Client', 'Global'])
     // El atajo Ctrl+1…9 ya no se muestra al lado de cada sesión.
     await expect(p.locator('.sidebar .shortcut')).toHaveCount(0)
@@ -988,7 +988,7 @@ test.describe('Saved commands', () => {
   test('commands move between the folder and global and are saved together', async () => {
     ctx = await launch({ folderCommands: [{ id: 'c1', name: 'Login', command: 'aws sso login' }] })
     const p = ctx.page
-    await p.locator('.tabbar .kebab button', { hasText: 'Commands' }).click()
+    await p.locator('.composer-tools .kebab button', { hasText: 'Commands' }).click()
     await p.locator('.menu-item', { hasText: 'Edit commands…' }).click()
     const sections = p.locator('.modal .cmd-section')
     await expect(sections.locator('h3')).toHaveText([/^Client/, /^Global/])
@@ -1236,11 +1236,101 @@ test.describe('Rendered: command panels (/config, /usage…)', () => {
   })
 })
 
+test.describe('Variables and Commands placement', () => {
+  test('Rendered: chips in the composer footer (with the variable count), nothing in the tab bar', async () => {
+    ctx = await launch({
+      folderEnv: { E2E_FOLDER: 'from-folder' },
+      sessionEnv: { E2E_SESSION: 'from-session' },
+      globalCommands: [{ id: 'g1', name: 'Global hello', command: 'echo e2e-global-ran' }]
+    })
+    const p = ctx.page
+    const tools = p.locator('.composer .composer-actions .composer-tools')
+    await expect(tools.locator('button', { hasText: /^Variables/ })).toBeVisible()
+    await expect(tools.locator('.kebab button', { hasText: 'Commands' })).toBeVisible()
+    await expect(tools.locator('.cnt')).toHaveText('2')
+    await expect(p.locator('.tabbar .tb-action')).toHaveCount(0)
+    // They sit to the left of Image and Send.
+    const box = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!
+    expect((await box(tools)).x).toBeLessThan((await box(p.locator('.composer-actions button', { hasText: /^Image$/ }))).x)
+    await tools.locator('button', { hasText: /^Variables/ }).click()
+    await expect(p.locator('.modal h2')).toContainText('Variables for')
+  })
+
+  test('other tabs: two icon-only buttons at the end of the tab bar, still working', async () => {
+    ctx = await launch({
+      sessionEnv: { E2E_SESSION: 'from-session' },
+      globalCommands: [{ id: 'g1', name: 'Global hello', command: 'echo e2e-global-ran' }]
+    })
+    const p = ctx.page
+    await tab(p, 'Terminal')
+    const icons = p.locator('.tabbar .tb-action.tb-icon-only')
+    await expect(icons).toHaveCount(2)
+    await expect(p.locator('.composer-tools')).toBeHidden()
+    for (const b of await icons.all()) await expect(b).toHaveText('')
+    await expect(p.locator('.tabbar button[title="Variables"]')).toBeVisible()
+    await expect(p.locator('.tabbar .kebab button[title="Commands"]')).toBeVisible()
+    // Variables opens the dialog from the Terminal tab.
+    await p.locator('.tabbar button[title="Variables"]').click()
+    await expect(p.locator('.modal h2')).toContainText('Variables for')
+    await p.locator('.modal button', { hasText: /^Close$/ }).click()
+    // Commands runs into the terminal.
+    await p.locator('.tabbar .kebab button[title="Commands"]').click()
+    await p.locator('.menu-item', { hasText: 'Global hello' }).click()
+    await expect(p.locator('.terminal-wrap:visible .xterm-rows')).toContainText('e2e-global-ran', { timeout: 15_000 })
+    // The CLI tab has them too; Rendered goes back to the chips.
+    await tab(p, 'CLI')
+    await expect(p.locator('.tabbar .tb-action.tb-icon-only')).toHaveCount(2)
+    await tab(p, 'Rendered')
+    await expect(p.locator('.tabbar .tb-action')).toHaveCount(0)
+    await expect(p.locator('.composer-tools')).toBeVisible()
+  })
+})
+
+test.describe('Theme', () => {
+  const userData = (c: Ctx) => join(c.home, '..', 'userdata', 'settings.json')
+
+  test('Industrial dark is the default; switching to Classic in Settings applies at once and persists', async () => {
+    ctx = await launch()
+    let p = ctx.page
+    const html = () => p.locator('html')
+    await expect(html()).toHaveClass(/theme-industrial/)
+    await expect(html()).not.toHaveClass(/theme-classic/)
+    expect(await p.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(20, 20, 19)')
+    expect(await p.evaluate(() => getComputedStyle(document.querySelector('.summary')!).fontFamily)).toContain('IBM Plex Sans')
+    // The bundled font files really load (no network involved).
+    await expect
+      .poll(() => p.evaluate(async () => {
+        await document.fonts.load('400 13px "IBM Plex Sans"')
+        await document.fonts.load('400 12px "IBM Plex Mono"')
+        return [...document.fonts].filter((f) => /IBM Plex (Sans|Mono)/.test(f.family) && f.status === 'loaded').length
+      }))
+      .toBeGreaterThanOrEqual(2)
+    await p.locator('.sidebar .kebab button[title="Settings"]').click()
+    await expect(p.getByTestId('theme-industrial')).toHaveAttribute('aria-checked', 'true')
+    await p.getByTestId('theme-classic').click()
+    await expect(html()).toHaveClass(/theme-classic/)
+    await expect(html()).not.toHaveClass(/theme-industrial/)
+    expect(await p.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(10, 10, 11)')
+    await expect.poll(() => JSON.parse(readFileSync(userData(ctx), 'utf8')).theme).toBe('classic')
+    await p.keyboard.press('Escape')
+    // Restart: Classic stays.
+    ctx = await restartApp(ctx)
+    p = ctx.page
+    await expect(html()).toHaveClass(/theme-classic/)
+    await p.locator('.sidebar .kebab button[title="Settings"]').click()
+    await expect(p.getByTestId('theme-classic')).toHaveAttribute('aria-checked', 'true')
+    // Back to Industrial dark.
+    await p.getByTestId('theme-industrial').click()
+    await expect(html()).toHaveClass(/theme-industrial/)
+    await expect.poll(() => JSON.parse(readFileSync(userData(ctx), 'utf8')).theme).toBe('industrial')
+  })
+})
+
 test.describe('Environment variables', () => {
   const starts = (c: Ctx) => events(c).filter((e) => e.ev === 'start')
   const stored = (c: Ctx) => JSON.parse(readFileSync(join(c.home, '..', 'userdata', 'sessions.json'), 'utf8'))
   const openSessionEnv = async (p: Page) => {
-    await p.locator('.tabbar .tb-action', { hasText: /^Variables$/ }).click()
+    await p.locator('.composer-tools button', { hasText: /^Variables/ }).click()
     await expect(p.locator('.modal h2')).toContainText('Variables for')
   }
 
@@ -1330,7 +1420,7 @@ test.describe('Environment variables', () => {
   test('the Variables button shows the folder variables and then the session ones, which take precedence', async () => {
     ctx = await launch({ folderEnv: { E2E_REGION: 'us-east-1', E2E_PROFILE: 'folder-profile' }, sessionEnv: { E2E_PROFILE: 'session-profile' } })
     const p = ctx.page
-    await p.locator('.tabbar button', { hasText: /^Variables$/ }).click()
+    await p.locator('.composer-tools button', { hasText: /^Variables/ }).click()
     await expect(p.locator('.modal h2')).toContainText('Variables for')
     await expect(p.locator('.modal .env-section')).toHaveText([/^Folder · inherited by this session/, /^This session · takes precedence over the folder/])
     await expect(p.locator('.env-list.inherited li', { hasText: 'E2E_PROFILE' })).toHaveClass(/overridden/)

@@ -4,6 +4,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { onReset, subscribe } from '../pty-bus'
 import { registerTerm } from '../term-registry'
 import { getZoom, useZoom } from '../zoom'
+import { THEME_EVENT } from '../theme'
 
 const api = window.clawhip
 
@@ -16,6 +17,16 @@ interface Props {
   active?: boolean
 }
 
+// Colors and font of the terminal follow the app theme (CSS variables set in theme.css / theme-industrial.css).
+const cssVar = (name: string, fallback: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+const termTheme = () => ({
+  background: cssVar('--term-bg', '#0f0f11'),
+  foreground: cssVar('--term-fg', '#ffffff'),
+  cursor: cssVar('--term-fg', '#ffffff'),
+  selectionBackground: cssVar('--term-sel', 'rgba(255, 255, 255, 0.3)')
+})
+const termFont = () => cssVar('--term-font', '"JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace')
+
 // Una terminal por sesión. Se crea una vez y se oculta (no se destruye) al cambiar de sesión.
 // El pty se lanza recién la primera vez que la sesión se selecciona (arranque lazy).
 export function TerminalView({ id, visible, active = visible }: Props) {
@@ -26,12 +37,12 @@ export function TerminalView({ id, visible, active = visible }: Props) {
 
   useEffect(() => {
     const term = new Terminal({
-      fontFamily: '"JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace',
+      fontFamily: termFont(),
       fontSize: Math.round(13 * getZoom('chat')),
       cursorBlink: true,
       allowProposedApi: true,
       scrollback: 5000,
-      theme: { background: '#0f0f11' }
+      theme: termTheme()
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -124,7 +135,20 @@ export function TerminalView({ id, visible, active = visible }: Props) {
     })
     ro.observe(containerRef.current!)
 
+    // Theme switch from Settings: new colors and font, then re-measure the grid.
+    const onTheme = () => {
+      term.options.theme = termTheme()
+      term.options.fontFamily = termFont()
+      if (container.clientWidth > 0) {
+        const { cols, rows } = term
+        fit.fit()
+        if (attachedRef.current && (term.cols !== cols || term.rows !== rows)) api.resize(id, term.cols, term.rows)
+      }
+    }
+    window.addEventListener(THEME_EVENT, onTheme)
+
     return () => {
+      window.removeEventListener(THEME_EVENT, onTheme)
       container.removeEventListener('contextmenu', onContext)
       cancelAnimationFrame(raf)
       ro.disconnect()

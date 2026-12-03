@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [Unreleased]
+
+### Added
+
+- **Industrial dark theme**, now the default: warm charcoal instead of near-black, IBM Plex Sans for the interface
+  and IBM Plex Mono for paths, code, tags and numbers (both bundled, no network), small caps-style labels, hairline
+  rules, small radii, light primary buttons, and signal orange only for what is live (working status, the Reading /
+  Editing badges, the running tool, the Now box). Folder colors stay: the square in the group header, the left edge
+  of each session row and the ticket tags. The code editor and the terminals use matching colors.
+- **Theme setting**: Settings (the menu next to New session) has a **Theme** switch between **Industrial dark** and
+  **Classic**, which is the previous look. It applies at once and is remembered.
+
+### Changed
+
+- **Variables and Commands moved.** In the Rendered tab they are quiet chip buttons in the footer of the message
+  box, to the left of Image and Send (Variables shows how many variables the session has). In every other tab
+  (Terminal, CLI and file tabs) they are two icon-only buttons at the end of the tab bar, so they no longer take
+  space from open file tabs. Same behavior as before; in both themes.
+
 ## [0.23.0] - 2026-12-03
 
 ### Added
@@ -537,6 +556,7 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.23.0...HEAD
 [0.23.0]: https://github.com/BautistaTosolini/betools/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/BautistaTosolini/betools/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/BautistaTosolini/betools/compare/v0.20.10...v0.21.0

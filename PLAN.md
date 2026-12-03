@@ -302,6 +302,31 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.24.0 (unreleased) — Industrial dark theme
+
+- Themes are scoped by a class on `<html>`: `theme-industrial` (default) or `theme-classic`. `theme-industrial.css`
+  (imported after `theme.css`) overrides the CSS variables and a set of selectors under `html.theme-industrial`;
+  Classic is `theme.css` as it was. The hardcoded grays of `theme.css` became variables (`--faint`, `--inset`,
+  `--edge-*`, …) with the same values, so Classic does not change and Industrial can retheme them.
+- The choice is `settings.theme` (`'industrial' | 'classic'`, default `industrial`), stored in `settings.json` by the
+  main process like the other settings. To avoid a flash of the wrong theme the renderer also keeps a copy in
+  `localStorage` (`betools.theme`), applies it synchronously in `main.tsx` before the first render, and then
+  reconciles with the real setting; `index.html` ships with `class="theme-industrial"`. `theme.ts` applies a theme
+  and fires a `betools-theme` window event.
+- Monaco defines one theme per app theme (`betools`, `betools-industrial`, palettes in `monaco-setup.ts`) and the
+  event switches it, with the font. xterm reads `--term-bg`, `--term-fg`, `--term-sel` and `--mono` and updates its
+  options (and refits) on the same event. HTML previews inside Rendered pick their colors when they are created, so
+  one that is already open keeps the old colors until it is rendered again.
+- Fonts: `@fontsource/ibm-plex-sans` and `@fontsource/ibm-plex-mono` (exact versions), weights 400, 500 and 600 only.
+- Variables / Commands: `SessionTools` renders both placements from the same handlers built in `App.tsx`
+  (`variant="chip"` goes to `ConversationView` as the `tools` prop and into the composer footer; `variant="icon"`
+  goes at the end of the tab bar when the tab is not Rendered). The variable count is the number of distinct names
+  in `envLayers` (folder plus session) and refreshes when the env dialog opens or closes.
+- Animations are unchanged (stepped `pulse`, no new continuous animations). `--waiting` is a separate amber in
+  Industrial dark so that "needs your input" is not confused with the orange of "working".
+- Tests: Playwright specs for the new placement and for switching and persisting the theme; the README screenshots
+  were regenerated in Industrial dark.
+
 ### v0.23.0 — File tab menu and image viewer
 
 - Tab menu (`App.tsx`, `.tab-menu`): React `onContextMenu` on `.doc-tab`, rendered `position: fixed` with the shared

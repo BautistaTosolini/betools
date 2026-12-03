@@ -1,5 +1,5 @@
 import { applySlash, slashAt } from '../slash-token'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Markdown } from './Markdown'
 import type { ConversationItem, SessionStatus, SlashCommand, ToolCall } from '../../../shared/types'
 import { onScreen, screenLines } from '../term-registry'
@@ -647,7 +647,7 @@ function usePendingImages(id: string): [PendingImage[], (next: PendingImage[] | 
   return [v, set]
 }
 
-function Composer({ id, status, visible, onOpenCli }: { id: string; status: SessionStatus; visible: boolean; onOpenCli(): void }) {
+function Composer({ id, status, visible, onOpenCli, tools }: { id: string; status: SessionStatus; visible: boolean; onOpenCli(): void; tools?: ReactNode }) {
   const [text, setText] = useDraft(id)
   const cli = useCliInput(id)
   // Imágenes pegadas, arrastradas o elegidas: ya guardadas en un archivo (path) y su vista previa (url). Quedan por
@@ -1024,6 +1024,7 @@ function Composer({ id, status, visible, onOpenCli }: { id: string; status: Sess
           )}
         </span>
         <span style={{ flex: 1 }} />
+        {tools}
         <input
           ref={fileRef}
           type="file"
@@ -1200,13 +1201,16 @@ export function ConversationView({
   visible,
   active,
   status,
-  onReply
+  onReply,
+  tools
 }: {
   id: string
   visible: boolean
   active: boolean
   status: SessionStatus
   onReply(): void
+  // Variables / Commands controls, shown in the composer footer.
+  tools?: ReactNode
 }) {
   const [items, setItems] = useState<ConversationItem[] | null>(() => convCache.get(id) ?? null)
   // La sesión que se abre pasa a ser la más reciente del caché.
@@ -1424,7 +1428,7 @@ export function ConversationView({
           ))}
         </div>
       )}
-      <Composer id={id} status={status} visible={visible} onOpenCli={onReply} />
+      <Composer id={id} status={status} visible={visible} onOpenCli={onReply} tools={tools} />
     </div>
   )
 }

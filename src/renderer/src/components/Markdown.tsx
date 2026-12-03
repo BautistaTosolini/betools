@@ -1,3 +1,4 @@
+import { currentTheme } from '../theme'
 import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { Marked } from 'marked'
 import { lenientLists } from '../md-lenient'
@@ -121,16 +122,17 @@ function mountPreviews(root: HTMLElement): void {
     const frame = document.createElement('iframe')
     // allow-same-origin sin allow-scripts: el HTML no puede ejecutar nada, pero se puede medir su alto.
     frame.setAttribute('sandbox', 'allow-same-origin')
+    const c = previewColors()
     frame.srcdoc =
       // Tema oscuro forzado (fondos y textos) para que todo combine con la app, aunque el HTML traiga los suyos.
       // El <style> va al final para ganarle a los estilos del propio HTML.
       '<!doctype html><meta charset="utf-8">' +
       decodeURIComponent(el.dataset.src ?? '') +
-      '<style>:root{color-scheme:dark}html,body{background:#0f0f11!important;overflow:hidden}' +
+      `<style>:root{color-scheme:dark}html,body{background:${c.bg}!important;overflow:hidden}` +
       'body{margin:8px;font:13px system-ui,sans-serif}' +
-      '*{background-color:transparent!important;color:#e9ebed!important;border-color:#414141!important;box-shadow:none!important}' +
-      'a,a *{color:#42b4ff!important}th,thead td{background-color:#242424!important}' +
-      'table{border-collapse:collapse}td,th{border:1px solid #414141;padding:4px 8px}</style>'
+      `*{background-color:transparent!important;color:${c.fg}!important;border-color:${c.border}!important;box-shadow:none!important}` +
+      `a,a *{color:${c.link}!important}th,thead td{background-color:${c.head}!important}` +
+      `table{border-collapse:collapse}td,th{border:1px solid ${c.border};padding:4px 8px}</style>`
     frame.onload = () => {
       // Con alto 0 el scrollHeight es el del contenido (si no, nunca baja del alto actual del iframe).
       frame.style.height = '0px'
@@ -155,3 +157,10 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return <div ref={ref} className="md" dangerouslySetInnerHTML={{ __html: html }} />
 })
 
+
+// Colors forced on HTML previews, so they blend with the current app theme.
+function previewColors(): { bg: string; fg: string; border: string; link: string; head: string } {
+  if (currentTheme() === 'industrial')
+    return { bg: '#141413', fg: '#ecebe6', border: '#34332f', link: '#86abd9', head: '#232321' }
+  return { bg: '#0f0f11', fg: '#e9ebed', border: '#414141', link: '#42b4ff', head: '#242424' }
+}

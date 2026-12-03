@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { monaco, defineTheme, THEME } from '../monaco-setup'
+import { monaco, defineTheme, monacoTheme } from '../monaco-setup'
 import { countChanges, languageFor, minimalEdit } from '../editor-lang'
 import { onEditorClosed, setDirty, takeDiffRequest, useDiffRequest, useDirtyPaths } from '../editor-dirty'
 import { useZoom } from '../zoom'
@@ -180,7 +180,7 @@ export function CodeEditor({ path, cwd, visible }: { path: string; cwd: string; 
     const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim()
     const ed = monaco.editor.create(editorEl.current, {
       model: buf.model,
-      theme: THEME,
+      theme: monacoTheme(),
       automaticLayout: true,
       fontFamily: mono,
       fontSize: 12.5 * zoom,
@@ -277,7 +277,7 @@ export function CodeEditor({ path, cwd, visible }: { path: string; cwd: string; 
       const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim()
       orig = monaco.editor.createModel(text, buf.model.getLanguageId())
       de = monaco.editor.createDiffEditor(diffEl.current!, {
-        theme: THEME,
+        theme: monacoTheme(),
         automaticLayout: true,
         fontFamily: mono,
         fontSize: 12.5 * zoom,
