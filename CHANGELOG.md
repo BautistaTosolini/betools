@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [Unreleased]
+
+### Added
+
+- **Right-click menu on file tabs**, like VS Code's: **Close**, **Close Others**, **Close to the Right**,
+  **Close Saved** (the tabs without unsaved changes) and **Close All**, then **Copy Path**, **Copy Relative Path**
+  (relative to the session folder), **Reveal in Files panel** (switches the right panel to Files and opens the
+  folders down to the file), **Show in folder** and **Open externally**.
+- **Image viewer**: PNG, JPG, GIF, WebP, SVG, BMP, ICO and AVIF files open in a tab instead of failing as binary
+  files, from the Files panel and from Artifacts. The image is centered on a checkerboard (to see transparency) and
+  fits the window; zoom with Ctrl+wheel, **+** / **−** or the buttons, **100%** and **Fit**, and drag to move it
+  when it is larger than the window. The bar shows the path, pixel size and file size, with **Copy image**,
+  **Copy path**, **Show in folder** and **Open externally**. It reloads when the file changes on disk. Images
+  over 10 MB show a message with **Open externally**.
+
+### Changed
+
+- Closing several tabs at once asks one time, listing every file with unsaved changes (Discard and close / Cancel).
+  Markdown tabs with an unsaved draft now show the ● and ask before closing too; before, closing them dropped the
+  draft without asking.
+
+### Security
+
+- SVG files are shown as images, so scripts inside them never run.
+
 ## [0.22.0] - 2026-12-02
 
 ### Added

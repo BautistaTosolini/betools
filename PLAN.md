@@ -302,6 +302,37 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.23.0 — File tab menu and image viewer
+
+- Tab menu (`App.tsx`, `.tab-menu`): React `onContextMenu` on `.doc-tab`, rendered `position: fixed` with the shared
+  `.menu` / `.menu-item` styles and closed on Esc (captured), mousedown outside and window blur, like the Files
+  panel menu. The Electron native `context-menu` handler offers nothing there (no link or selection), so it stays
+  out of the way.
+- Which tabs a bulk close affects, and which tab stays active, are pure functions in `tab-close.ts`
+  (`tabsToClose`, `nextActive`; unit tested). `closeDocs` is the only place that closes tabs: one `ask()` that
+  lists every file with unsaved changes, then `closeEditor` (Monaco buffer) and `dropDraft` (Markdown draft) per
+  tab. Save all was left out: saving from outside the editor component would need the buffer and the Markdown
+  draft to expose a save function, so it is Discard / Cancel.
+- Markdown drafts now report through `editor-dirty.ts` (`setDirty` from `DocView`), so the ● on the tab and the
+  confirmation cover both kinds of tabs. Before, closing a Markdown tab with a draft dropped it silently.
+- "Reveal in Files panel": `FilesPanel` takes a `reveal={{ path, n }}` prop and calls its internal `revealPath`
+  once per `n` (the last handled number is module-level, so remounting the panel does not replay it). The menu
+  switches the right panel to Files and opens it if collapsed.
+- Image viewer (`ImageViewer.tsx`): `shared/file-kinds.ts` holds the MIME table (png, jpg/jpeg, gif, webp, svg, bmp,
+  ico, avif) used by the main process, the renderer's open logic and the Artifacts panel. `image:read` (Rendered)
+  and the new `image:open` share `readImageFile` (`images.ts`, 10 MB cap); the viewer also gets size and mtime.
+  Everything is shown with `<img src="data:...">`, so an SVG never runs scripts, and the CSP did not change
+  (`img-src 'self' data:`). An e2e test checks that a `<script>` inside an SVG does not run.
+- Disk changes: `watchDoc` polls with `watchFile`; for images it sends `{ text: '', mtime }` instead of `readAny`
+  (which fails on binary files) and the viewer re-reads on any `doc:changed`.
+- Zoom: Fit never scales above 100 %; steps of 1.25x, range 5 % to 1600 %. The global Ctrl+wheel handler in
+  `App.tsx` skips `.img-stage`, which handles it itself. Panning is a drag that scrolls the stage; `margin: auto`
+  on the image centres it without cutting off the top-left when it is larger than the area.
+- Copy image: `image:copy` builds a PNG with `nativeImage` and writes it through the Electron 45 clipboard
+  (`clipboard.write([new ClipboardItem(...)])`; `writeImage` no longer exists there). It is not covered by e2e so
+  the tests never touch the real clipboard. SVG cannot be copied this way (`nativeImage` cannot decode it) and
+  shows a message.
+
 ### v0.22.0 — Code editor
 
 - Files that are not Markdown open in `CodeEditor.tsx` (Monaco 0.57.0, replaces the read-only `CodeView`). Monaco is

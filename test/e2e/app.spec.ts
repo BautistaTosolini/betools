@@ -1,7 +1,7 @@
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
@@ -2055,5 +2055,240 @@ test.describe('Code editor', () => {
     await p.locator('.modal.confirm button', { hasText: 'Discard and close' }).click()
     await expect(p.locator('.tabbar .doc-tab')).toHaveCount(0)
     expect(readFileSync(join(ctx.cwd, 'run.sh'), 'utf8')).toBe('echo hi\n')
+  })
+})
+
+test.describe('File tabs: context menu', () => {
+  const tabs = (p: Page) => p.locator('.tabbar .doc-tab')
+  const names = (p: Page) => tabs(p).locator('.doc-tab-name').allTextContents()
+  const row = (p: Page, name: string) =>
+    p.locator('aside.files .file-row', { has: p.locator('.file-name', { hasText: new RegExp(`^${name.replace('.', '\\.')}$`) }) })
+  const openFile = async (p: Page, name: string) => {
+    await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
+    await row(p, name).click()
+    await expect(p.locator('.tabbar .doc-tab.on')).toContainText(name)
+  }
+  const menuOf = async (p: Page, name: string) => {
+    await tabs(p).filter({ hasText: name }).click({ button: 'right' })
+    const menu = p.locator('.tab-menu')
+    await expect(menu).toBeVisible()
+    return menu
+  }
+  const item = (menu: ReturnType<Page['locator']>, label: string) => menu.locator('.menu-item', { hasText: new RegExp(`^${label}$`) })
+  const FILES = { 'a.tf': 'a = 1\n', 'b.sh': 'echo b\n', 'c.yaml': 'c: 1\n', 'd.json': '{}\n' }
+  const typeInA = async (p: Page) => {
+    await tabs(p).filter({ hasText: 'a.tf' }).click()
+    await p.locator('.code-view:visible .monaco-editor .view-lines').first().click()
+    await p.keyboard.press('Control+End')
+    await p.keyboard.type('# edit')
+    await expect(tabs(p).filter({ hasText: 'a.tf' }).locator('.doc-dirty')).toBeVisible()
+  }
+  const fakeClip = (c: Ctx) =>
+    c.app.evaluate(({ ipcMain }) => {
+      const g = globalThis as { __clip?: string }
+      ipcMain.removeHandler('clipboard:write')
+      ipcMain.handle('clipboard:write', (_e, t: string) => {
+        g.__clip = t
+      })
+    })
+  const clip = (c: Ctx) => c.app.evaluate(() => (globalThis as { __clip?: string }).__clip)
+
+  test('Close to the Right, Close Saved, Close Others and Close All; unsaved edits are never dropped silently', async () => {
+    ctx = await launch({ files: FILES })
+    let p = ctx.page
+    if (process.env.E2E_SHOTS) {
+      await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900))
+      await p.evaluate(() => {
+        localStorage.setItem('zoomApp', '1')
+        localStorage.setItem('zoomChat', '1')
+      })
+      await p.reload()
+      await p.waitForSelector('.tabbar')
+      p = ctx.page
+    }
+    for (const n of ['a.tf', 'b.sh', 'c.yaml', 'd.json']) await openFile(p, n)
+    expect(await names(p)).toEqual(['a.tf', 'b.sh', 'c.yaml', 'd.json'])
+    await typeInA(p)
+
+    // Close to the Right desde b.sh: se van c y d.
+    let menu = await menuOf(p, 'b.sh')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'tab-menu.png') })
+    await expect(menu.locator('.menu-item')).toHaveText([
+      'Close', 'Close Others', 'Close to the Right', 'Close Saved', 'Close All',
+      'Copy Path', 'Copy Relative Path', 'Reveal in Files panel', 'Show in folder', 'Open externally'
+    ])
+    await item(menu, 'Close to the Right').click()
+    await expect.poll(() => names(p)).toEqual(['a.tf', 'b.sh'])
+
+    // Esc cierra el menú sin hacer nada.
+    await menuOf(p, 'b.sh')
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.tab-menu')).toHaveCount(0)
+    expect(await names(p)).toEqual(['a.tf', 'b.sh'])
+
+    // Close Saved: b.sh se va, a.tf (con cambios) se queda, sin preguntar.
+    menu = await menuOf(p, 'b.sh')
+    await item(menu, 'Close Saved').click()
+    await expect.poll(() => names(p)).toEqual(['a.tf'])
+    await expect(p.locator('.modal.confirm')).toHaveCount(0)
+    await openFile(p, 'b.sh')
+
+    // Close Others desde b.sh: a.tf tiene cambios, se pide una confirmación que lo lista.
+    menu = await menuOf(p, 'b.sh')
+    await item(menu, 'Close Others').click()
+    const dlg = p.locator('.modal.confirm')
+    await expect(dlg).toContainText('a.tf')
+    await expect(dlg).toContainText('unsaved changes')
+    await dlg.locator('button', { hasText: 'Cancel' }).click()
+    expect(await names(p)).toEqual(['a.tf', 'b.sh'])
+
+    // Close All también pregunta; al descartar, el archivo en disco queda igual.
+    menu = await menuOf(p, 'b.sh')
+    await item(menu, 'Close All').click()
+    await expect(p.locator('.modal.confirm')).toContainText('a.tf')
+    await p.locator('.modal.confirm button', { hasText: 'Discard and close' }).click()
+    await expect(tabs(p)).toHaveCount(0)
+    expect(readFileSync(join(ctx.cwd, 'a.tf'), 'utf8')).toBe('a = 1\n')
+  })
+
+  test('Close Others keeps the chosen tab active; a Markdown tab with a draft also asks', async () => {
+    ctx = await launch({ files: { ...FILES, 'notes.md': '# Notes\n' } })
+    const p = ctx.page
+    for (const n of ['notes.md', 'a.tf', 'b.sh']) await openFile(p, n)
+    await tabs(p).filter({ hasText: 'notes.md' }).click()
+    await p.locator('.doc-bar button', { hasText: /^Edit$/ }).click()
+    await p.locator('.doc-bar .seg button', { hasText: /^Source$/ }).click()
+    await p.locator('textarea.doc-editor').fill('# Notes\n\nmore\n')
+    await expect(tabs(p).filter({ hasText: 'notes.md' }).locator('.doc-dirty')).toBeVisible()
+
+    let menu = await menuOf(p, 'a.tf')
+    await item(menu, 'Close Others').click()
+    await expect(p.locator('.modal.confirm')).toContainText('notes.md')
+    await p.locator('.modal.confirm button', { hasText: 'Cancel' }).click()
+    expect(await names(p)).toEqual(['notes.md', 'a.tf', 'b.sh'])
+
+    menu = await menuOf(p, 'a.tf')
+    await item(menu, 'Close Others').click()
+    await p.locator('.modal.confirm button', { hasText: 'Discard and close' }).click()
+    await expect.poll(() => names(p)).toEqual(['a.tf'])
+    await expect(p.locator('.tabbar .doc-tab.on')).toContainText('a.tf')
+    expect(readFileSync(join(ctx.cwd, 'notes.md'), 'utf8')).toBe('# Notes\n')
+  })
+
+  test('Copy Path and Copy Relative Path; Reveal in Files panel opens the folders down to the file', async () => {
+    ctx = await launch({ files: { 'a.tf': 'a = 1\n' } })
+    const p = ctx.page
+    await fakeClip(ctx)
+    mkdirSync(join(ctx.cwd, 'infra', 'envs', 'prod'), { recursive: true })
+    writeFileSync(join(ctx.cwd, 'infra', 'envs', 'prod', 'main.tf'), 'x = 1\n')
+    await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
+    await row(p, 'infra').click()
+    await row(p, 'envs').click()
+    await row(p, 'prod').click()
+    await openFile(p, 'main.tf')
+
+    let menu = await menuOf(p, 'main.tf')
+    await item(menu, 'Copy Path').click()
+    await expect.poll(() => clip(ctx)).toBe(join(ctx.cwd, 'infra', 'envs', 'prod', 'main.tf'))
+    menu = await menuOf(p, 'main.tf')
+    await item(menu, 'Copy Relative Path').click()
+    await expect.poll(() => clip(ctx)).toBe('infra/envs/prod/main.tf')
+
+    // Con el panel en Artifacts y el árbol cerrado: Reveal cambia a Files y deja el archivo a la vista.
+    await row(p, 'infra').click()
+    await p.locator('.panel-tabs button', { hasText: 'Artifacts' }).click()
+    await expect(p.locator('aside.files')).toHaveCount(0)
+    menu = await menuOf(p, 'main.tf')
+    await item(menu, 'Reveal in Files panel').click()
+    await expect(p.locator('aside.files')).toBeVisible()
+    await expect(row(p, 'main.tf')).toBeVisible()
+    await expect(row(p, 'main.tf')).toBeInViewport()
+  })
+})
+
+test.describe('Image viewer', () => {
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="#c678dd"/><script>window.__svgRan = true</script></svg>'
+  const open = async (p: Page, name: string) => {
+    await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
+    await p.locator('aside.files .file-row', { has: p.locator('.file-name', { hasText: new RegExp(`^${name.replace('.', '\\.')}$`) }) }).click()
+    await expect(p.locator('.tabbar .doc-tab.on')).toContainText(name)
+  }
+
+  test('opens a PNG from the Files panel: dimensions, size, zoom and 100% / Fit', async () => {
+    ctx = await launch()
+    let p = ctx.page
+    if (process.env.E2E_SHOTS) {
+      await ctx.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1600, 900))
+      await p.evaluate(() => {
+        localStorage.setItem('zoomApp', '1')
+        localStorage.setItem('zoomChat', '1')
+      })
+      await p.reload()
+      await p.waitForSelector('.tabbar')
+      p = ctx.page
+    }
+    copyFileSync(join(ROOT, 'docs', 'screenshots', 'panel.png'), join(ctx.cwd, 'panel.png'))
+    await open(p, 'panel.png')
+    const view = p.locator('.img-view:visible')
+    await expect(view.locator('.img-dims')).toHaveText('1920 × 1108 px')
+    await expect(view.locator('.img-meta')).toContainText('KB')
+    await expect(p.locator('.code-view:visible')).toHaveCount(0)
+    await expect(view.locator('.img-zoom')).toHaveText('Fit')
+    const width = async () => (await view.locator('img').boundingBox())!.width
+    // Ajustada: entra en el área y no pasa del tamaño real.
+    const fit = await width()
+    expect(fit).toBeLessThan(1920)
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'image-viewer.png') })
+
+    await view.locator('button', { hasText: '100%' }).click()
+    await expect(view.locator('.img-zoom')).toHaveText('100%')
+    expect(Math.round(await width())).toBe(1920)
+    await view.getByRole('button', { name: 'Zoom out' }).click()
+    await expect(view.locator('.img-zoom')).toHaveText('80%')
+    expect(Math.round(await width())).toBe(1536)
+    await view.getByRole('button', { name: 'Zoom in' }).click()
+    await view.getByRole('button', { name: 'Zoom in' }).click()
+    await expect(view.locator('.img-zoom')).toHaveText('125%')
+    // Ctrl+rueda acerca.
+    // (rueda sintética con ctrlKey: la de Playwright no siempre propaga el modificador)
+    await view.locator('.img-stage').evaluate((el) =>
+      el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }))
+    )
+    await expect(view.locator('.img-zoom')).not.toHaveText('125%')
+    // Arrastrar mueve la imagen cuando es más grande que el área.
+    const stage = view.locator('.img-stage')
+    const before = await stage.evaluate((el) => el.scrollLeft)
+    const box = (await stage.boundingBox())!
+    await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await p.mouse.down()
+    await p.mouse.move(box.x + box.width / 2 - 120, box.y + box.height / 2, { steps: 4 })
+    await p.mouse.up()
+    expect(await stage.evaluate((el) => el.scrollLeft)).toBeGreaterThan(before)
+    await view.locator('button', { hasText: /^Fit$/ }).click()
+    await expect(view.locator('.img-zoom')).toHaveText('Fit')
+    expect(Math.abs((await width()) - fit)).toBeLessThan(1)
+  })
+
+  test('an SVG renders without running its scripts, and the viewer follows changes on disk', async () => {
+    ctx = await launch({ files: { 'logo.svg': SVG } })
+    const p = ctx.page
+    await open(p, 'logo.svg')
+    const view = p.locator('.img-view:visible')
+    await expect(view.locator('.img-dims')).toHaveText('120 × 60 px')
+    expect(await p.evaluate(() => (window as unknown as { __svgRan?: boolean }).__svgRan)).toBeUndefined()
+    const src = await view.locator('img').getAttribute('src')
+    expect(src).toMatch(/^data:image\/svg\+xml;base64,/)
+    // Cambia en disco: se vuelve a leer.
+    writeFileSync(join(ctx.cwd, 'logo.svg'), SVG.replace('width="120" height="60"', 'width="200" height="50"'))
+    await expect(view.locator('.img-dims')).toHaveText('200 × 50 px', { timeout: 8000 })
+  })
+
+  test('a file that is too large says so and offers Open externally', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    writeFileSync(join(ctx.cwd, 'huge.png'), Buffer.alloc(10 * 1024 * 1024 + 1))
+    await open(p, 'huge.png')
+    await expect(p.locator('.img-view:visible .img-error')).toContainText('too large')
+    await expect(p.locator('.img-view:visible .img-error button', { hasText: 'Open externally' })).toBeVisible()
   })
 })

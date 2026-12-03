@@ -124,6 +124,9 @@ const api = {
   saveAttachment: (bytes: Uint8Array, mime: string): Promise<string> => ipcRenderer.invoke('attachments:save', bytes, mime),
   // Imagen local de una respuesta de Claude, como data URL.
   readImage: (path: string): Promise<string> => ipcRenderer.invoke('image:read', path),
+  // Visor de imágenes: la imagen con tamaño y fecha, y copiarla al portapapeles.
+  openImage: (path: string): Promise<{ url: string; size: number; mtime: number }> => ipcRenderer.invoke('image:open', path),
+  copyImage: (path: string): Promise<void> => ipcRenderer.invoke('image:copy', path),
   // Carpeta personal, para mostrar rutas con ~.
   home: ipcRenderer.sendSync('app:home') as string
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Artifact, Session } from '../../../shared/types'
+import { isImagePath } from '../../../shared/file-kinds'
 
 const api = window.clawhip
 
@@ -8,7 +9,7 @@ interface Props {
   // Pestañas Artifacts | Files del panel.
   switcher: ReactNode
   onCollapse(): void
-  // Abre un .md como pestaña en la columna central.
+  // Abre un .md o una imagen como pestaña en la columna central.
   onOpenDoc(path: string): void
 }
 
@@ -97,8 +98,8 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
 
   const open = async (a: Artifact) => {
     setError(null)
-    // Markdown: se abre como pestaña dentro de betools; el resto, con la app del sistema.
-    if (/\.(md|markdown|mdx)$/i.test(a.path)) return onOpenDoc(a.path)
+    // Markdown e imágenes: se abren como pestaña dentro de betools; el resto, con la app del sistema.
+    if (/\.(md|markdown|mdx)$/i.test(a.path) || isImagePath(a.path)) return onOpenDoc(a.path)
     try {
       await api.openArtifact(a.path)
     } catch (e) {

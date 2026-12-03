@@ -12,6 +12,9 @@ interface Props {
   onOpenFile(path: string): void
   // Abre el archivo (que no es Markdown) directamente en la vista de diferencias con git HEAD.
   onOpenDiff(path: string): void
+  // Pedido de mostrar una ruta en el árbol (menú de las pestañas): abre las carpetas hasta ella y la deja a la
+  // vista. `n` cambia con cada pedido, así que se atiende también si la ruta es la misma.
+  reveal?: { path: string; n: number } | null
 }
 
 const fmtDate = (ms: number) =>
@@ -171,10 +174,13 @@ const followKey = 'filesFollow'
 // Desde cuándo se muestra lo que hizo Claude, por sesión (Clear lo mueve a ese momento).
 const activitySince = new Map<string, number>()
 
+// Último pedido de "mostrar en el árbol" atendido (fuera del componente: al volver al panel no se repite).
+let lastRevealN = 0
+
 const coll = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 type Row = FileEntry & { ghost?: boolean }
 
-export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDiff }: Props) {
+export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDiff, reveal: revealAsk }: Props) {
   const id = session?.id
   const cwd = session?.cwd ?? ''
   const [dirs, setDirs] = useState<Record<string, FileEntry[]>>({})
@@ -408,6 +414,13 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cwd, load]
   )
+
+  // Pedido desde afuera (Reveal in Files panel). El panel puede montarse recién con el pedido: se atiende una vez.
+  useEffect(() => {
+    if (!revealAsk || revealAsk.n === lastRevealN) return
+    lastRevealN = revealAsk.n
+    revealPath(revealAsk.path, true)
+  }, [revealAsk, revealPath])
 
   // Seguir a Claude: lo nuevo que toca se abre y se muestra.
   useEffect(() => {

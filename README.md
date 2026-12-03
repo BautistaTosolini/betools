@@ -95,6 +95,12 @@ Monaco, the editor behind VS Code:
   meanwhile) or, in a conflict, with the **disk**; side by side or inline, and the right side stays editable.
   Right-click a changed file in the Files panel for **Open diff**.
 
+- Right-click a file tab, like in VS Code: **Close Others**, **Close to the Right**, **Close Saved**, **Close All**,
+  **Copy Path**, **Copy Relative Path**, **Reveal in Files panel**, **Show in folder** and **Open externally**.
+  Closing several tabs asks once and lists the files with unsaved changes.
+- Images (PNG, JPG, GIF, WebP, SVG, BMP, ICO, AVIF) open in a viewer tab: fit to window, zoom (Ctrl+wheel, `+` / `−`,
+  **100%** / **Fit**), drag to move, with the pixel size and file size, and it follows changes on disk.
+
 ![Terraform file in the code editor](docs/screenshots/code-editor.png)
 
 ![Diff against git HEAD](docs/screenshots/code-diff.png)

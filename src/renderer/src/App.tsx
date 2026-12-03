@@ -11,7 +11,10 @@ import { Rail } from './components/Rail'
 import { UsageBar } from './components/UsageBar'
 import { ConversationView } from './components/ConversationView'
 import { ZoomControl } from './components/ZoomControl'
-import { DocView } from './components/DocView'
+import { DocView, dropDraft } from './components/DocView'
+import { ImageViewer } from './components/ImageViewer'
+import { isImagePath } from '../../shared/file-kinds'
+import { nextActive, tabsToClose, type CloseKind } from './tab-close'
 import { closeEditor, isDirty, requestDiff, useDirtyPaths } from './editor-dirty'
 import { FilesPanel } from './components/FilesPanel'
 // El editor de código (Monaco) pesa: se carga la primera vez que se abre un archivo que no es Markdown.
@@ -126,19 +129,60 @@ export function App() {
     setDocs((d) => ((d[id] ?? []).includes(path) ? d : { ...d, [id]: [...(d[id] ?? []), path] }))
     setTabs((t) => ({ ...t, [id]: `doc:${path}` }))
   }
-  const closeDoc = async (id: string, path: string) => {
-    // Con cambios sin guardar en el editor de código se confirma antes de cerrar.
-    if (isDirty(path) && !(await ask(`Close ${docName(path)}?\n\nIts unsaved changes will be lost.`, { ok: 'Discard and close', danger: true }))) return
-    closeEditor(path)
+  // Cierra varias pestañas de archivo. Si alguna tiene cambios sin guardar (editor de código o borrador de un
+  // Markdown) se pide una sola confirmación que las lista; nunca se descartan en silencio.
+  const closeDocs = async (id: string, paths: string[]) => {
+    if (!paths.length) return
     const list = docs[id] ?? []
-    const i = list.indexOf(path)
-    const rest = list.filter((p) => p !== path)
-    setDocs((d) => ({ ...d, [id]: (d[id] ?? []).filter((p) => p !== path) }))
-    // Si era la pestaña activa, se pasa al documento vecino o a Rendered.
-    setTabs((t) =>
-      t[id] === `doc:${path}` ? { ...t, [id]: rest.length ? (`doc:${rest[Math.min(i, rest.length - 1)]}` as Tab) : 'rendered' } : t
-    )
+    const unsaved = paths.filter((p) => isDirty(p))
+    if (unsaved.length === 1 && paths.length === 1) {
+      if (!(await ask(`Close ${docName(unsaved[0])}?\n\nIts unsaved changes will be lost.`, { ok: 'Discard and close', danger: true }))) return
+    } else if (unsaved.length) {
+      const names = unsaved.map((p) => `• ${docName(p)}`).join('\n')
+      const q = `Close ${paths.length} tabs?\n\n${unsaved.length === 1 ? 'This file has' : 'These files have'} unsaved changes that will be lost:\n${names}`
+      if (!(await ask(q, { ok: 'Discard and close', danger: true }))) return
+    }
+    for (const p of paths) {
+      closeEditor(p)
+      dropDraft(p)
+    }
+    const cur = tabs[id]
+    const active = cur?.startsWith('doc:') ? cur.slice(4) : null
+    const next = nextActive(list, paths, active)
+    setDocs((d) => ({ ...d, [id]: (d[id] ?? []).filter((p) => !paths.includes(p)) }))
+    // Si la pestaña activa se cerró, se pasa al vecino o a Rendered.
+    if (active && next !== active) setTabs((t) => ({ ...t, [id]: next ? (`doc:${next}` as Tab) : 'rendered' }))
   }
+  const closeDoc = (id: string, path: string) => closeDocs(id, [path])
+  // Menú del botón derecho de una pestaña de archivo (posición en pantalla y pestaña).
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; id: string; path: string } | null>(null)
+  useEffect(() => {
+    if (!tabMenu) return
+    const close = () => setTabMenu(null)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        close()
+      }
+    }
+    window.addEventListener('mousedown', close)
+    window.addEventListener('keydown', onKey, true)
+    window.addEventListener('blur', close)
+    return () => {
+      window.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('blur', close)
+    }
+  }, [tabMenu])
+  const closeKind = (id: string, path: string, kind: CloseKind) => {
+    setTabMenu(null)
+    const paths = tabsToClose(docs[id] ?? [], path, kind, isDirty)
+    // "Close Others" deja la pestaña elegida a la vista.
+    if (kind === 'others') showTab(id, `doc:${path}`)
+    void closeDocs(id, paths)
+  }
+  // Pedido de mostrar un archivo en el panel Files (con un número para que se atienda cada vez).
+  const [revealReq, setRevealReq] = useState<{ path: string; n: number } | null>(null)
   const dirtyDocs = useDirtyPaths()
   const [shellOpen, setShellOpen] = useState<Set<string>>(new Set())
   // Diálogo de comandos abierto, con la carpeta que muestra (null: solo los globales).
@@ -348,6 +392,8 @@ export function App() {
   useEffect(() => {
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey || e.deltaY === 0) return
+      // En el visor de imágenes, Ctrl+rueda acerca la imagen (lo atiende el propio visor).
+      if ((e.target as HTMLElement | null)?.closest?.('.img-stage')) return
       e.preventDefault()
       e.stopPropagation()
       const inChat = (e.target as HTMLElement | null)?.closest?.('.terminals')
@@ -566,6 +612,10 @@ export function App() {
                     title={`${p}\nMiddle-click or Ctrl+W to close`}
                     onClick={() => showTab(selected.id, `doc:${p}`)}
                     onAuxClick={(e) => e.button === 1 && closeDoc(selected.id, p)}
+                    onContextMenu={(e) => {
+                      e.preventDefault()
+                      setTabMenu({ x: e.clientX, y: e.clientY, id: selected.id, path: p })
+                    }}
                   >
                     <span className="doc-icon">{docIcon(p)}</span>
                     <span className="doc-tab-name">{docName(p)}</span>
@@ -643,6 +693,8 @@ export function App() {
                     visible={tabOf(selected.id) === `doc:${p}`}
                     onOpenDoc={(np) => openDoc(selected.id, np)}
                   />
+                ) : isImagePath(p) ? (
+                  <ImageViewer key={selected.id + p} path={p} cwd={selected.cwd} visible={tabOf(selected.id) === `doc:${p}`} />
                 ) : (
                   <Suspense key={selected.id + p} fallback={null}>
                     <CodeEditor path={p} cwd={selected.cwd} visible={tabOf(selected.id) === `doc:${p}`} />
@@ -689,6 +741,7 @@ export function App() {
               switcher={rightSwitcher}
               onCollapse={() => setRightOpen(false)}
               onOpenFile={(p) => selected && openDoc(selected.id, p)}
+              reveal={revealReq}
               onOpenDiff={(p) => {
                 if (!selected) return
                 openDoc(selected.id, p)
@@ -707,6 +760,49 @@ export function App() {
           <Rail side="right" label={rightTab === 'files' ? 'Files' : 'Artifacts'} onOpen={() => setRightOpen(true)} />
         )}
       </div>
+      {tabMenu && (() => {
+        const list = docs[tabMenu.id] ?? []
+        const cwd = sessions.find((x) => x.id === tabMenu.id)?.cwd ?? ''
+        const path = tabMenu.path
+        const rel = cwd && path.startsWith(cwd + '/') ? path.slice(cwd.length + 1) : path
+        const n = (k: CloseKind) => tabsToClose(list, path, k, isDirty).length
+        const run = (fn: () => unknown) => {
+          setTabMenu(null)
+          void Promise.resolve(fn()).catch(() => {})
+        }
+        const item = (label: string, onClick: () => void, disabled = false) => (
+          <button className="menu-item" disabled={disabled} onClick={onClick}>
+            {label}
+          </button>
+        )
+        return (
+          <div
+            className="menu tab-menu"
+            role="menu"
+            style={{ left: Math.min(tabMenu.x, window.innerWidth - 230), top: Math.min(tabMenu.y, window.innerHeight - 290) }}
+            onMouseDown={(e) => e.stopPropagation()}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            {item('Close', () => closeKind(tabMenu.id, path, 'self'))}
+            {item('Close Others', () => closeKind(tabMenu.id, path, 'others'), n('others') === 0)}
+            {item('Close to the Right', () => closeKind(tabMenu.id, path, 'right'), n('right') === 0)}
+            {item('Close Saved', () => closeKind(tabMenu.id, path, 'saved'), n('saved') === 0)}
+            {item('Close All', () => closeKind(tabMenu.id, path, 'all'))}
+            <hr />
+            {item('Copy Path', () => run(() => api.writeClipboard(path)))}
+            {item('Copy Relative Path', () => run(() => api.writeClipboard(rel)))}
+            {item('Reveal in Files panel', () =>
+              run(() => {
+                setRightTab('files')
+                setRightOpen(true)
+                setRevealReq((r) => ({ path, n: (r?.n ?? 0) + 1 }))
+              })
+            )}
+            {item('Show in folder', () => run(() => api.revealArtifact(path)))}
+            {item('Open externally', () => run(() => api.openArtifact(path)))}
+          </div>
+        )
+      })()}
       {showImport && <ImportDialog onImport={importSession} onCancel={() => setShowImport(false)} />}
       {newIn !== undefined && (
         <NewSessionDialog folder={newIn ?? undefined} onCreate={create} onCancel={() => setNewIn(undefined)} />
