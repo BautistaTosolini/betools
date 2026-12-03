@@ -2412,3 +2412,45 @@ test.describe('Image viewer', () => {
     await expect(p.locator('.img-view:visible .img-error button', { hasText: 'Open externally' })).toBeVisible()
   })
 })
+
+test("the code editor's right-click menu has the theme's background and readable text", async () => {
+  ctx = await launch({ files: { 'values.yaml': 'replicas: 2\nimage: acme/api\n' } })
+  const p = ctx.page
+  await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
+  await p.locator('aside.files .file-row', { has: p.locator('.file-name', { hasText: /^values\.yaml$/ }) }).click()
+  await expect(p.locator('.code-view:visible .monaco-editor').first()).toBeVisible({ timeout: 15_000 })
+  await p.locator('.code-view:visible .monaco-editor .view-lines').first().click({ button: 'right' })
+  // In the page, not inside a shadow root: there the theme's colors did not reach it and it had no background.
+  const menu = p.locator('.monaco-menu-container .monaco-menu')
+  await expect(menu).toBeVisible()
+  await expect(menu).toContainText('Command Palette')
+  const look = await menu.evaluate((m) => {
+    let bg = 'rgba(0, 0, 0, 0)'
+    for (let e: Element | null = m; e && bg === 'rgba(0, 0, 0, 0)'; e = e.parentElement) bg = getComputedStyle(e).backgroundColor
+    return { bg, color: getComputedStyle(m.querySelector('.action-label')!).color }
+  })
+  expect(look.bg).not.toBe('rgba(0, 0, 0, 0)')
+  expect(look.color).not.toBe('rgb(0, 0, 0)')
+  await p.keyboard.press('Escape')
+})
+
+test("a Claude reply that arrives live animates in once; history and replies seen later do not", async () => {
+  ctx = await launch()
+  const p = ctx.page
+  await expect(p.locator('.msg.assistant').first()).toBeVisible()
+  await expect(p.locator('.msg.assistant.fresh')).toHaveCount(0)
+  await prompt(ctx, 'work')
+  const reply = p.locator('.msg.assistant', { hasText: 'All 42 tests pass.' })
+  await expect(reply).toHaveClass(/fresh/, { timeout: 15_000 })
+  const anim = await reply.evaluate((el) => {
+    const cs = getComputedStyle(el)
+    return { name: cs.animationName, ms: parseFloat(cs.animationDuration) * 1000 }
+  })
+  expect(anim.name).toBe('msg-in')
+  expect(anim.ms).toBeLessThanOrEqual(250)
+  await p.waitForTimeout(3200)
+  await p.locator('.tabbar .tab', { hasText: 'Terminal' }).click()
+  await p.locator('.tabbar .tab', { hasText: 'Rendered' }).click()
+  await expect(reply).toBeVisible()
+  await expect(p.locator('.msg.assistant.fresh')).toHaveCount(0)
+})

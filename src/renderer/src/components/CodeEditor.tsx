@@ -191,6 +191,9 @@ export function CodeEditor({ path, cwd, visible }: { path: string; cwd: string; 
       bracketPairColorization: { enabled: true },
       smoothScrolling: true,
       fixedOverflowWidgets: true,
+      // El menú del clic derecho va en el documento y no en un shadow root: adentro de uno no le llegan los colores
+      // del tema (variables --vscode-menu-*) y se veía sin fondo, con el texto casi invisible.
+      useShadowDOM: false,
       padding: { top: 8, bottom: 16 },
       tabSize: 2
     })
@@ -287,6 +290,7 @@ export function CodeEditor({ path, cwd, visible }: { path: string; cwd: string; 
         minimap: { enabled: false },
         scrollBeyondLastLine: false,
         fixedOverflowWidgets: true,
+        useShadowDOM: false,
         renderOverviewRuler: true,
         ignoreTrimWhitespace: false,
         padding: { top: 8, bottom: 16 }

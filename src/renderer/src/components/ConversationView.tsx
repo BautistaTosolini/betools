@@ -1176,6 +1176,7 @@ export function ConversationView({
     if (c) cacheConversation(id, c)
   }, [id])
   const [shown, setShown] = useState(PAGE)
+  const liveFrom = useRef<{ id: string; n: number } | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   // Se recuerdan por sesión: al cambiar de sesión la vista se desmonta y, al volver, quedaba al final aunque
   // estuvieras leyendo más arriba.
@@ -1271,6 +1272,10 @@ export function ConversationView({
 
   const from = Math.max(0, (items?.length ?? 0) - shown)
   const blocks = useMemo(() => (items ? toBlocks(items.slice(from), from) : []), [items, from])
+  // Las respuestas de Claude que llegan con la conversación abierta entran con una animación corta. Las que ya
+  // estaban al abrirla no, y tampoco al volver a mostrarla más tarde (solo las de los últimos segundos).
+  if (items && liveFrom.current?.id !== id) liveFrom.current = { id, n: items.length }
+  const fresh = (key: number, at: string) => key >= (liveFrom.current?.n ?? Infinity) && Date.now() - (Date.parse(at) || 0) < 3000
 
   if (!visible) return null
   return (
@@ -1297,7 +1302,7 @@ export function ConversationView({
               {b.item.images?.length ? <Thumbs urls={b.item.images} /> : null}
             </div>
           ) : b.item.kind === 'assistant' ? (
-            <div key={b.key} className="msg assistant">
+            <div key={b.key} className={`msg assistant${fresh(b.key, b.item.at) ? ' fresh' : ''}`}>
               <Markdown text={b.item.text} />
             </div>
           ) : b.item.kind === 'thinking' ? (
