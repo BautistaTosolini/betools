@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { Settings } from '../../../shared/types'
+import type { Settings, Theme } from '../../../shared/types'
+import { applyTheme } from '../theme'
 
-const OPTIONS: { key: keyof Settings; label: string; hint: string }[] = [
+const THEMES: { key: Theme; label: string }[] = [
+  { key: 'industrial', label: 'Industrial dark' },
+  { key: 'classic', label: 'Classic' }
+]
+
+const OPTIONS: { key: keyof Omit<Settings, 'theme'>; label: string; hint: string }[] = [
   { key: 'autostart', label: 'Open at login', hint: 'Starts hidden in the tray' },
   { key: 'closeToTray', label: 'Close to tray', hint: 'The X hides the window; sessions keep running' },
   { key: 'notifications', label: 'Notifications', hint: 'When a session finishes or asks for permission' },
@@ -21,6 +27,26 @@ export function SettingsMenu() {
     <>
       <div className="settings">
         <div className="menu-title">Settings</div>
+        <div className="theme-pick">
+          <span className="theme-pick-label">Theme</span>
+          <div className="seg" role="radiogroup" aria-label="Theme">
+            {THEMES.map((t) => (
+              <button
+                key={t.key}
+                role="radio"
+                aria-checked={s.theme === t.key}
+                className={s.theme === t.key ? 'on' : ''}
+                data-testid={`theme-${t.key}`}
+                onClick={async () => {
+                  applyTheme(t.key)
+                  setS(await window.clawhip.updateSettings({ theme: t.key }))
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
         {OPTIONS.map((o) => (
           <label key={o.key} className="check">
             <input

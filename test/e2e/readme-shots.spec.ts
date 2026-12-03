@@ -14,7 +14,7 @@ test.skip(!process.env.README_SHOTS, 'Only to regenerate the README screenshots 
 
 const ROOT = resolve(import.meta.dirname, '../..')
 const FAKE = join(import.meta.dirname, 'fake-claude.mjs')
-const OUT = join(ROOT, 'docs', 'screenshots')
+const OUT = process.env.SHOTS_OUT ?? join(ROOT, 'docs', 'screenshots')
 
 const PLAN = `# Health checks for the API gateway
 
@@ -306,7 +306,7 @@ test('README screenshots', async () => {
 
   // Variables de entorno de la sesión (con las heredadas de la carpeta).
   await tab(p, 'Rendered')
-  await p.locator('.tabbar button', { hasText: /^Variables$/ }).click()
+  await p.locator('.composer-tools button', { hasText: /^Variables/ }).click()
   await expect(p.locator('.modal h2')).toContainText('Variables for')
   await p.waitForTimeout(300)
   await shot(p, 'env-vars')
@@ -321,7 +321,7 @@ test('README screenshot: command panel', async () => {
   await expect.poll(() => started(log)).toBe(true)
   statusBar(statusLine)
   // Comandos guardados: los de la carpeta y los globales, en el menú y en su diálogo.
-  await p.locator('.tabbar .kebab button', { hasText: 'Commands' }).click()
+  await p.locator('.composer-tools .kebab button', { hasText: 'Commands' }).click()
   await expect(p.locator('.menu .menu-heading')).toHaveText(['Acme', 'Global'])
   await shot(p, 'commands-menu')
   await p.locator('.menu-item', { hasText: 'Edit commands…' }).click()

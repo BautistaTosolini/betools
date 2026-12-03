@@ -2,6 +2,8 @@
 // recién cuando se abre un archivo de ese tipo). Sin el servicio de TypeScript (pesado): TS/JS solo tienen colores.
 // '@monaco' apunta a monaco-editor/esm/vs (alias en electron.vite.config.ts): el campo exports del paquete no deja
 // importar los .css ni los archivos de las contribuciones.
+import type { Theme } from '../../shared/types'
+import { currentTheme, THEME_EVENT } from './theme'
 import * as monaco from '@monaco/editor/editor.api'
 import '@monaco/base/browser/ui/codicons/codicon/codicon.css'
 import '@monaco/base/browser/ui/codicons/codicon/codicon-modifiers.css'
@@ -90,33 +92,57 @@ self.MonacoEnvironment = {
 
 export { monaco }
 
-const css = (name: string, fallback: string): string => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+interface Palette {
+  card: string
+  card2: string
+  text: string
+  text2: string
+  muted: string
+  link: string
+  warn: string
+  ok: string
+  danger: string
+  border: string
+  selected: string
+  hover: string
+  inset: string
+  gutter: string
+  ws: string
+  comment: string
+}
 
-// Tema de Monaco armado con los colores de la app (theme.css) y los de los .tok-* del visor anterior.
-export const THEME = 'betools'
+// Colors of each app theme (theme.css for Classic, theme-industrial.css for Industrial dark).
+const PALETTES: Record<Theme, Palette> = {
+  classic: {
+    card: '#0f0f11', card2: '#151518', text: '#ededef', text2: '#b4b4bc', muted: '#6f6f79', link: '#8ab4ff', warn: '#f5a524',
+    ok: '#3ecf8e', danger: '#ff6369', border: '#27272c', selected: '#1c1c20', hover: '#17171a', inset: '#0b0b0d', gutter: '#4d4d56', ws: '#3a3a42',
+    comment: '6f7a87'
+  },
+  industrial: {
+    card: '#141413', card2: '#232321', text: '#ecebe6', text2: '#b3b1a9', muted: '#7c7a73', link: '#86abd9', warn: '#f2703a',
+    ok: '#93b85e', danger: '#ef6b62', border: '#2c2b28', selected: '#2c2c29', hover: '#1b1b19', inset: '#1b1b19', gutter: '#55534d', ws: '#34332f',
+    comment: '7c7a73'
+  }
+}
+
+// One Monaco theme per app theme; the editor picks the one that matches the current app theme.
+export const THEMES: Record<Theme, string> = { classic: 'betools', industrial: 'betools-industrial' }
+export const monacoTheme = (): string => THEMES[currentTheme()]
 let defined = false
 export function defineTheme(): void {
   if (defined) return
   defined = true
-  const card = css('--card', '#0f0f11')
-  const card2 = css('--card-2', '#151518')
-  const text = css('--text', '#ededef')
-  const text2 = css('--text-2', '#b4b4bc')
-  const muted = css('--muted', '#6f6f79')
-  const link = css('--link', '#8ab4ff')
-  const warn = css('--waiting', '#f5a524')
-  const ok = css('--ok', '#3ecf8e')
-  const danger = css('--danger', '#ff6369')
-  const border = css('--border', '#27272c')
-  const selected = css('--selected', '#1c1c20')
-  const hover = css('--hover', '#17171a')
+  for (const t of Object.keys(PALETTES) as Theme[]) define(THEMES[t], PALETTES[t])
+}
+function define(name: string, pal: Palette): void {
+  const { card, card2, text, text2, muted, link, warn, ok, danger, border, selected, hover } = pal
   const h = (c: string) => c.replace('#', '')
-  monaco.editor.defineTheme(THEME, {
+  monaco.editor.defineTheme(name, {
     base: 'vs-dark',
     inherit: true,
     rules: [
       { token: '', foreground: h(text) },
-      { token: 'comment', foreground: '6f7a87', fontStyle: 'italic' },
+      { token: 'comment', foreground: pal.comment, fontStyle: 'italic' },
       { token: 'string', foreground: '98c379' },
       { token: 'string.escape', foreground: '56b6c2' },
       { token: 'number', foreground: 'd19a66' },
@@ -137,7 +163,7 @@ export function defineTheme(): void {
     colors: {
       'editor.background': card,
       'editor.foreground': text,
-      'editorLineNumber.foreground': '#4d4d56',
+      'editorLineNumber.foreground': pal.gutter,
       'editorLineNumber.activeForeground': text2,
       'editorCursor.foreground': link,
       'editor.selectionBackground': link + '40',
@@ -149,7 +175,7 @@ export function defineTheme(): void {
       'editor.wordHighlightBackground': link + '22',
       'editorIndentGuide.background1': border,
       'editorIndentGuide.activeBackground1': muted,
-      'editorWhitespace.foreground': '#3a3a42',
+      'editorWhitespace.foreground': pal.ws,
       'editorBracketMatch.background': link + '33',
       'editorBracketMatch.border': '#00000000',
       'editorGutter.background': card,
@@ -160,7 +186,7 @@ export function defineTheme(): void {
       'editorSuggestWidget.selectedBackground': selected,
       'editorHoverWidget.background': card2,
       'editorHoverWidget.border': border,
-      'input.background': '#0b0b0d',
+      'input.background': pal.inset,
       'input.border': border,
       focusBorder: link,
       'list.hoverBackground': selected,
@@ -188,3 +214,13 @@ export function defineTheme(): void {
     }
   })
 }
+
+// Switching the app theme at runtime: Monaco's theme is global to every open editor.
+window.addEventListener(THEME_EVENT, () => {
+  if (!defined) return
+  monaco.editor.setTheme(monacoTheme())
+  const fontFamily = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim()
+  for (const e of monaco.editor.getEditors()) e.updateOptions({ fontFamily })
+  for (const d of monaco.editor.getDiffEditors()) d.updateOptions({ fontFamily })
+  monaco.editor.remeasureFonts()
+})

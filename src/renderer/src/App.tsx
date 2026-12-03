@@ -7,6 +7,7 @@ import { Resizer } from './components/Resizer'
 import { ArtifactsPanel } from './components/ArtifactsPanel'
 import { ImportDialog } from './components/ImportDialog'
 import { Kebab, type KebabItem } from './components/Kebab'
+import { SessionTools } from './components/SessionTools'
 import { Rail } from './components/Rail'
 import { UsageBar } from './components/UsageBar'
 import { ConversationView } from './components/ConversationView'
@@ -448,6 +449,28 @@ export function App() {
   const selColor = selFolder?.color ?? NO_FOLDER_COLOR
   const selTitle = sessionLabel(selected ? titles[selected.id] : null, selected?.name ?? '')
 
+  // Variables / Commands of the selected session: chips in the composer (Rendered), icon buttons in the tab bar.
+  const tools = (variant: 'chip' | 'icon') =>
+    selected ? (
+      <SessionTools
+        variant={variant}
+        sessionId={selected.id}
+        refreshKey={envFor}
+        commandItems={[
+          ...commandItems(selFolder?.name ?? null, selFolder?.commands ?? [], (c) => runCommand(selected.id, c)),
+          ...commandItems('Global', globalCommands, (c) => runCommand(selected.id, c)),
+          { label: 'Edit commands…', onClick: () => setCommandsFor({ folder: selFolder ?? null }) }
+        ]}
+        onVariables={() =>
+          setEnvFor({
+            title: `Variables for ${selTitle.tickets.join(' ') || selTitle.summary || selected.name}`,
+            scope: { kind: 'session', id: selected.id },
+            sessionId: selected.id
+          })
+        }
+      />
+    ) : null
+
   const waitingCount = sessions.filter((x) => status[x.id] === 'waiting').length
   const workingCount = sessions.filter((x) => status[x.id] === 'working').length
 
@@ -634,44 +657,7 @@ export function App() {
                 ))}
               </div>
               <span style={{ flex: 1 }} />
-              <div className="tb-actions">
-              <button
-                className="tb-action"
-                title="Environment variables of this session (and the ones it inherits from its folder)"
-                onClick={() =>
-                  setEnvFor({
-                    title: `Variables for ${selTitle.tickets.join(' ') || selTitle.summary || selected.name}`,
-                    scope: { kind: 'session', id: selected.id },
-                    sessionId: selected.id
-                  })
-                }
-              >
-                <svg className="tb-icon" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M5.5 2.5c-1.5 0-2 .7-2 2v1.6c0 .9-.5 1.4-1.5 1.4v1c1 0 1.5.5 1.5 1.4v1.6c0 1.3.5 2 2 2M10.5 2.5c1.5 0 2 .7 2 2v1.6c0 .9.5 1.4 1.5 1.4v1c-1 0-1.5.5-1.5 1.4v1.6c0 1.3-.5 2-2 2" />
-                </svg>
-                <span>Variables</span>
-              </button>
-              <Kebab
-                title="Saved commands (folder and global)"
-                btnClass="tb-action"
-                label={
-                  <>
-                    <svg className="tb-icon" viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M3 4.5l3.5 3.5L3 11.5M8.5 12h4.5" />
-                    </svg>
-                    <span>Commands</span>
-                    <svg className="tb-caret" viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M4.5 6.5L8 10l3.5-3.5" />
-                    </svg>
-                  </>
-                }
-                items={[
-                  ...commandItems(selFolder?.name ?? null, selFolder?.commands ?? [], (c) => runCommand(selected.id, c)),
-                  ...commandItems('Global', globalCommands, (c) => runCommand(selected.id, c)),
-                  { label: 'Edit commands…', onClick: () => setCommandsFor({ folder: selFolder ?? null }) }
-                ]}
-              />
-              </div>
+              {tabOf(selected.id) !== 'rendered' && tools('icon')}
             </div>
           )}
           <div className="terminals">
@@ -709,6 +695,7 @@ export function App() {
                 visible={tabOf(selected.id) === 'rendered'}
                 status={status[selected.id] ?? 'stopped'}
                 onReply={() => showTab(selected.id, 'claude')}
+                tools={tools('chip')}
               />
             )}
             {!selected && (
