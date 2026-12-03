@@ -302,7 +302,7 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
-### v0.24.0 (unreleased) — Industrial dark theme
+### v0.24.0 — Industrial dark theme
 
 - Themes are scoped by a class on `<html>`: `theme-industrial` (default) or `theme-classic`. `theme-industrial.css`
   (imported after `theme.css`) overrides the CSS variables and a set of selectors under `html.theme-industrial`;
