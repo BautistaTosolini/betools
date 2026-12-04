@@ -77,8 +77,9 @@ export function UsageBar({ sessionId }: { sessionId: string | null }) {
 
   return (
     <div className="usage-bar">
+      {/* Tres grupos: la sesión elegida, los límites del plan y el total del día. */}
       {sessionId && (
-        <>
+        <div className="usage-group">
           <div className="usage-model" title="Model used by the selected session">
             {m?.model ?? '—'}
           </div>
@@ -87,12 +88,12 @@ export function UsageBar({ sessionId }: { sessionId: string | null }) {
             pct={m?.contextPct ?? null}
             title="Context window used by the selected session (as reported by Claude Code)"
           />
-          <span className="usage-sep" />
-        </>
+        </div>
       )}
-      {windowMeter('5h', fresh(limits?.fiveHour), stale, '5-hour')}
-      {windowMeter('Week', fresh(limits?.sevenDay), stale, 'Weekly')}
-      <span className="usage-sep" />
+      <div className="usage-group">
+        {windowMeter('5h', fresh(limits?.fiveHour), stale, '5-hour')}
+        {windowMeter('Week', fresh(limits?.sevenDay), stale, 'Weekly')}
+      </div>
       <div
         className="usage-today"
         title={

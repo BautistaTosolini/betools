@@ -154,7 +154,6 @@ input:focus, select:focus { outline: none; border-color: var(--link); box-shadow
 /* Barra de consumo */
 .usage-bar { gap: 14px; font-size: 11.5px; }
 .usage-model { font-size: 11.5px; font-weight: 500; padding: 0 7px; line-height: 20px; border-color: var(--border); background: var(--card-2); }
-.usage-sep { height: 14px; }
 .meter { gap: 7px; }
 .meter-label { font-size: 10px; font-weight: 500; letter-spacing: 0.07em; color: var(--muted); }
 .meter-bar { width: 56px; height: 4px; border: none; background: var(--track); }
