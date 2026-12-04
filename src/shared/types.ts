@@ -69,7 +69,7 @@ export interface FolderSuggestion {
 // exited:  el proceso terminó
 export type SessionStatus = 'stopped' | 'idle' | 'working' | 'waiting' | 'done' | 'exited'
 
-export type Theme = 'industrial' | 'classic'
+export type Theme = 'industrial' | 'industrial-light' | 'classic'
 
 export interface Settings {
   closeToTray: boolean
@@ -78,7 +78,8 @@ export interface Settings {
   eagerStart: boolean
   // Lanzar cada sesión (nueva o retomada) con --remote-control para manejarla desde claude.ai / el teléfono.
   remoteControl: boolean
-  // Visual theme: 'industrial' (default, warm charcoal dark) or 'classic' (the look before 0.24).
+  // Visual theme: 'industrial' (default, warm charcoal dark), 'industrial-light' (the same look on warm paper) or
+  // 'classic' (the look before 0.24).
   theme: Theme
   // Parts of the usage bar under the message box. With all three off the bar is hidden.
   usageSession: boolean

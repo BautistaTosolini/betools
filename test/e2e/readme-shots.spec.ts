@@ -174,7 +174,7 @@ async function demo(): Promise<{ page: Page; log: string; root: string; statusLi
     { id: 'g2', name: 'Claude usage', command: 'npx ccusage daily' }
   ]
   writeFileSync(join(ud, 'sessions.json'), JSON.stringify({ folders, sessions, selectedId: ids.gateway, commands }))
-  writeFileSync(join(ud, 'settings.json'), JSON.stringify({ closeToTray: false, autostart: false, notifications: false, eagerStart: false, remoteControl: false }))
+  writeFileSync(join(ud, 'settings.json'), JSON.stringify({ closeToTray: false, autostart: false, notifications: false, eagerStart: false, remoteControl: false, ...(process.env.SHOTS_THEME ? { theme: process.env.SHOTS_THEME } : {}) }))
   for (const k of Object.keys(ids) as (keyof typeof ids)[]) {
     const dir = join(home, '.claude', 'projects', dirs[k].replace(/[^a-zA-Z0-9]/g, '-'))
     mkdirSync(dir, { recursive: true })

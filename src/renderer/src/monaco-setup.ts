@@ -109,6 +109,14 @@ interface Palette {
   gutter: string
   ws: string
   comment: string
+  // Light themes use Monaco's light base and a syntax palette made for a light background.
+  light?: boolean
+}
+
+// Syntax colors (One Dark for the dark themes, One Light for the light one), like .tok-* in Rendered.
+const SYNTAX = {
+  dark: { string: '98c379', escape: '56b6c2', number: 'd19a66', keyword: 'c678dd', type: 'e5c07b', tag: 'e06c75', key: '61afef' },
+  light: { string: '50a14f', escape: '0184bc', number: '986801', keyword: 'a626a4', type: 'c18401', tag: 'e45649', key: '4078f2' }
 }
 
 // Colors of each app theme (theme.css for Classic, theme-industrial.css for Industrial dark).
@@ -122,11 +130,20 @@ const PALETTES: Record<Theme, Palette> = {
     card: '#141413', card2: '#232321', text: '#ecebe6', text2: '#b3b1a9', muted: '#7c7a73', link: '#86abd9', warn: '#f2703a',
     ok: '#93b85e', danger: '#ef6b62', border: '#2c2b28', selected: '#2c2c29', hover: '#1b1b19', inset: '#1b1b19', gutter: '#55534d', ws: '#34332f',
     comment: '7c7a73'
+  },
+  'industrial-light': {
+    card: '#fbfaf7', card2: '#ffffff', text: '#1c1c1a', text2: '#4a4944', muted: '#7a786f', link: '#2f6db5', warn: '#d9591f',
+    ok: '#4f8a2b', danger: '#c8443b', border: '#dddbd3', selected: '#e6e4dd', hover: '#f3f2ee', inset: '#f0efea', gutter: '#a8a59b', ws: '#d3d1c8',
+    comment: '9a978d', light: true
   }
 }
 
 // One Monaco theme per app theme; the editor picks the one that matches the current app theme.
-export const THEMES: Record<Theme, string> = { classic: 'betools', industrial: 'betools-industrial' }
+export const THEMES: Record<Theme, string> = {
+  classic: 'betools',
+  industrial: 'betools-industrial',
+  'industrial-light': 'betools-industrial-light'
+}
 export const monacoTheme = (): string => THEMES[currentTheme()]
 let defined = false
 export function defineTheme(): void {
@@ -137,28 +154,30 @@ export function defineTheme(): void {
 function define(name: string, pal: Palette): void {
   const { card, card2, text, text2, muted, link, warn, ok, danger, border, selected, hover } = pal
   const h = (c: string) => c.replace('#', '')
+  const syn = pal.light ? SYNTAX.light : SYNTAX.dark
+  const slider = pal.light ? '#000000' : '#ffffff'
   monaco.editor.defineTheme(name, {
-    base: 'vs-dark',
+    base: pal.light ? 'vs' : 'vs-dark',
     inherit: true,
     rules: [
       { token: '', foreground: h(text) },
       { token: 'comment', foreground: pal.comment, fontStyle: 'italic' },
-      { token: 'string', foreground: '98c379' },
-      { token: 'string.escape', foreground: '56b6c2' },
-      { token: 'number', foreground: 'd19a66' },
-      { token: 'keyword', foreground: 'c678dd' },
-      { token: 'type', foreground: 'e5c07b' },
-      { token: 'tag', foreground: 'e06c75' },
-      { token: 'attribute.name', foreground: 'd19a66' },
-      { token: 'attribute.value', foreground: '98c379' },
-      { token: 'variable', foreground: 'e06c75' },
-      { token: 'regexp', foreground: '56b6c2' },
+      { token: 'string', foreground: syn.string },
+      { token: 'string.escape', foreground: syn.escape },
+      { token: 'number', foreground: syn.number },
+      { token: 'keyword', foreground: syn.keyword },
+      { token: 'type', foreground: syn.type },
+      { token: 'tag', foreground: syn.tag },
+      { token: 'attribute.name', foreground: syn.number },
+      { token: 'attribute.value', foreground: syn.string },
+      { token: 'variable', foreground: syn.tag },
+      { token: 'regexp', foreground: syn.escape },
       { token: 'delimiter', foreground: h(text2) },
       // Claves de JSON, YAML e INI, como .tok-key
-      { token: 'string.key.json', foreground: '61afef' },
-      { token: 'type.yaml', foreground: '61afef' },
-      { token: 'attribute.name.ini', foreground: '61afef' },
-      { token: 'predefined', foreground: '61afef' }
+      { token: 'string.key.json', foreground: syn.key },
+      { token: 'type.yaml', foreground: syn.key },
+      { token: 'attribute.name.ini', foreground: syn.key },
+      { token: 'predefined', foreground: syn.key }
     ],
     colors: {
       'editor.background': card,
@@ -198,9 +217,9 @@ function define(name: string, pal: Palette): void {
       'menu.separatorBackground': border,
       'quickInput.background': card2,
       'quickInputList.focusBackground': selected,
-      'scrollbarSlider.background': '#ffffff14',
-      'scrollbarSlider.hoverBackground': '#ffffff24',
-      'scrollbarSlider.activeBackground': '#ffffff30',
+      'scrollbarSlider.background': slider + '14',
+      'scrollbarSlider.hoverBackground': slider + '24',
+      'scrollbarSlider.activeBackground': slider + '30',
       'editorStickyScroll.background': card2,
       'editorStickyScrollHover.background': selected,
       'diffEditor.insertedTextBackground': ok + '26',

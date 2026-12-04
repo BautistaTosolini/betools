@@ -1353,6 +1353,28 @@ test.describe('Theme', () => {
     await expect(html()).toHaveClass(/theme-industrial/)
     await expect.poll(() => JSON.parse(readFileSync(userData(ctx), 'utf8')).theme).toBe('industrial')
   })
+  test('Industrial light applies at once, keeps the terminal dark and persists', async () => {
+    ctx = await launch()
+    let p = ctx.page
+    const html = () => p.locator('html')
+    await p.getByTestId('open-settings').click()
+    await p.getByTestId('theme-industrial-light').click()
+    await expect(html()).toHaveClass(/theme-industrial/)
+    await expect(html()).toHaveClass(/theme-light/)
+    expect(await p.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(244, 243, 239)')
+    await expect.poll(() => JSON.parse(readFileSync(userData(ctx), 'utf8')).theme).toBe('industrial-light')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'light-settings.png') })
+    await p.keyboard.press('Escape')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'light-rendered.png') })
+    await p.locator('.tabbar .tab', { hasText: 'Terminal' }).click()
+    const termBg = await p.locator('.terminal-wrap:visible .xterm-viewport').evaluate((el) => getComputedStyle(el).backgroundColor)
+    expect(termBg).toBe('rgb(27, 27, 25)')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'light-terminal.png') })
+    ctx = await restartApp(ctx)
+    p = ctx.page
+    await expect(html()).toHaveClass(/theme-light/)
+  })
+
   test('Settings turn parts of the usage bar off, hide it when all are off, and remember it', async () => {
     ctx = await launch()
     let p = ctx.page

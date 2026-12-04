@@ -10,6 +10,7 @@ import '@fontsource/ibm-plex-mono/600.css'
 import './styles.css'
 import './theme.css'
 import './theme-industrial.css'
+import './theme-industrial-light.css'
 import { initTheme } from './theme'
 import { App } from './App'
 

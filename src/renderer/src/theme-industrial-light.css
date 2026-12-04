@@ -1,0 +1,81 @@
+/* Industrial light: Industrial dark's look (IBM Plex, hairline rules, small radii, signal orange for live things)
+   on warm paper. It is applied on top of theme-industrial.css (html.theme-industrial.theme-light), so here go only
+   the colors: the palette variables, plus the few rules of the dark themes that use a fixed dark color.
+   The Terminal and CLI tabs stay dark: Claude Code draws its screen for a dark terminal by default, and its colors
+   lose contrast on a light background. */
+
+html.theme-industrial.theme-light {
+  color-scheme: light;
+  --page: #f4f3ef;
+  --card: #fbfaf7;
+  --card-2: #ffffff;
+  --hover: #efeee9;
+  --selected: #e6e4dd;
+  --border: #dddbd3;
+  --divider: #e4e2db;
+  --text: #1c1c1a;
+  --text-2: #4a4944;
+  --muted: #7a786f;
+  --link: #2f6db5;
+  --act-search: #7a786f;
+  --btn-border: #d3d1c8;
+  --btn-hover: #b9b7ad;
+  --primary-bg: #1c1c1a;
+  --primary-text: #fbfaf7;
+  --sig: #d9591f;
+  --waiting: #b7861b;
+  --done: #4f8a2b;
+  --ok: #4f8a2b;
+  --danger: #c8443b;
+  --faint: #9a978d;
+  --faint-b: #8a877e;
+  --faint-c: #b3b0a6;
+  --edge-a: #b3b0a6;
+  --edge-b: #9a978d;
+  --edge-c: #d3d1c8;
+  --edge-hi: #b9b7ad;
+  --inset: #f0efea;
+  --track: #e4e2db;
+  --check-a: #e6e4dd;
+  --scroll: #cfcdc4;
+  --tui-bg: #f0efea;
+  --raised-hover: #f5f4f0;
+  /* Dark terminal, see above */
+  --term-bg: #1b1b19;
+  --term-fg: #ecebe6;
+  --term-sel: rgba(134, 171, 217, 0.3);
+}
+
+/* Fixed dark colors of the dark themes, at the same specificity so these replace them */
+:where(html.theme-industrial.theme-light) button.primary:hover { background: #000; color: var(--primary-text); }
+:where(html.theme-industrial.theme-light) kbd { border-color: var(--btn-border); border-bottom-color: #c9c7be; background: var(--card-2); }
+
+html.theme-industrial.theme-light {
+  * { scrollbar-color: var(--scroll) transparent; }
+  .terminal-wrap, .terminal { background: var(--term-bg); }
+  /* Ticket keys: the folder color darkened instead of lightened, so they read on paper */
+  .ticket { color: color-mix(in srgb, var(--fc) 65%, black); background: color-mix(in srgb, var(--fc) 12%, transparent); }
+  .md { color: var(--text); }
+  .md tr:nth-child(even) td { background: rgba(0, 0, 0, 0.025); }
+  .menu, .slash-pop, .find-bar { box-shadow: 0 0 0 1px var(--btn-border), 0 8px 24px rgba(40, 36, 28, 0.12); }
+  .modal { box-shadow: 0 16px 48px rgba(40, 36, 28, 0.18); }
+  .modal-backdrop { background: rgba(40, 36, 28, 0.28); }
+  .composer { box-shadow: inset 0 0 0 1px var(--border), 0 2px 0 #e4e2db; }
+  .composer:focus-within { box-shadow: inset 0 0 0 1px var(--btn-hover), 0 2px 0 #e4e2db; }
+  .composer.with-menu { box-shadow: inset 0 0 0 1px var(--border), 0 2px 0 #e4e2db; }
+  .pill.working { background: rgba(217, 89, 31, 0.1); }
+  .activity { background: rgba(217, 89, 31, 0.05); box-shadow: inset 0 0 0 1px rgba(217, 89, 31, 0.25); }
+  .file-row.live { background: rgba(217, 89, 31, 0.09); }
+  .toast { background: #fbe9e7; color: var(--text); }
+  .folder-dot, .badge { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
+  .img-stage { background-color: #f7f6f2; }
+  .file-row.s-M .file-name, .file-changes .letter { color: #9a6a00; }
+  .tool-diff .del { color: #b4302a; }
+  .tool-diff .add { color: #2e7d32; }
+  /* Syntax colors in Rendered (One Light, like the code editor) */
+  .tok-comment { color: #9a978d; }
+  .tok-string { color: #50a14f; }
+  .tok-number { color: #986801; }
+  .tok-keyword { color: #a626a4; }
+  .tok-key { color: #4078f2; }
+}

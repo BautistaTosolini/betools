@@ -160,6 +160,8 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
 
 // Colors forced on HTML previews, so they blend with the current app theme.
 function previewColors(): { bg: string; fg: string; border: string; link: string; head: string } {
+  if (currentTheme() === 'industrial-light')
+    return { bg: '#fbfaf7', fg: '#1c1c1a', border: '#d3d1c8', link: '#2f6db5', head: '#efeee9' }
   if (currentTheme() === 'industrial')
     return { bg: '#141413', fg: '#ecebe6', border: '#34332f', link: '#86abd9', head: '#232321' }
   return { bg: '#0f0f11', fg: '#e9ebed', border: '#414141', link: '#42b4ff', head: '#242424' }

@@ -5,6 +5,7 @@ import { useEscapeClose } from '../use-escape-close'
 
 const THEMES: { key: Theme; label: string }[] = [
   { key: 'industrial', label: 'Industrial dark' },
+  { key: 'industrial-light', label: 'Industrial light' },
   { key: 'classic', label: 'Classic' }
 ]
 
