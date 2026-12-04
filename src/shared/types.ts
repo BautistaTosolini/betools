@@ -80,6 +80,10 @@ export interface Settings {
   remoteControl: boolean
   // Visual theme: 'industrial' (default, warm charcoal dark) or 'classic' (the look before 0.24).
   theme: Theme
+  // Parts of the usage bar under the message box. With all three off the bar is hidden.
+  usageSession: boolean
+  usageLimits: boolean
+  usageToday: boolean
 }
 
 export interface DiscoveredSession {

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { Folder, HandoffState, Session, SessionStatus } from '../../../shared/types'
 import { basePathFor, NO_FOLDER_COLOR, sessionLabel, textOn, type Group } from '../grouping'
-import { SettingsMenu } from './SettingsMenu'
 import { Kebab } from './Kebab'
 
 interface Props {
@@ -24,6 +23,7 @@ interface Props {
   focused: Folder | null
   onFocus(folder: Folder | null): void
   onCollapse(): void
+  onSettings(): void
   onMoveFolder(folder: Folder, delta: -1 | 1): void
   onDeleteFolder(folder: Folder): void
   onFolderEnv(folder: Folder): void
@@ -93,9 +93,9 @@ export function Sidebar(props: Props) {
           <button className="btn-sm ghost" onClick={() => props.onNew()} title="New session outside a folder (Ctrl+Shift+N)">
             New session
           </button>
-          <Kebab title="Settings">
-            <SettingsMenu />
-          </Kebab>
+          <button className="icon-btn" title="Settings" aria-label="Settings" onClick={props.onSettings}>
+            ⚙
+          </button>
           <button className="icon-btn" title="Collapse panel" onClick={props.onCollapse}>
             «
           </button>

@@ -10,6 +10,8 @@ import { Kebab, type KebabItem } from './components/Kebab'
 import { SessionTools } from './components/SessionTools'
 import { Rail } from './components/Rail'
 import { UsageBar } from './components/UsageBar'
+import { SettingsDialog } from './components/SettingsDialog'
+import { useSettings } from './settings'
 import { ConversationView } from './components/ConversationView'
 import { ZoomControl } from './components/ZoomControl'
 import { DocView, dropDraft } from './components/DocView'
@@ -103,6 +105,8 @@ const RAIL_W = 44
 export function App() {
   const [sessions, setSessions] = useState<Session[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [showSettings, setShowSettings] = useState(false)
+  const settings = useSettings()
   const [status, setStatus] = useState<Record<string, SessionStatus>>({})
   const [folders, setFolders] = useState<Folder[]>([])
   const [titles, setTitles] = useState<Record<string, string | null>>({})
@@ -486,6 +490,9 @@ export function App() {
         {waitingCount > 0 && <span className="pill waiting">{waitingCount} need input</span>}
         <div className="page-actions">
           <ZoomControl />
+          <button className="ghost" data-testid="open-settings" onClick={() => setShowSettings(true)} title="Settings">
+            Settings
+          </button>
           <button className="ghost" onClick={() => setShowImport(true)}>Import session</button>
           <button className="ghost" onClick={() => setFolderEdit(null)}>
             <span className="plus">+</span> New folder
@@ -515,6 +522,7 @@ export function App() {
             focused={focused}
             onFocus={(f) => setFocusId(f?.id ?? null)}
             onCollapse={() => setLeftOpen(false)}
+            onSettings={() => setShowSettings(true)}
             onMoveFolder={async (f, d) => {
               await api.moveFolder(f.id, d)
               await refresh()
@@ -703,9 +711,14 @@ export function App() {
             )}
           </div>
           {/* Uso de Claude al pie de la columna de la sesión, debajo de la caja de mensaje. */}
-          <footer className="usage-footer">
-            <UsageBar sessionId={selectedId} />
-          </footer>
+          {settings && (settings.usageSession || settings.usageLimits || settings.usageToday) && (
+            <footer className="usage-footer">
+              <UsageBar
+                sessionId={selectedId}
+                show={{ session: settings.usageSession, limits: settings.usageLimits, today: settings.usageToday }}
+              />
+            </footer>
+          )}
         </main>
         {rightOpen ? (
           <Resizer
@@ -804,6 +817,7 @@ export function App() {
         />
       )}
       {envFor && <EnvDialog {...envFor} onClose={() => setEnvFor(null)} />}
+      {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} />}
       {folderEdit !== undefined && (
         <FolderDialog
           folder={folderEdit ?? undefined}

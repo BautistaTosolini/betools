@@ -8,6 +8,12 @@ no tag or release.
 
 ## [Unreleased]
 
+### Added
+
+- Settings panel, opened from the Settings button in the header or the gear in the sessions panel: theme, which
+  parts of the usage bar to show (model and context, plan limits, tokens today; all off hides the bar) and the
+  general options that were in the sessions panel menu.
+
 ### Changed
 
 - The usage bar (model, context, 5-hour and weekly limits, tokens today) moved from the window header to the

@@ -15,7 +15,10 @@ function resetLabel(sec: number | null): string {
   if (!sec) return ''
   const d = new Date(sec * 1000)
   const now = new Date()
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const time = d.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit'
+  })
   if (d.toDateString() === now.toDateString()) return `↻ ${time}`
   return `↻ ${d.toLocaleDateString('en-US', { weekday: 'short' })} ${time}`
 }
@@ -44,7 +47,13 @@ function windowMeter(label: string, w: PlanWindow | null | undefined, stale: boo
   return <Meter label={label} pct={w?.pct ?? null} title={title} sub={reset} />
 }
 
-export function UsageBar({ sessionId }: { sessionId: string | null }) {
+export function UsageBar({
+  sessionId,
+  show = { session: true, limits: true, today: true }
+}: {
+  sessionId: string | null
+  show?: { session: boolean; limits: boolean; today: boolean }
+}) {
   const [meta, setMeta] = useState<Record<string, SessionMeta>>({})
   const [limits, setLimits] = useState<PlanLimits | null>(null)
   const [daily, setDaily] = useState<DailyTokens | null>(null)
@@ -78,7 +87,7 @@ export function UsageBar({ sessionId }: { sessionId: string | null }) {
   return (
     <div className="usage-bar">
       {/* Tres grupos: la sesión elegida, los límites del plan y el total del día. */}
-      {sessionId && (
+      {show.session && sessionId && (
         <div className="usage-group">
           <div className="usage-model" title="Model used by the selected session">
             {m?.model ?? '—'}
@@ -90,26 +99,30 @@ export function UsageBar({ sessionId }: { sessionId: string | null }) {
           />
         </div>
       )}
-      <div className="usage-group">
-        {windowMeter('5h', fresh(limits?.fiveHour), stale, '5-hour')}
-        {windowMeter('Week', fresh(limits?.sevenDay), stale, 'Weekly')}
-      </div>
-      <div
-        className="usage-today"
-        title={
-          daily
-            ? `Tokens today across all Claude Code sessions (${daily.messages} replies)\n` +
-              `Input: ${daily.input.toLocaleString('en-US')}\n` +
-              `Output: ${daily.output.toLocaleString('en-US')}\n` +
-              `Cache write: ${daily.cacheWrite.toLocaleString('en-US')}\n` +
-              `Cache read: ${daily.cacheRead.toLocaleString('en-US')}`
-            : ''
-        }
-      >
-        <span className="meter-label">Today</span>
-        <strong>{daily ? compact(daily.total) : '—'}</strong>
-        <span className="meter-sub">tokens</span>
-      </div>
+      {show.limits && (
+        <div className="usage-group">
+          {windowMeter('5h', fresh(limits?.fiveHour), stale, '5-hour')}
+          {windowMeter('Week', fresh(limits?.sevenDay), stale, 'Weekly')}
+        </div>
+      )}
+      {show.today && (
+        <div
+          className="usage-today"
+          title={
+            daily
+              ? `Tokens today across all Claude Code sessions (${daily.messages} replies)\n` +
+                `Input: ${daily.input.toLocaleString('en-US')}\n` +
+                `Output: ${daily.output.toLocaleString('en-US')}\n` +
+                `Cache write: ${daily.cacheWrite.toLocaleString('en-US')}\n` +
+                `Cache read: ${daily.cacheRead.toLocaleString('en-US')}`
+              : ''
+          }
+        >
+          <span className="meter-label">Today</span>
+          <strong>{daily ? compact(daily.total) : '—'}</strong>
+          <span className="meter-sub">tokens</span>
+        </div>
+      )}
     </div>
   )
 }

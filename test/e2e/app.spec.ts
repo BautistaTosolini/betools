@@ -566,9 +566,6 @@ test('the ⋮ menus of the sidebar open whole, inside the window', async () => {
     })
     expect(corners).toEqual([true, true, true, true])
   }
-  await p.locator('.sidebar header .kebab > button').click()
-  await inside()
-  await p.keyboard.press('Escape')
   await p.locator('.group-header').first().hover()
   await p.locator('.folder-actions .kebab > button').first().click()
   await inside()
@@ -1335,7 +1332,7 @@ test.describe('Theme', () => {
         return [...document.fonts].filter((f) => /IBM Plex (Sans|Mono)/.test(f.family) && f.status === 'loaded').length
       }))
       .toBeGreaterThanOrEqual(2)
-    await p.locator('.sidebar .kebab button[title="Settings"]').click()
+    await p.getByTestId('open-settings').click()
     await expect(p.getByTestId('theme-industrial')).toHaveAttribute('aria-checked', 'true')
     await p.getByTestId('theme-classic').click()
     await expect(html()).toHaveClass(/theme-classic/)
@@ -1343,16 +1340,44 @@ test.describe('Theme', () => {
     expect(await p.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(10, 10, 11)')
     await expect.poll(() => JSON.parse(readFileSync(userData(ctx), 'utf8')).theme).toBe('classic')
     await p.keyboard.press('Escape')
+    await expect(p.locator('.settings-dialog')).toHaveCount(0)
     // Restart: Classic stays.
     ctx = await restartApp(ctx)
     p = ctx.page
     await expect(html()).toHaveClass(/theme-classic/)
-    await p.locator('.sidebar .kebab button[title="Settings"]').click()
+    // The same panel opens from the gear in the sessions panel.
+    await p.locator('.sidebar button[title="Settings"]').click()
     await expect(p.getByTestId('theme-classic')).toHaveAttribute('aria-checked', 'true')
     // Back to Industrial dark.
     await p.getByTestId('theme-industrial').click()
     await expect(html()).toHaveClass(/theme-industrial/)
     await expect.poll(() => JSON.parse(readFileSync(userData(ctx), 'utf8')).theme).toBe('industrial')
+  })
+  test('Settings turn parts of the usage bar off, hide it when all are off, and remember it', async () => {
+    ctx = await launch()
+    let p = ctx.page
+    const bar = () => p.locator('.usage-footer')
+    await expect(bar().locator('.usage-today')).toBeVisible()
+    await expect(bar().locator('.meter-label', { hasText: '5h' })).toBeVisible()
+    await p.getByTestId('open-settings').click()
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'settings-dialog.png') })
+    await p.getByTestId('setting-usageToday').uncheck()
+    await expect(bar().locator('.usage-today')).toHaveCount(0)
+    await expect(bar().locator('.meter-label', { hasText: '5h' })).toBeVisible()
+    await p.getByTestId('setting-usageLimits').uncheck()
+    await p.getByTestId('setting-usageSession').uncheck()
+    await expect(bar()).toHaveCount(0)
+    await expect.poll(() => JSON.parse(readFileSync(userData(ctx), 'utf8')).usageToday).toBe(false)
+    await p.getByTestId('setting-usageLimits').check()
+    await expect(bar().locator('.meter-label', { hasText: '5h' })).toBeVisible()
+    await p.locator('.settings-dialog button', { hasText: 'Done' }).click()
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'settings-limits-only.png') })
+    await expect(p.locator('.settings-dialog')).toHaveCount(0)
+    ctx = await restartApp(ctx)
+    p = ctx.page
+    await expect(bar().locator('.meter-label', { hasText: '5h' })).toBeVisible()
+    await expect(bar().locator('.usage-today')).toHaveCount(0)
+    await expect(bar().locator('.usage-model')).toHaveCount(0)
   })
 })
 
