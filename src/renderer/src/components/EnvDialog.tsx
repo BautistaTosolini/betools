@@ -1,4 +1,5 @@
 import { ask } from './ConfirmDialog'
+import { useEscapeClose } from '../use-escape-close'
 import { useEffect, useState } from 'react'
 import type { EnvScope, EnvVarMeta } from '../../../shared/types'
 import { EnvEditor } from './EnvEditor'
@@ -40,6 +41,8 @@ export function EnvDialog({ title, scope, sessionId, children, onClose }: Props)
     setDirty(false)
     onClose()
   }
+
+  useEscapeClose(true, onClose)
 
   return (
     <div className="modal-backdrop" onClick={onClose}>

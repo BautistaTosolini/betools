@@ -367,8 +367,7 @@ select {
 code { background: var(--card-2); padding: 0 4px; }
 
 /* Usage bar (header): model, context, plan limits, today's tokens */
-.usage-slot { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; min-width: 0; }
-.usage-slot > * { pointer-events: auto; }
+.usage-footer { flex: none; display: flex; align-items: center; justify-content: center; height: 30px; padding: 0 14px; border-top: 1px solid var(--divider, var(--border)); min-width: 0; overflow: hidden; }
 .usage-bar { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted); min-width: 0; flex-wrap: nowrap; overflow: hidden; }
 .page-sub, .page-actions button { white-space: nowrap; }
 @media (max-width: 1400px) { .meter-sub { display: none; } }

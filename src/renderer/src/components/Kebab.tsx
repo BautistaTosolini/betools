@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEscapeClose } from "../use-escape-close";
 
 export interface KebabItem {
   label: string;
@@ -15,6 +16,7 @@ export function Kebab({
   title = "More actions",
   label,
   btnClass,
+  up: preferUp,
 }: {
   items?: KebabItem[];
   children?: ReactNode;
@@ -23,6 +25,8 @@ export function Kebab({
   label?: ReactNode;
   // Clase del botón cuando tiene label (por defecto, btn-sm).
   btnClass?: string;
+  // Abrir hacia arriba siempre que entre (botones al pie de la ventana, como los del composer).
+  up?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<CSSProperties | null>(null);
@@ -46,7 +50,7 @@ export function Kebab({
       const left = Math.max(M, Math.min(btn.right - w, vw - M - w));
       const below = vh - btn.bottom - M;
       const above = btn.top - M;
-      const up = h > below && above > below;
+      const up = preferUp ? h <= above || above > below : h > below && above > below;
       const room = up ? above : below;
       setPos({
         position: "fixed",
@@ -69,21 +73,14 @@ export function Kebab({
 
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent | KeyboardEvent) => {
-      if (
-        e instanceof KeyboardEvent
-          ? e.key === "Escape"
-          : !ref.current?.contains(e.target as Node)
-      )
-        setOpen(false);
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
     window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", close);
-    };
+    return () => window.removeEventListener("mousedown", close);
   }, [open]);
+  // Esc cierra el menú y no llega a Claude (no lo interrumpe).
+  useEscapeClose(open, () => setOpen(false));
 
   return (
     <div className="kebab" ref={ref}>

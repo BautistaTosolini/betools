@@ -62,6 +62,7 @@ export function SessionTools({ variant, sessionId, refreshKey, commandItems, onV
       <Kebab
         title={cmdTitle}
         btnClass="chip-btn"
+        up
         label={
           <>
             <PromptIcon />

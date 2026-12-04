@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Versions without a link were built locally and have
 no tag or release.
 
+## [Unreleased]
+
+### Changed
+
+- The usage bar (model, context, 5-hour and weekly limits, tokens today) moved from the window header to the
+  bottom of the session column, under the message box.
+
+### Fixed
+
+- The Commands menu in the message box opens upwards, so the system taskbar no longer covers it.
+- Esc with the Commands menu or the Variables or Commands dialog open closes it instead of interrupting Claude,
+  in Rendered and in the Terminal tab.
+
 ## [0.24.1] - 2026-12-03
 
 ### Changed

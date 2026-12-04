@@ -252,6 +252,32 @@ test.describe('Rendered: live work', () => {
     await expect.poll(() => events(ctx).some((e) => e.ev === 'input' && e.data === '\x1b')).toBe(true)
     await expect(ctx.page.locator('.msg.summary', { hasText: 'Interrupted by user' })).toBeVisible()
   })
+  test('Esc with the Commands menu or the Variables dialog open closes it and does not interrupt Claude', async () => {
+    ctx = await launch({ folderCommands: [{ id: 'c1', name: 'Login', command: 'aws sso login' }] })
+    const p = ctx.page
+    const escSent = () => events(ctx).some((e) => e.ev === 'input' && e.data === '\x1b')
+    await prompt(ctx, 'work')
+    await expect(p.locator('.activity-label')).toHaveText('Pondering…')
+    await p.locator('.composer-tools .kebab > button').click()
+    await expect(p.locator('.composer-tools .kebab .menu')).toBeVisible()
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.composer-tools .kebab .menu')).toHaveCount(0)
+    await p.locator('.composer-tools [data-testid="tools-variables"]').click()
+    await expect(p.locator('.modal')).toBeVisible()
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.modal')).toHaveCount(0)
+    await p.waitForTimeout(300)
+    expect(escSent()).toBe(false)
+    // In the Terminal tab too: the icon menu closes and the key does not reach Claude.
+    await p.locator('.tabbar .tab', { hasText: 'Terminal' }).click()
+    await p.locator('.tb-icons .kebab > button').click()
+    await expect(p.locator('.tb-icons .kebab .menu')).toBeVisible()
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.tb-icons .kebab .menu')).toHaveCount(0)
+    await p.waitForTimeout(300)
+    expect(escSent()).toBe(false)
+    // With nothing open, Esc still interrupts: see 'Esc interrupts Claude from Rendered'.
+  })
 })
 
 test.describe('Rendered: dialogs', () => {
@@ -977,6 +1003,10 @@ test.describe('Saved commands', () => {
     const p = ctx.page
     await p.locator('.composer-tools .kebab button', { hasText: 'Commands' }).click()
     await expect(p.locator('.menu .menu-heading')).toHaveText(['Client', 'Global'])
+    // Al pie de la ventana el menú se abre hacia arriba: abajo lo puede tapar la barra de tareas.
+    const btnBox = await p.locator('.composer-tools .kebab > button').boundingBox()
+    const menuBox = await p.locator('.composer-tools .kebab .menu').boundingBox()
+    expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(btnBox!.y)
     // El atajo Ctrl+1…9 ya no se muestra al lado de cada sesión.
     await expect(p.locator('.sidebar .shortcut')).toHaveCount(0)
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'commands-menu.png') })

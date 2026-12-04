@@ -736,7 +736,7 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
       if (!k.visible || e.ctrlKey || e.altKey || e.metaKey) return
       const t = e.target as HTMLElement | null
       const inChat = !t || t === document.body || t === ref.current || !!t.closest?.('.conversation-wrap')
-      const blocked = !inChat || !!document.querySelector('[role="dialog"], .modal, .dialog')
+      const blocked = !inChat || !!document.querySelector('[role="dialog"], .modal, .dialog, .kebab .menu')
       if (e.key === 'Tab' && e.shiftKey) {
         if (blocked || k.menu || t === ref.current) return
         // Un botón o link de la conversación con foco: Shift+Tab es del modo, no para mover el foco.

@@ -484,11 +484,6 @@ export function App() {
         </div>
         {workingCount > 0 && <span className="pill working">{workingCount} working</span>}
         {waitingCount > 0 && <span className="pill waiting">{waitingCount} need input</span>}
-        {/* Centrada sobre la columna de la terminal (mismos anchos que la grilla, +1 px del separador); con mínimos
-            para no pisar el nombre ni los botones cuando un panel está cerrado o angosto. */}
-        <div className="usage-slot" style={{ left: Math.max((leftOpen ? leftW : RAIL_W) + 1, 200), right: Math.max((rightOpen ? rightW : RAIL_W) + 1, 250) }}>
-          <UsageBar sessionId={selectedId} />
-        </div>
         <div className="page-actions">
           <ZoomControl />
           <button className="ghost" onClick={() => setShowImport(true)}>Import session</button>
@@ -707,6 +702,10 @@ export function App() {
               </div>
             )}
           </div>
+          {/* Uso de Claude al pie de la columna de la sesión, debajo de la caja de mensaje. */}
+          <footer className="usage-footer">
+            <UsageBar sessionId={selectedId} />
+          </footer>
         </main>
         {rightOpen ? (
           <Resizer

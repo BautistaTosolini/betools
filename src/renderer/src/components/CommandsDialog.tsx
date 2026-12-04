@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useEscapeClose } from '../use-escape-close'
 import type { Folder, SavedCommand } from '../../../shared/types'
 
 interface Props {
@@ -96,6 +97,8 @@ export function CommandsDialog({ folder, folders, global, onSaved, onClose }: Pr
       </button>
     </section>
   )
+
+  useEscapeClose(true, onClose)
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
