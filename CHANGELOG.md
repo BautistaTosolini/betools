@@ -23,6 +23,9 @@ no tag or release.
 
 ### Fixed
 
+- Accessibility pass: secondary text (labels, paths, counters, times) and, in Industrial light, the orange, amber,
+  green and red text colors now meet WCAG AA contrast (4.5:1); keyboard focus shows a consistent blue ring; with
+  the system's reduced-motion setting the live pulses stop.
 - The Commands menu in the message box opens upwards, so the system taskbar no longer covers it.
 - Esc with the Commands menu or the Variables or Commands dialog open closes it instead of interrupting Claude,
   in Rendered and in the Terminal tab.

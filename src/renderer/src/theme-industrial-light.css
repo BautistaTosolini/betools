@@ -15,20 +15,20 @@ html.theme-industrial.theme-light {
   --divider: #e4e2db;
   --text: #1c1c1a;
   --text-2: #4a4944;
-  --muted: #7a786f;
+  --muted: #706e66; /* 4.6:1 on white (WCAG AA); was #7a786f */
   --link: #2f6db5;
-  --act-search: #7a786f;
+  --act-search: #706e66;
   --btn-border: #d3d1c8;
   --btn-hover: #b9b7ad;
   --primary-bg: #1c1c1a;
   --primary-text: #fbfaf7;
-  --sig: #d9591f;
-  --waiting: #b7861b;
-  --done: #4f8a2b;
-  --ok: #4f8a2b;
-  --danger: #c8443b;
-  --faint: #9a978d;
-  --faint-b: #8a877e;
+  --sig: #bb4d1b; /* text colors below reach 4.5:1 on paper */
+  --waiting: #8f6915;
+  --done: #477c27;
+  --ok: #477c27;
+  --danger: #c54037;
+  --faint: #726f65;
+  --faint-b: #706e66;
   --faint-c: #b3b0a6;
   --edge-a: #b3b0a6;
   --edge-b: #9a978d;

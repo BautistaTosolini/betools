@@ -12,9 +12,9 @@ html.theme-industrial {
   --divider: #2c2b28;
   --text: #ecebe6;
   --text-2: #b3b1a9;
-  --muted: #7c7a73;
+  --muted: #8d8b84; /* 4.6:1 on --card-2 (WCAG AA); was #7c7a73 */
   --link: #86abd9;
-  --act-search: #7c7a73;
+  --act-search: #8d8b84;
   --btn-border: #34332f;
   --btn-hover: #4a4944;
   --primary-bg: #ecebe6;
@@ -26,8 +26,8 @@ html.theme-industrial {
   --ok: #93b85e;
   --danger: #ef6b62;
   --radius: 4px;
-  --faint: #6a6862;
-  --faint-b: #7c7a73;
+  --faint: #85837b; /* 4.5:1 on --card; was #6a6862 */
+  --faint-b: #8d8b84;
   --faint-c: #55534d;
   --edge-a: #55534d;
   --edge-b: #6a6862;
@@ -283,4 +283,14 @@ html.theme-industrial {
   .composer-hint { flex: 1 1 0; min-width: 0; line-height: 22px; }
   .composer-hint kbd { padding: 1px 3px; margin: 0 1px; }
   .composer-actions > span[style] { display: none; }
+}
+
+/* Keyboard focus: one visible ring everywhere (WCAG 2.4.7). Mouse clicks don't show it (:focus-visible). */
+:where(html.theme-industrial) :is(button, a, summary, [role='tab'], [role='radio'], [tabindex]):focus-visible {
+  outline: 2px solid var(--link); outline-offset: 1px;
+}
+
+/* Reduced motion: the live pulses stop; the color still says "working" */
+@media (prefers-reduced-motion: reduce) {
+  html.theme-industrial :is(.dot.working, .activity-dot, .tool-state.running, .handoff-dot, .handoff-spin) { animation: none; }
 }

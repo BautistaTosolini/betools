@@ -127,13 +127,13 @@ const PALETTES: Record<Theme, Palette> = {
     comment: '6f7a87'
   },
   industrial: {
-    card: '#141413', card2: '#232321', text: '#ecebe6', text2: '#b3b1a9', muted: '#7c7a73', link: '#86abd9', warn: '#f2703a',
+    card: '#141413', card2: '#232321', text: '#ecebe6', text2: '#b3b1a9', muted: '#8d8b84', link: '#86abd9', warn: '#f2703a',
     ok: '#93b85e', danger: '#ef6b62', border: '#2c2b28', selected: '#2c2c29', hover: '#1b1b19', inset: '#1b1b19', gutter: '#55534d', ws: '#34332f',
-    comment: '7c7a73'
+    comment: '8d8b84'
   },
   'industrial-light': {
-    card: '#fbfaf7', card2: '#ffffff', text: '#1c1c1a', text2: '#4a4944', muted: '#7a786f', link: '#2f6db5', warn: '#d9591f',
-    ok: '#4f8a2b', danger: '#c8443b', border: '#dddbd3', selected: '#e6e4dd', hover: '#f3f2ee', inset: '#f0efea', gutter: '#a8a59b', ws: '#d3d1c8',
+    card: '#fbfaf7', card2: '#ffffff', text: '#1c1c1a', text2: '#4a4944', muted: '#706e66', link: '#2f6db5', warn: '#bb4d1b',
+    ok: '#477c27', danger: '#c54037', border: '#dddbd3', selected: '#e6e4dd', hover: '#f3f2ee', inset: '#f0efea', gutter: '#a8a59b', ws: '#d3d1c8',
     comment: '9a978d', light: true
   }
 }

@@ -1375,6 +1375,60 @@ test.describe('Theme', () => {
     await expect(html()).toHaveClass(/theme-light/)
   })
 
+  test('text colors meet WCAG AA contrast (4.5:1) in Industrial dark and light', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    const ratios = () =>
+      p.evaluate(() => {
+        const css = getComputedStyle(document.documentElement)
+        const hex = (n: string) => css.getPropertyValue(n).trim()
+        const lum = (h: string) => {
+          const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+          return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        }
+        const cr = (a: string, b: string) => {
+          const [x, y] = [lum(hex(a)), lum(hex(b))].sort((m, n) => n - m)
+          return (x + 0.05) / (y + 0.05)
+        }
+        const out: Record<string, number> = {}
+        for (const fg of ['--text', '--text-2', '--muted', '--link', '--sig', '--waiting', '--ok', '--danger'])
+          out[fg] = Math.min(cr(fg, '--page'), cr(fg, '--card'), cr(fg, '--card-2'))
+        out['--faint'] = Math.min(cr('--faint', '--page'), cr('--faint', '--card'))
+        return out
+      })
+    for (const theme of ['industrial', 'industrial-light'] as const) {
+      await p.evaluate((t) => localStorage.setItem('betools.theme', t), theme)
+      await p.reload()
+      await p.waitForSelector('.tabbar')
+      for (const [name, ratio] of Object.entries(await ratios())) expect(ratio, `${theme} ${name}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  test('keyboard focus shows the blue ring; with reduced motion the live pulses stop', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await p.locator('.tabbar .tab', { hasText: 'Terminal' }).focus()
+    await p.keyboard.press('Shift+Tab')
+    await p.keyboard.press('Tab')
+    const ring = await p.evaluate(() => {
+      const el = document.activeElement as HTMLElement
+      const s = getComputedStyle(el)
+      const link = getComputedStyle(document.documentElement).getPropertyValue('--link').trim()
+      return { style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor, link }
+    })
+    expect(ring.style).toBe('solid')
+    // 2px at the app's zoom level (the computed width scales with it)
+    expect(parseFloat(ring.width)).toBeGreaterThan(1.5)
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(ring.link.slice(i, i + 2), 16))
+    expect(ring.color).toBe(`rgb(${r}, ${g}, ${b})`)
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    await prompt(ctx, 'work')
+    await expect(p.locator('.activity-dot')).toBeVisible()
+    expect(await p.locator('.activity-dot').evaluate((el) => getComputedStyle(el).animationName)).toBe('none')
+    await p.emulateMedia({ reducedMotion: 'no-preference' })
+    expect(await p.locator('.activity-dot').evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none')
+  })
+
   test('Settings turn parts of the usage bar off, hide it when all are off, and remember it', async () => {
     ctx = await launch()
     let p = ctx.page
