@@ -302,6 +302,21 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.25.0 — Settings panel, Industrial light, usage bar, accessibility
+
+- Settings live in the main process; `renderer/src/settings.ts` (`useSettings`, `updateSettings`) applies a change
+  optimistically and announces it with a `betools-settings` event, so the usage bar and the dialog update at once.
+  New flags `usageSession`, `usageLimits`, `usageToday`; with all off the usage footer is not rendered.
+- Industrial light = `html.theme-industrial.theme-light`: `theme-industrial-light.css` only overrides palette
+  variables and the few fixed dark colors. Monaco gets a `betools-industrial-light` theme (`vs` base, One Light
+  syntax). Terminal and CLI keep `--term-bg` dark.
+- `useEscapeClose` (capture phase, stops propagation) closes menus and dialogs before Esc reaches Rendered's
+  interrupt handler or xterm; Rendered also treats an open `.kebab .menu` as blocking. `Kebab` takes `up` to prefer
+  opening upwards.
+- Accessibility: `--muted`, `--faint` and the light semantic colors were raised to WCAG AA (4.5:1) on every surface
+  they are used on (e2e computes the ratios from the live CSS variables); `:focus-visible` draws a 2px `--link`
+  outline; `prefers-reduced-motion` stops the live pulses.
+
 ### v0.24.1 — Streaming activity, editor menu, reply fade-in
 
 - Claude Code 2.1.335 removes its activity line ("✻ Leavening… (12s · …)") while the reply text streams, until the

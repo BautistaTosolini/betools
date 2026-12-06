@@ -41,9 +41,9 @@ Each session has three tabs:
 - **Terminal**: a shell in the session folder, with the session variables.
 - **CLI**: the Claude Code TUI as is, for anything else.
 
-**Variables** (the session variables) and **Commands** (saved commands) sit in the footer of the message box in Rendered, left of Image and Send, and as two icon-only buttons at the end of the tab bar in every other tab. The look can be switched in Settings between **Industrial dark** (default) and **Classic**.
+**Variables** (the session variables) and **Commands** (saved commands) sit in the footer of the message box in Rendered, left of Image and Send, and as two icon-only buttons at the end of the tab bar in every other tab. The look can be switched in **Settings** (header button or the gear in the sessions panel) between **Industrial dark** (default), **Industrial light** and **Classic**.
 
-The top bar shows the model, context usage, the plan's 5-hour and weekly limits, and today's tokens.
+Under the message box, a usage bar shows the model, context usage, the plan's 5-hour and weekly limits, and today's tokens; each part can be turned off in Settings.
 
 ### Search with Ctrl+F
 
