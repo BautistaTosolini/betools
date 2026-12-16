@@ -17,6 +17,8 @@ export class SettingsStore {
   constructor() {
     try {
       this.state = { ...DEFAULTS, ...JSON.parse(readFileSync(this.file, 'utf8')) }
+      // A theme that no longer exists (Classic, until 0.27).
+      if (this.state.theme !== 'industrial-light') this.state.theme = 'industrial'
     } catch {
       this.state = { ...DEFAULTS }
     }

@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { clearPaint, findInText, findRanges, paint, scrollToRange } from '../find'
 
@@ -125,8 +126,8 @@ export function FindBar({
       <input
         ref={input}
         value={query}
-        placeholder="Find"
         aria-label="Find"
+        placeholder="Find"
         spellCheck={false}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {
@@ -143,13 +144,13 @@ export function FindBar({
       />
       <span className="find-count">{query ? (count ? `${cur + 1}/${count}` : 'No results') : ''}</span>
       <button className="icon-btn" title="Previous (Shift+Enter)" disabled={!count} onClick={() => step(-1)}>
-        ↑
+        <Icon name="up" />
       </button>
       <button className="icon-btn" title="Next (Enter)" disabled={!count} onClick={() => step(1)}>
-        ↓
+        <Icon name="down" />
       </button>
       <button className="icon-btn" title="Close (Esc)" onClick={close}>
-        ✕
+        <Icon name="close" />
       </button>
     </div>
   )

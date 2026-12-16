@@ -8,6 +8,35 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-16
+
+### Added
+
+- Keyboard: the sessions, the files and the list of sessions to import are walked with the arrows (Home, End, Enter, →
+  and ← to expand and collapse; F2 edits a session's title), and menus with ↑ and ↓. Buttons that only showed under the
+  mouse also show with the keyboard.
+
+### Changed
+
+- The message box and the usage bar adapt to the width of their column: shortcuts that do not fit are left out, Variables
+  and Commands become icons, and reset times and bars go before the numbers. Send no longer ends up out of view.
+- One set of line icons in the whole app, and buttons of at least 24×24.
+- Empty panels say what will be there and, when there is something to do, have the button for it.
+
+### Removed
+
+- The Classic theme. Industrial dark and Industrial light stay; who used Classic gets Industrial dark.
+
+### Fixed
+
+- Dialogs take the focus when they open, Tab stays inside and, when they close, the focus goes back to where it was. New
+  folder closes with Esc right away.
+- Git tab: commits pushed to a URL instead of to the remote no longer stay as "not pushed". Refresh asks the server when
+  there are commits that look unpushed, and when it was not asked, the panel says it goes by the last fetch.
+- Git tab: it updates with commits, pushes and fetches made elsewhere, such as the Terminal tab, and a slow reading no
+  longer replaces a newer one.
+- Ticket and folder tags read with any folder color in both themes, and the orange text in Industrial light.
+
 ## [0.27.0] - 2026-12-16
 
 ### Added
@@ -647,7 +676,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/BautistaTosolini/betools/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/BautistaTosolini/betools/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/BautistaTosolini/betools/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/BautistaTosolini/betools/compare/v0.24.1...v0.25.0

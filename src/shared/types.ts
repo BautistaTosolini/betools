@@ -77,7 +77,7 @@ export type LoginStep =
   | { step: 'waiting'; url: string }
   | { step: 'error'; message: string }
 
-export type Theme = 'industrial' | 'industrial-light' | 'classic'
+export type Theme = 'industrial' | 'industrial-light'
 
 export interface Settings {
   closeToTray: boolean
@@ -86,8 +86,7 @@ export interface Settings {
   eagerStart: boolean
   // Lanzar cada sesión (nueva o retomada) con --remote-control para manejarla desde claude.ai / el teléfono.
   remoteControl: boolean
-  // Visual theme: 'industrial' (default, warm charcoal dark), 'industrial-light' (the same look on warm paper) or
-  // 'classic' (the look before 0.24).
+  // Visual theme: 'industrial' (default, warm charcoal dark), 'industrial-light' (the same look on warm paper).
   theme: Theme
   // Parts of the usage bar under the message box. With all three off the bar is hidden.
   usageSession: boolean
@@ -232,6 +231,8 @@ export interface GitRepo {
   branch: string
   base: string // '' when the branch is the base itself
   web: string | null
+  // Whether "not pushed" was checked with the server (or there is none), and not only with the last fetch.
+  unpushedSure: boolean
   branchUrl: string | null // null until the branch is pushed
   compareUrl: string | null
   add: number // of the branch against its base, with what is not committed yet

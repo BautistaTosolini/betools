@@ -1,3 +1,4 @@
+import { Modal } from './Modal'
 import { useState } from 'react'
 import type { Session } from '../../../shared/types'
 
@@ -28,11 +29,14 @@ export function HandoffDialog({ session, tickets, summary, busy, onClose }: Prop
   }
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal handoff" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+    <Modal
+      title=""
+      className="handoff"
+      onClose={onClose}
+      head={(id) => (
         <div className="handoff-head">
           <span className="menu-badge">Handoff</span>
-          <h2>Continue in a new session</h2>
+          <h2 id={id}>Continue in a new session</h2>
           <div className="handoff-from">
             <span className="muted">from</span>
             {tickets.map((k) => (
@@ -43,7 +47,8 @@ export function HandoffDialog({ session, tickets, summary, busy, onClose }: Prop
             <span className="handoff-from-name">{summary}</span>
           </div>
         </div>
-
+      )}
+    >
         <ol className="handoff-steps">
           <li>
             <b>1</b> This session writes a handoff with only what the new one needs
@@ -96,7 +101,6 @@ export function HandoffDialog({ session, tickets, summary, busy, onClose }: Prop
             {busy ? 'Queue handoff' : 'Hand off'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

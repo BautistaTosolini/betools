@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import type { Session, SessionStatus } from '../../../shared/types'
 import { folderFor, NO_FOLDER_COLOR, sessionLabel } from '../grouping'
 import type { Folder } from '../../../shared/types'
@@ -21,7 +22,7 @@ export function Rail({ side, label, onOpen, sessions = [], folders = [], selecte
   return (
     <aside className={`card rail ${side}`}>
       <button className="icon-btn rail-open" title={`Show ${label.toLowerCase()}`} onClick={onOpen}>
-        {side === 'left' ? '»' : '«'}
+        <Icon name={side === 'left' ? 'right' : 'left'} />
       </button>
       <div className="rail-items">
         {sessions.map((s) => {

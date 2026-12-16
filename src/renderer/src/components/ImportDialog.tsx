@@ -1,3 +1,5 @@
+import { treeFocus, treeKeyDown } from '../tree-keys'
+import { Modal } from './Modal'
 import { useEffect, useMemo, useState } from 'react'
 import type { DiscoveredSession } from '../../../shared/types'
 
@@ -33,20 +35,21 @@ export function ImportDialog({ onImport, onCancel }: Props) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
-      <div className="modal wide" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-        <h2>Import an existing session</h2>
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title or folder…" />
+    <Modal title="Import an existing session" className="wide" onClose={onCancel}>
+        <input autoFocus aria-label="Search sessions" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by title or folder…" />
         <p className="muted small">
           If the session is still open in another terminal, close it there first: two processes on the same session write
           to the same history.
         </p>
         {error && <p className="error">{error}</p>}
-        <ul className="import-list">
+        <ul className="import-list" role="tree" aria-label="Sessions" onKeyDown={treeKeyDown} onFocus={treeFocus}>
           {items === null && <li className="empty">Searching sessions…</li>}
           {items && filtered.length === 0 && <li className="empty">No sessions to import.</li>}
-          {filtered.map((s) => (
+          {filtered.map((s, i) => (
             <li
+              role="treeitem"
+              tabIndex={i ? -1 : 0}
+              aria-disabled={!s.cwdExists}
               key={s.id}
               className={s.cwdExists ? '' : 'disabled'}
               onClick={() => s.cwdExists && pick(s)}
@@ -63,7 +66,6 @@ export function ImportDialog({ onImport, onCancel }: Props) {
         <div className="actions">
           <button onClick={onCancel}>Close</button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

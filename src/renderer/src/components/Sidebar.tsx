@@ -1,3 +1,6 @@
+import { treeFocus, treeKeyDown } from '../tree-keys'
+import { Empty } from './Empty'
+import { Icon } from './Icon'
 import { useState, type DragEvent } from 'react'
 import type { Folder, HandoffState, Session, SessionStatus } from '../../../shared/types'
 import { basePathFor, NO_FOLDER_COLOR, sessionLabel, textOn, type Group } from '../grouping'
@@ -111,6 +114,8 @@ export function Sidebar(props: Props) {
   const dropClass = (kind: Kind, id: string | undefined) =>
     !drag || drag.kind !== kind || !id ? '' : drag.id === id ? 'drag-source' : over?.id === id ? (over.after ? 'drop-after' : 'drop-before') : ''
 
+  // Tab lands on the selected session; if it is not in view, on the first folder.
+  const hasSelected = groups.some((g) => (focused || !g.folder?.collapsed) && g.sessions.some((s) => s.id === selectedId))
   const folderCount = groups.filter((g) => g.folder).length
 
   const commit = (id: string) => {
@@ -127,10 +132,10 @@ export function Sidebar(props: Props) {
           </button>
           <span style={{ flex: 1 }} />
           <button className="icon-btn" title="Edit folder" onClick={() => props.onEditFolder(focused)}>
-            ✎
+            <Icon name="edit" />
           </button>
           <button className="icon-btn" title="Collapse panel" onClick={props.onCollapse}>
-            «
+            <Icon name="left" />
           </button>
           <div className="focus-title">
             <span className="folder-dot big" />
@@ -150,15 +155,15 @@ export function Sidebar(props: Props) {
             New session
           </button>
           <button className="icon-btn" title="Settings" aria-label="Settings" onClick={props.onSettings}>
-            ⚙
+            <Icon name="settings" />
           </button>
           <button className="icon-btn" title="Collapse panel" onClick={props.onCollapse}>
-            «
+            <Icon name="left" />
           </button>
         </header>
       )}
 
-      <div className={`groups ${drag ? 'dragging' : ''}`}>
+      <div className={`groups ${drag ? 'dragging' : ''}`} role="tree" aria-label="Sessions" onKeyDown={treeKeyDown} onFocus={treeFocus}>
         {groups.map(({ folder, sessions }, gi) => {
           const color = folder?.color ?? NO_FOLDER_COLOR
           const collapsed = !focused && !!folder?.collapsed
@@ -170,8 +175,15 @@ export function Sidebar(props: Props) {
               style={{ ['--fc' as string]: color }}
               {...(folder ? target('folders', folder.id, 'folders') : {})}
             >
-              {!focused && <div className="group-header" {...(folder ? source('folders', folder.id, 'folders') : {})} onClick={() => folder && props.onToggleFolder(folder)} title={folder ? folder.path : undefined}>
-                <span className="caret">{folder ? (collapsed ? '▸' : '▾') : ''}</span>
+              {!focused && <div
+                className="group-header"
+                role="treeitem"
+                aria-level={1}
+                aria-label={`${folder?.name ?? 'No folder'}, ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}`}
+                aria-expanded={folder ? !collapsed : undefined}
+                tabIndex={!hasSelected && gi === 0 ? 0 : -1}
+                {...(folder ? source('folders', folder.id, 'folders') : {})} onClick={() => folder && props.onToggleFolder(folder)} title={folder ? folder.path : undefined}>
+                <span className="caret">{folder && <Icon name="chevron" className={collapsed ? '' : 'open'} />}</span>
                 <span className="folder-dot" />
                 <span className="group-name">{folder?.name ?? 'No folder'}</span>
                 <span className="group-count">{sessions.length}</span>
@@ -180,7 +192,7 @@ export function Sidebar(props: Props) {
                 {folder && (
                   <div className="folder-actions" onClick={(e) => e.stopPropagation()}>
                     <button className="icon-btn" title={`New session in ${folder.name}`} onClick={() => props.onNew(folder)}>
-                      +
+                      <Icon name="plus" />
                     </button>
                     <Kebab
                       title="Folder actions"
@@ -210,6 +222,16 @@ export function Sidebar(props: Props) {
                     return (
                       <li
                         key={s.id}
+                        role="treeitem"
+                        aria-level={2}
+                        aria-selected={s.id === selectedId}
+                        aria-label={[...tickets, summary ?? s.name, STATUS_LABEL[st]].join(', ')}
+                        tabIndex={s.id === selectedId ? 0 : -1}
+                        onKeyDown={(e) => {
+                          if (e.key !== 'F2' || e.target !== e.currentTarget) return
+                          setEditing(s.id)
+                          setDraft(titles[s.id] ?? '')
+                        }}
                         className={`session ${s.id === selectedId ? 'selected' : ''} ${dropClass('sessions', s.id)}`}
                         {...(editing === s.id ? {} : source('sessions', s.id, folder?.id ?? ''))}
                         {...target('sessions', s.id, folder?.id ?? '')}
@@ -218,7 +240,7 @@ export function Sidebar(props: Props) {
                           setEditing(s.id)
                           setDraft(titles[s.id] ?? '')
                         }}
-                        title={`${s.cwd}\n${STATUS_LABEL[st]}${n !== null ? `\nCtrl+${n} to open` : ''}\nDouble-click to edit ticket and summary`}
+                        title={`${s.cwd}\n${STATUS_LABEL[st]}${n !== null ? `\nCtrl+${n} to open` : ''}\nDouble-click (or F2) to edit ticket and summary`}
                       >
                         <span className={`dot ${st}`}>{st === 'waiting' ? '!' : ''}</span>
                         <div className="session-body">
@@ -268,15 +290,22 @@ export function Sidebar(props: Props) {
                               props.onClose(s.id)
                             }}
                           >
-                            ×
+                            <Icon name="close" />
                           </button>
                         </div>
                       </li>
                     )
                   })}
                   {folder && sessions.length === 0 && (
-                    <li className="empty" onClick={() => props.onNew(folder)}>
-                      No sessions. <a>Create one</a>
+                    <li>
+                      <Empty
+                        title="No sessions yet"
+                        action={
+                          <button className="btn-sm" onClick={() => props.onNew(folder)}>
+                            <Icon name="plus" /> New session
+                          </button>
+                        }
+                      />
                     </li>
                   )}
                 </ul>
@@ -285,9 +314,21 @@ export function Sidebar(props: Props) {
           )
         })}
         {groups.length === 0 && (
-          <p className="empty pad">
-            Create a folder per client with <b>New folder</b>, or bring in an existing session with <b>Import session</b>.
-          </p>
+          <Empty
+            title="No sessions yet"
+            action={
+              <div className="empty-actions">
+                <button className="btn-sm" onClick={props.onNewFolder}>
+                  <Icon name="plus" /> New folder
+                </button>
+                <button className="btn-sm" onClick={props.onImport}>
+                  Import session
+                </button>
+              </div>
+            }
+          >
+            Create a folder for each client or project, or bring in a session you started elsewhere.
+          </Empty>
         )}
       </div>
     </aside>

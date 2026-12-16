@@ -1,3 +1,4 @@
+import { Modal } from './Modal'
 import { useState } from 'react'
 import type { Folder } from '../../../shared/types'
 
@@ -27,24 +28,22 @@ export function NewSessionDialog({ folder, onCreate, onCancel }: Props) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
-      <div
-        className="modal"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') onCancel()
-          // Solo desde un input: en un botón, Enter ya dispara su propio clic.
-          if (e.key === 'Enter' && e.target instanceof HTMLInputElement) submit()
-        }}
-      >
-        <h2>
-          New session
+    <Modal
+      title={
+      <>
+        New session
           {folder && (
-            <span className="folder-tag" style={{ borderColor: folder.color, color: folder.color }}>
+            <span className="folder-tag" style={{ ['--fc' as string]: folder.color }}>
               {folder.name}
             </span>
           )}
-        </h2>
+      </>
+    }
+      onClose={onCancel}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.target instanceof HTMLInputElement) submit()
+      }}
+    >
         <label>
           Tickets and summary <span className="muted small">(optional; main ticket first, keys separated by spaces)</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="OPS-123 rotate certs  ·  two tickets: OPS-123 OPS-130 rotate certs" autoFocus />
@@ -63,7 +62,6 @@ export function NewSessionDialog({ folder, onCreate, onCancel }: Props) {
             Create
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

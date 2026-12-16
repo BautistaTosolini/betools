@@ -842,6 +842,7 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
       {images.length > 0 && <Thumbs urls={images.map((im) => im.url)} onRemove={removeImage} />}
       <textarea
         ref={ref}
+        aria-label="Message to Claude"
         rows={1}
         value={text}
         disabled={off}
@@ -957,33 +958,26 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
         }}
       />
       <div className="composer-actions">
+        {/* Cada atajo va entero: los que no entran en la línea no se muestran. */}
         <span className="composer-hint">
-          {panel ? (
-            <>
-              Keys go to the panel · <kbd>Esc</kbd> close
-            </>
-          ) : menu?.form ? (
-            <>
-              <kbd>↑</kbd><kbd>↓</kbd> field · <kbd>→</kbd> options · <kbd>Space</kbd> pick · <kbd>Esc</kbd> cancel
-            </>
-          ) : menu ? (
-            <>
-              <kbd>1-9</kbd> choose · <kbd>↑</kbd><kbd>↓</kbd> move · <kbd>Enter</kbd> confirm · <kbd>Esc</kbd> cancel
-            </>
-          ) : (
-            <>
-              <kbd>Enter</kbd> send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>Shift</kbd>+<kbd>Tab</kbd> mode
-              {working ? (
-                <>
-                  {' '}· <kbd>Ctrl</kbd>+<kbd>Enter</kbd> send now · <kbd>Esc</kbd> stop
-                </>
-              ) : (
-                <> · <kbd>Esc</kbd><kbd>Esc</kbd> rewind</>
-              )}
-            </>
-          )}
+          {(panel
+            ? [['Keys go to the panel'], ['close', 'Esc']]
+            : menu?.form
+              ? [['field', '↑', '↓'], ['options', '→'], ['pick', 'Space'], ['cancel', 'Esc']]
+              : menu
+                ? [['choose', '1-9'], ['move', '↑', '↓'], ['confirm', 'Enter'], ['cancel', 'Esc']]
+                : working
+                  ? [['send', 'Enter'], ['stop', 'Esc'], ['send now', 'Ctrl+', 'Enter'], ['new line', 'Shift+', 'Enter'], ['mode', 'Shift+', 'Tab']]
+                  : [['send', 'Enter'], ['new line', 'Shift+', 'Enter'], ['mode', 'Shift+', 'Tab'], ['rewind', 'Esc', 'Esc']]
+          ).map(([label, ...keys]) => (
+            <span key={label} className="hint">
+              {keys.map((k, n) => (
+                <kbd key={n}>{k.replace(/\+$/, '')}</kbd>
+              ))}{' '}
+              {label}
+            </span>
+          ))}
         </span>
-        <span style={{ flex: 1 }} />
         {tools}
         <input
           ref={fileRef}

@@ -1,3 +1,5 @@
+import { Empty } from './Empty'
+import { Icon } from './Icon'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GitRepo, PrLink, PrState, Session } from '../../../shared/types'
 
@@ -28,30 +30,26 @@ function when(iso: string): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
-const External = () => (
-  <svg className="tb-icon git-ext" viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M6.5 3.5h-3v9h9v-3M9.5 3h3.5v3.5M13 3L7.5 8.5" />
-  </svg>
-)
-
 export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
   const id = session?.id
   const [repos, setRepos] = useState<GitRepo[] | null>(() => (id ? (last.get(id)?.repos ?? null) : null))
   const [prs, setPrs] = useState<Pr[]>(() => (id ? (last.get(id)?.prs ?? []) : []))
   const [loading, setLoading] = useState(false)
-  const current = useRef(id)
-  current.current = id
+  // Only the last reading counts: a slow one that started before must not replace it.
+  const turn = useRef(0)
 
   const load = useCallback(
     async (fresh = false) => {
       if (!id) return
       setLoading(true)
-      const mine = () => current.current === id
+      const n = ++turn.current
+      const mine = () => turn.current === n
       try {
         // Local first; the state of the PRs comes later, from GitHub.
-        const [r, links] = await Promise.all([api.gitRepos(id), api.gitPrLinks(id)])
+        const [r, links] = await Promise.all([api.gitRepos(id, fresh), api.gitPrLinks(id)])
         if (!mine()) return
         setRepos(r)
+        last.set(id, { repos: r, prs: last.get(id)?.prs ?? [] })
         setPrs((prev) => [...links.map((l) => ({ ...l, info: prev.find((p) => p.url === l.url)?.info ?? null })), ...prev.filter((p) => !p.at && !links.some((l) => l.url === p.url))])
         const p = await api.gitPrs(id, fresh)
         if (!mine()) return
@@ -80,9 +78,16 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
       }, 2000)
     }
     const off = api.onConversation((sid) => sid === id && soon())
+    // Commits, pushes and fetches made elsewhere, such as the Terminal tab.
+    void api.gitWatch(id ?? null)
+    const offGit = api.onGitChanged((sid) => sid === id && void load())
     window.addEventListener('focus', soon)
     return () => {
       off()
+      offGit()
+      void api.gitWatch(null)
+      // Whatever is being read is of another session or of a closed panel.
+      turn.current++
       window.removeEventListener('focus', soon)
       clearTimeout(t)
     }
@@ -98,12 +103,10 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
         {switcher}
         <span style={{ flex: 1 }} />
         <button className={`icon-btn ${loading ? 'spinning' : ''}`} title="Refresh" aria-label="Refresh" onClick={() => void load(true)}>
-          <svg className="tb-icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" />
-          </svg>
+          <Icon name="refresh" />
         </button>
         <button className="icon-btn" title="Collapse panel" onClick={onCollapse}>
-          »
+          <Icon name="right" />
         </button>
       </header>
       <div className="git-body">
@@ -127,7 +130,7 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
                     </span>
                   )}
                 </span>
-                <External />
+                <Icon name="external" className="git-ext" />
               </button>
             ))}
           </section>
@@ -142,7 +145,7 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
                 </span>
                 {(r.compareUrl ?? r.branchUrl ?? r.web) && (
                   <button className="btn-sm ghost" title={r.compareUrl ? 'Compare the branch with its base in the browser' : 'Open the repository in the browser'} onClick={() => open((r.compareUrl ?? r.branchUrl ?? r.web)!)}>
-                    {r.compareUrl ? 'Compare' : 'Open'} <External />
+                    {r.compareUrl ? 'Compare' : 'Open'} <Icon name="external" className="git-ext" />
                   </button>
                 )}
               </div>
@@ -158,8 +161,8 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
                 )}
               </div>
               {ahead > 0 && (
-                <p className="git-note">
-                  {ahead} {ahead === 1 ? 'commit' : 'commits'} not pushed
+                <p className="git-note" title={r.unpushedSure ? undefined : 'According to the last fetch or push from this computer. Refresh asks the server.'}>
+                  {ahead} {ahead === 1 ? 'commit' : 'commits'} not pushed{!r.unpushedSure && <span className="git-unsure">, as of the last fetch</span>}
                 </p>
               )}
               {r.commits.length > 0 && (
@@ -182,7 +185,7 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
                           {!c.pushed && <span className="git-local"> · not pushed</span>}
                         </span>
                       </span>
-                      {c.url && <External />}
+                      {c.url && <Icon name="external" className="git-ext" />}
                     </button>
                   ))}
                 </>
@@ -219,7 +222,7 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
             </section>
           )
         })}
-        {session && repos?.length === 0 && sorted.length === 0 && <p className="git-empty">This session has not worked in a git repository yet.</p>}
+        {session && repos?.length === 0 && sorted.length === 0 && <Empty title="No repository yet">Pull requests, commits and changes show up here when this session works in a git repository.</Empty>}
         {session && repos === null && <p className="git-empty">Reading the repository…</p>}
       </div>
     </aside>

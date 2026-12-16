@@ -1109,6 +1109,85 @@ test('menus open in place: Commands at any chat zoom, Zoom over the panel resize
   expect(covered).not.toContain(false)
 })
 
+test.describe('Keyboard and narrow columns', () => {
+  test('dialogs take the focus, keep it with Tab and give it back', async () => {
+    ctx = await launch({ sidebar: true })
+    const p = ctx.page
+    const inside = () => p.evaluate(() => !!document.activeElement?.closest('.modal'))
+    const opener = () => p.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
+    const cases: [string, () => Promise<void>][] = [
+      ['Settings', () => p.getByTestId('open-settings').click()],
+      ['New folder', () => p.locator('.page-actions button', { hasText: 'New folder' }).click()],
+      ['Import session', () => p.locator('.page-actions button', { hasText: 'Import session' }).click()],
+      ['New session', () => p.locator('.sidebar button', { hasText: 'New session' }).first().click()],
+      ['Variables', () => p.getByTestId('tools-variables').click()],
+      [
+        'Commands',
+        async () => {
+          await p.locator('.composer-tools .kebab > button').click()
+          await p.locator('.menu-item', { hasText: 'Edit commands' }).click()
+        }
+      ]
+    ]
+    for (const [name, open] of cases) {
+      await open()
+      await expect(p.locator('.modal[role="dialog"]')).toBeVisible()
+      for (let i = 0; i < 20; i++) {
+        expect(await inside(), `${name}, Tab ${i}`).toBe(true)
+        await p.keyboard.press(i % 5 === 4 ? 'Shift+Tab' : 'Tab')
+      }
+      await p.keyboard.press('Escape')
+      await expect(p.locator('.modal')).toHaveCount(0)
+      await expect.poll(opener, { message: name }).toContain(name)
+    }
+  })
+
+  test('the sessions and the files are walked with the arrows', async () => {
+    ctx = await launch({ sidebar: true })
+    const p = ctx.page
+    const at = () => p.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent?.trim() ?? '')
+    await p.locator('.session.selected').focus()
+    await p.keyboard.press('ArrowDown')
+    expect(await at()).toContain('two')
+    await p.keyboard.press('Enter')
+    await expect(p.locator('.session.selected .summary')).toHaveText('two')
+    await p.locator('.session.selected').focus()
+    await p.keyboard.press('ArrowLeft')
+    expect(await at()).toBe('Acme, 3 sessions')
+    await p.keyboard.press('ArrowLeft')
+    await expect(p.locator('.session .summary')).toHaveText(['other'])
+    await p.keyboard.press('ArrowRight')
+    await expect(p.locator('.session')).toHaveCount(4)
+    await p.locator('.session').first().click()
+    await p.locator('.panel-tabs button', { hasText: 'Files' }).click()
+    await p.locator('.file-tree [role="treeitem"][tabindex="0"]').first().focus()
+    const before = await p.locator('.file-row').count()
+    await p.keyboard.press('End')
+    await p.keyboard.press('Home')
+    expect(await p.evaluate(() => document.activeElement?.classList.contains('file-row'))).toBe(true)
+    expect(await p.locator('.file-row').count()).toBe(before)
+  })
+
+  test('the message box and the usage bar fit in a narrow column', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    for (const width of [1500, 1000, 800]) {
+      await ctx.app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setBounds({ x: 0, y: 0, width: w, height: 800 }), width)
+      await p.waitForTimeout(300)
+      const r = await p.evaluate(() => {
+        const box = (q: string) => document.querySelector(q)!.getBoundingClientRect()
+        const c = box('.composer')
+        const send = box('.composer-actions .primary')
+        const parts = [...document.querySelectorAll('.usage-bar > *')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0)
+        return { sendIn: send.right <= c.right && send.left >= c.left, actions: box('.composer-actions').height, overlap: parts.some((b, i) => i > 0 && b.left < parts[i - 1].right), cut: parts.some((b) => b.right > c.right + 3) }
+      })
+      expect(r, `${width}px`).toMatchObject({ sendIn: true, overlap: false, cut: false })
+      // In the narrowest one the buttons take two lines.
+      expect(r.actions, `${width}px`).toBeLessThan(width > 800 ? 60 : 110)
+    }
+  })
+})
+
 test.describe('Git tab', () => {
   test('shows the PRs, commits and changes of the session and opens them in the browser', async () => {
     const root = mkdtempSync(join(tmpdir(), 'betools-git-'))
@@ -1166,7 +1245,7 @@ test.describe('Git tab', () => {
     await expect(p.locator('.git-pr', { hasText: 'Health check' })).toContainText(/Open\s*Checks fail/)
     await expect(p.locator('.git-pr', { hasText: '#57' }).locator('.git-tags')).toHaveCount(0)
     await expect(p.locator('.git-branch')).toContainText('feat/healthz → main')
-    await expect(p.locator('.git-note')).toHaveText('1 commit not pushed')
+    await expect(p.locator('.git-note')).toHaveText('1 commit not pushed, as of the last fetch')
     await expect(p.locator('.git-row', { hasText: 'Add the tests' })).toBeDisabled()
     await p.locator('.git-pr', { hasText: '#57' }).click()
     await p.locator('.git-row', { hasText: 'Add the route' }).click()
@@ -1180,6 +1259,39 @@ test.describe('Git tab', () => {
     await expect(p.locator('.code-diffbar')).toBeVisible({ timeout: 15_000 })
     rmSync(root, { recursive: true, force: true })
   })
+})
+
+test('the Git tab notices commits made elsewhere, and a slow reading does not replace a newer one', async () => {
+  const work = mkdtempSync(join(tmpdir(), 'betools-git-'))
+  const git = (...a: string[]) => execFileSync('git', ['-c', 'user.email=me@acme.example', '-c', 'user.name=Me', '-c', 'commit.gpgsign=false', ...a], { cwd: work, stdio: 'pipe' })
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.email', 'me@acme.example')
+  ctx = await launch({ cwd: work })
+  const p = ctx.page
+  await p.locator('.panel-tabs button', { hasText: 'Git' }).click()
+  await expect(p.locator('.git-repo')).toBeVisible()
+  await p.waitForTimeout(1200)
+  // Como desde la pestaña Terminal: sin ningún mensaje en la conversación ni cambio de foco.
+  git('commit', '-q', '--allow-empty', '-m', 'Made in the terminal')
+  await expect(p.locator('.git-row', { hasText: 'Made in the terminal' })).toBeVisible({ timeout: 5000 })
+  // La primera lectura tarda y trae datos viejos; la segunda llega antes.
+  await ctx.app.evaluate(({ ipcMain }) => {
+    let n = 0
+    const repo = (branch: string) => ({ root: '/acme/api', branch, base: '', web: null, branchUrl: null, compareUrl: null, unpushedSure: true, add: 0, del: 0, commits: [], files: [] })
+    ipcMain.removeHandler('git:repos')
+    ipcMain.handle('git:repos', async () => {
+      const first = ++n === 1
+      await new Promise((r) => setTimeout(r, first ? 1500 : 50))
+      return [repo(first ? 'old' : 'new')]
+    })
+  })
+  const refresh = p.locator('.git-panel button[title="Refresh"]')
+  await refresh.click()
+  await refresh.click()
+  await expect(p.locator('.git-branch')).toContainText('new')
+  await p.waitForTimeout(1800)
+  await expect(p.locator('.git-branch')).toContainText('new')
+  rmSync(work, { recursive: true, force: true })
 })
 
 test('sessions and folders are reordered by dragging, and the order is kept', async () => {
@@ -1236,7 +1348,7 @@ test.describe('Saved commands', () => {
     await expect(sections.locator('h3')).toHaveText([/^Client/, /^Global/])
     await sections.nth(0).locator('li', { has: p.locator('input[value="Login"]') }).locator('select').selectOption({ label: 'Global' })
     await expect(sections.nth(1).locator('input[value="Login"]')).toHaveCount(1)
-    await expect(sections.nth(0).locator('li.empty')).toBeVisible()
+    await expect(sections.nth(0).locator('.empty-state')).toBeVisible()
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'commands-dialog.png') })
     await sections.nth(1).locator('.cmd-add').click()
     await sections.nth(1).locator('li').last().locator('input').first().fill('Who')
@@ -1531,12 +1643,12 @@ test.describe('Variables and Commands placement', () => {
 test.describe('Theme', () => {
   const userData = (c: Ctx) => join(c.home, '..', 'userdata', 'settings.json')
 
-  test('Industrial dark is the default; switching to Classic in Settings applies at once and persists', async () => {
+  test('Industrial dark is the default; switching to Industrial light in Settings applies at once and persists', async () => {
     ctx = await launch()
     let p = ctx.page
     const html = () => p.locator('html')
     await expect(html()).toHaveClass(/theme-industrial/)
-    await expect(html()).not.toHaveClass(/theme-classic/)
+    await expect(html()).not.toHaveClass(/theme-light/)
     expect(await p.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(20, 20, 19)')
     expect(await p.evaluate(() => getComputedStyle(document.querySelector('.summary')!).fontFamily)).toContain('IBM Plex Sans')
     // The bundled font files really load (no network involved).
@@ -1549,24 +1661,31 @@ test.describe('Theme', () => {
       .toBeGreaterThanOrEqual(2)
     await p.getByTestId('open-settings').click()
     await expect(p.getByTestId('theme-industrial')).toHaveAttribute('aria-checked', 'true')
-    await p.getByTestId('theme-classic').click()
-    await expect(html()).toHaveClass(/theme-classic/)
-    await expect(html()).not.toHaveClass(/theme-industrial/)
-    expect(await p.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(10, 10, 11)')
-    await expect.poll(() => JSON.parse(readFileSync(userData(ctx), 'utf8')).theme).toBe('classic')
+    await p.getByTestId('theme-industrial-light').click()
+    await expect(html()).toHaveClass(/theme-light/)
+    expect(await p.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(244, 243, 239)')
+    await expect.poll(() => JSON.parse(readFileSync(userData(ctx), 'utf8')).theme).toBe('industrial-light')
     await p.keyboard.press('Escape')
     await expect(p.locator('.settings-dialog')).toHaveCount(0)
-    // Restart: Classic stays.
+    // Restart: it stays.
     ctx = await restartApp(ctx)
     p = ctx.page
-    await expect(html()).toHaveClass(/theme-classic/)
+    await expect(html()).toHaveClass(/theme-light/)
     // The same panel opens from the gear in the sessions panel.
     await p.locator('.sidebar button[title="Settings"]').click()
-    await expect(p.getByTestId('theme-classic')).toHaveAttribute('aria-checked', 'true')
+    await expect(p.getByTestId('theme-industrial-light')).toHaveAttribute('aria-checked', 'true')
     // Back to Industrial dark.
     await p.getByTestId('theme-industrial').click()
-    await expect(html()).toHaveClass(/theme-industrial/)
+    await expect(html()).not.toHaveClass(/theme-light/)
     await expect.poll(() => JSON.parse(readFileSync(userData(ctx), 'utf8')).theme).toBe('industrial')
+    // Who had Classic (removed in 0.28) gets Industrial dark.
+    await p.evaluate(() => localStorage.setItem('betools.theme', 'classic'))
+    await ctx.app.close()
+    writeFileSync(userData(ctx), JSON.stringify({ ...JSON.parse(readFileSync(userData(ctx), 'utf8')), theme: 'classic' }))
+    ctx = await start({ ...ctx, ud: join(ctx.home, '..', 'userdata') })
+    await expect(ctx.page.locator('html')).toHaveClass('theme-industrial')
+    await ctx.page.getByTestId('open-settings').click()
+    await expect(ctx.page.getByTestId('theme-industrial')).toHaveAttribute('aria-checked', 'true')
   })
   test('Industrial light applies at once, keeps the terminal dark and persists', async () => {
     ctx = await launch()
@@ -1616,6 +1735,47 @@ test.describe('Theme', () => {
       await p.reload()
       await p.waitForSelector('.tabbar')
       for (const [name, ratio] of Object.entries(await ratios())) expect(ratio, `${theme} ${name}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  test('ticket and folder tags read with any folder color', async () => {
+    ctx = await launch({ sidebar: true })
+    const p = ctx.page
+    for (const theme of ['industrial', 'industrial-light']) {
+      await p.evaluate((t) => localStorage.setItem('betools.theme', t), theme)
+      const low = await p.evaluate((light) => {
+        document.documentElement.classList.toggle('theme-light', light)
+        const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+        // Painted over the real background: works with any color format and with transparency.
+        const paint = (...colors: string[]) => {
+          for (const c of colors) {
+            cv.fillStyle = c
+            cv.fillRect(0, 0, 1, 1)
+          }
+          return [...cv.getImageData(0, 0, 1, 1).data].slice(0, 3)
+        }
+        const lum = (c: number[]) => {
+          const v = c.map((x) => x / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+          return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+        }
+        const host = document.querySelector<HTMLElement>('.session')!
+        const base = getComputedStyle(document.querySelector('.sidebar')!).backgroundColor
+        const bad: string[] = []
+        for (const color of ['#d97757', '#61afef', '#4fbf7f', '#c678dd', '#e5c07b', '#e06c75', '#56b6c2', '#f0a6ca', '#101040', '#fffde0'])
+          for (const cls of ['ticket', 'folder-tag']) {
+            const el = document.createElement('span')
+            el.className = cls
+            el.style.setProperty('--fc', color)
+            host.append(el)
+            const s = getComputedStyle(el)
+            const [a, b] = [lum(paint(base, s.backgroundColor, s.color)), lum(paint(base, s.backgroundColor))].sort((m, n) => n - m)
+            const ratio = (a + 0.05) / (b + 0.05)
+            if (ratio < 4.5) bad.push(`${cls} ${color} ${ratio.toFixed(2)}`)
+            el.remove()
+          }
+        return bad
+      }, theme === 'industrial-light')
+      expect(low, theme).toEqual([])
     }
   })
 
@@ -1727,7 +1887,7 @@ test.describe('Environment variables', () => {
     await p.locator('.env-list:not(.inherited) li', { hasText: 'E2E_SESSION' }).locator('select.env-move').selectOption({ label: 'folder Client' })
     await confirmUi(p, 'Every session in that folder will receive it.')
     await expect(p.locator('.env-list.inherited .env-name')).toHaveText(['E2E_FOLDER', 'E2E_SESSION'])
-    await expect(p.locator('.env-list:not(.inherited) .empty')).toBeVisible()
+    await expect(p.locator('.env-list:not(.inherited) .empty-state')).toBeVisible()
     let st = stored(ctx)
     expect(st.sessions[0].env).toEqual([])
     expect(st.folders[0].env.map((v: { name: string }) => v.name)).toEqual(['E2E_FOLDER', 'E2E_SESSION'])
@@ -1806,7 +1966,7 @@ test.describe('Environment variables', () => {
     await p.locator('.env-list:not(.inherited) li', { hasText: 'E2E_DUP' }).locator('select.env-move').selectOption({ label: 'folder Client' })
     await confirmUi(p, 'Move E2E_DUP to folder Client?')
     await confirmUi(p, 'already has E2E_DUP')
-    await expect(p.locator('.env-list:not(.inherited) .empty')).toBeVisible()
+    await expect(p.locator('.env-list:not(.inherited) .empty-state')).toBeVisible()
     expect(stored(ctx).folders[0].env).toMatchObject([{ name: 'E2E_DUP', source: { value: 'session-value' } }])
   })
 
@@ -1819,7 +1979,7 @@ test.describe('Environment variables', () => {
     await expect(p.locator('.modal h2')).toHaveText('Variables for folder Client')
     await p.locator('.env-list li', { hasText: 'E2E_FOLDER' }).locator('select.env-move').selectOption({ label: 'session e2e' })
     await confirmUi(p, 'Move E2E_FOLDER to session e2e?')
-    await expect(p.locator('.env-list .empty')).toBeVisible()
+    await expect(p.locator('.env-list .empty-state')).toBeVisible()
     expect(stored(ctx).sessions[0].env).toMatchObject([{ name: 'E2E_FOLDER' }])
   })
 })

@@ -302,6 +302,23 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.28.0 — UX pass, no Classic theme, Git tab up to date
+
+- `Modal` + `useDialogFocus`: focus in on open, Tab kept inside, focus back to the last element focused outside any
+  dialog (`focusin` listener). `Kebab` gives the focus back to its button before running an item, so a dialog opened from
+  a menu returns there.
+- `tree-keys.ts`: sessions, files and the import list are ARIA trees with one Tab stop. Enter is a click on the row, so
+  mouse and keyboard share the code.
+- Container queries: `.composer` and `.usage-footer` are inline-size containers, because their width depends on the side
+  panels and the chat zoom. The shortcut hints wrap inside a one-line box, so the ones that do not fit are hidden whole.
+- Text in a folder color is `oklch(from var(--fc) max|min(l, …) c h)`: the lightness is limited per theme and any color
+  reads.
+- `theme.css` stays as the base of both themes; Classic's option, Monaco palette and the Inter font are gone.
+  `SettingsStore` turns an unknown theme into `industrial`.
+- Git tab: `GitWatcher` watches the git dir, the common dir (worktrees) and `refs/` of the visible session's
+  repositories. On Refresh, if something looks unpushed, `git ls-remote` (batch mode, 6 s) and then `gh`; the confirmed
+  commit is kept in memory for the next readings. Readings carry a turn number and only the last one is shown.
+
 ### v0.27.0 — Git tab, drag to reorder
 
 - `main/git-panel.ts`: repositories come from the session folder, the `cwd`s of its transcript and the files Claude

@@ -56,7 +56,7 @@ export function SessionTools({ variant, sessionId, refreshKey, commandItems, onV
     <div className="composer-tools">
       <button className="chip-btn" title={varsTitle} data-testid="tools-variables" onClick={onVariables}>
         <BracesIcon />
-        Variables
+        <span className="chip-label">Variables</span>
         {count ? <span className="cnt">{count}</span> : null}
       </button>
       <Kebab
@@ -66,7 +66,7 @@ export function SessionTools({ variant, sessionId, refreshKey, commandItems, onV
         label={
           <>
             <PromptIcon />
-            Commands
+            <span className="chip-label">Commands</span>
           </>
         }
         items={commandItems}

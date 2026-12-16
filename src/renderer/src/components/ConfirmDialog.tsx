@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useDialogFocus } from './Modal'
 
 // Confirmaciones con la interfaz de betools en lugar del diálogo del sistema (window.confirm).
 // ask() devuelve una promesa: true si se acepta, false si se cancela (botón, Esc o clic afuera).
@@ -26,7 +27,7 @@ export function ask(text: string, opts: AskOptions = {}): Promise<boolean> {
 export function ConfirmHost() {
   const [cur, setCur] = useState<Request | null>(null)
   const okBtn = useRef<HTMLButtonElement>(null)
-  const prevFocus = useRef<Element | null>(null)
+  const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     notify = () => setCur((c) => c ?? queue.shift() ?? null)
@@ -38,17 +39,16 @@ export function ConfirmHost() {
 
   useEffect(() => {
     if (!cur) return
-    prevFocus.current = document.activeElement
     okBtn.current?.focus()
   }, [cur])
+
+  const trap = useDialogFocus(box, !!cur)
 
   if (!cur) return null
 
   const finish = (ok: boolean) => {
     cur.resolve(ok)
-    const back = prevFocus.current
     setCur(queue.shift() ?? null)
-    if (back instanceof HTMLElement && !queue.length) setTimeout(() => back.isConnected && back.focus(), 0)
   }
 
   const [question, ...rest] = cur.text.split('\n\n')
@@ -57,12 +57,14 @@ export function ConfirmHost() {
   return (
     <div className="modal-backdrop confirm-backdrop" onClick={() => finish(false)}>
       <div
+        ref={box}
         className="modal confirm"
         role="alertdialog"
         aria-modal="true"
         aria-label={question}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
+          trap(e)
           if (e.key === 'Escape') {
             e.preventDefault()
             e.stopPropagation()

@@ -1,3 +1,5 @@
+import { Icon } from './Icon'
+import { Modal } from './Modal'
 import { ask } from './ConfirmDialog'
 import { useEffect, useState } from 'react'
 import type { Folder, FolderSuggestion } from '../../../shared/types'
@@ -59,16 +61,13 @@ export function FolderDialog({ folder, usedColors, onSave, onDelete, onCancel }:
   }
 
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
-      <div
-        className="modal"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') onCancel()
-          if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'text') submit()
-        }}
-      >
-        <h2>{folder ? 'Edit folder' : 'New folder'}</h2>
+    <Modal
+      title={folder ? 'Edit folder' : 'New folder'}
+      onClose={onCancel}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'text') submit()
+      }}
+    >
         {suggestions.length > 0 && (
           <div className="suggestions">
             <span className="muted small">Clients found in ~/workdir:</span>
@@ -101,7 +100,7 @@ export function FolderDialog({ folder, usedColors, onSave, onDelete, onCancel }:
             <div className="row extra-row" key={p}>
               <span className="extra-path">{short(p)}</span>
               <button className="icon-btn" title="Remove" onClick={() => setExtra(extra.filter((x) => x !== p))}>
-                ×
+                <Icon name="close" />
               </button>
             </div>
           ))}
@@ -156,7 +155,6 @@ export function FolderDialog({ folder, usedColors, onSave, onDelete, onCancel }:
             {folder ? 'Save' : 'Create'}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

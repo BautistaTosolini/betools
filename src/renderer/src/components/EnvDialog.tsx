@@ -1,5 +1,5 @@
 import { ask } from './ConfirmDialog'
-import { useEscapeClose } from '../use-escape-close'
+import { Modal } from './Modal'
 import { useEffect, useState } from 'react'
 import type { EnvScope, EnvVarMeta } from '../../../shared/types'
 import { EnvEditor } from './EnvEditor'
@@ -42,12 +42,9 @@ export function EnvDialog({ title, scope, sessionId, children, onClose }: Props)
     onClose()
   }
 
-  useEscapeClose(true, onClose)
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal wide" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-        <h2>{title}</h2>
+    <Modal title={title} className="wide" onClose={onClose}>
         <p className="muted small">
           They are passed to the Claude process as environment variables. Secret values are never shown: you can only replace or
           delete them. Claude is told to use them by name only, and commands that dump the environment (env, printenv…) are
@@ -79,7 +76,6 @@ export function EnvDialog({ title, scope, sessionId, children, onClose }: Props)
         <div className="actions">
           <button onClick={onClose}>Close</button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

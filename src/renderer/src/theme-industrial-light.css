@@ -22,7 +22,7 @@ html.theme-industrial.theme-light {
   --btn-hover: #b9b7ad;
   --primary-bg: #1c1c1a;
   --primary-text: #fbfaf7;
-  --sig: #bb4d1b; /* text colors below reach 4.5:1 on paper */
+  --sig: #ad4514; /* text colors below reach 4.5:1 on paper */
   --waiting: #8f6915;
   --done: #477c27;
   --ok: #477c27;
@@ -54,7 +54,8 @@ html.theme-industrial.theme-light {
   * { scrollbar-color: var(--scroll) transparent; }
   .terminal-wrap, .terminal { background: var(--term-bg); }
   /* Ticket keys: the folder color darkened instead of lightened, so they read on paper */
-  .ticket { color: color-mix(in srgb, var(--fc) 65%, black); background: color-mix(in srgb, var(--fc) 12%, transparent); }
+  .folder-tag, .fc-text { color: oklch(from var(--fc) min(l, 0.5) c h); }
+  .ticket { color: oklch(from var(--fc) min(l, 0.48) c h); background: color-mix(in srgb, var(--fc) 12%, transparent); }
   .md { color: var(--text); }
   .md tr:nth-child(even) td { background: rgba(0, 0, 0, 0.025); }
   .menu, .slash-pop, .find-bar { box-shadow: 0 0 0 1px var(--btn-border), 0 8px 24px rgba(40, 36, 28, 0.12); }
@@ -64,6 +65,7 @@ html.theme-industrial.theme-light {
   .composer:focus-within { box-shadow: inset 0 0 0 1px var(--btn-hover), 0 2px 0 #e4e2db; }
   .composer.with-menu { box-shadow: inset 0 0 0 1px var(--border), 0 2px 0 #e4e2db; }
   .pill.working { background: rgba(217, 89, 31, 0.1); }
+  .activity-detail { color: var(--text-2); }
   .activity { background: rgba(217, 89, 31, 0.05); box-shadow: inset 0 0 0 1px rgba(217, 89, 31, 0.25); }
   .file-row.live { background: rgba(217, 89, 31, 0.09); }
   .toast { background: #fbe9e7; color: var(--text); }

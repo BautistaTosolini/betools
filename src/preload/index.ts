@@ -31,7 +31,10 @@ const api = {
     ipcRenderer.invoke('folders:suggestExtra', name, taken),
   // New order of some sessions or folders among themselves.
   reorder: (kind: 'sessions' | 'folders', ids: string[]): Promise<void> => ipcRenderer.invoke('sidebar:reorder', kind, ids),
-  gitRepos: (id: string): Promise<GitRepo[]> => ipcRenderer.invoke('git:repos', id),
+  // ask: also asks the server about the commits that look unpushed.
+  gitRepos: (id: string, ask?: boolean): Promise<GitRepo[]> => ipcRenderer.invoke('git:repos', id, ask),
+  gitWatch: (id: string | null): Promise<void> => ipcRenderer.invoke('git:watch', id),
+  onGitChanged: (cb: (id: string) => void) => on('git:changed', cb),
   gitPrLinks: (id: string): Promise<PrLink[]> => ipcRenderer.invoke('git:links', id),
   gitPrs: (id: string, fresh?: boolean): Promise<(PrLink & { info: PrState | null })[]> => ipcRenderer.invoke('git:prs', id, fresh),
   moveFolder: (id: string, delta: -1 | 1): Promise<void> => ipcRenderer.invoke('folders:move', id, delta),

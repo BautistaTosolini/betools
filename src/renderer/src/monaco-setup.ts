@@ -119,20 +119,15 @@ const SYNTAX = {
   light: { string: '50a14f', escape: '0184bc', number: '986801', keyword: 'a626a4', type: 'c18401', tag: 'e45649', key: '4078f2' }
 }
 
-// Colors of each app theme (theme.css for Classic, theme-industrial.css for Industrial dark).
+// Colors of each app theme (theme-industrial.css and theme-industrial-light.css).
 const PALETTES: Record<Theme, Palette> = {
-  classic: {
-    card: '#0f0f11', card2: '#151518', text: '#ededef', text2: '#b4b4bc', muted: '#6f6f79', link: '#8ab4ff', warn: '#f5a524',
-    ok: '#3ecf8e', danger: '#ff6369', border: '#27272c', selected: '#1c1c20', hover: '#17171a', inset: '#0b0b0d', gutter: '#4d4d56', ws: '#3a3a42',
-    comment: '6f7a87'
-  },
   industrial: {
     card: '#141413', card2: '#232321', text: '#ecebe6', text2: '#b3b1a9', muted: '#8d8b84', link: '#86abd9', warn: '#f2703a',
     ok: '#93b85e', danger: '#ef6b62', border: '#2c2b28', selected: '#2c2c29', hover: '#1b1b19', inset: '#1b1b19', gutter: '#55534d', ws: '#34332f',
     comment: '8d8b84'
   },
   'industrial-light': {
-    card: '#fbfaf7', card2: '#ffffff', text: '#1c1c1a', text2: '#4a4944', muted: '#706e66', link: '#2f6db5', warn: '#bb4d1b',
+    card: '#fbfaf7', card2: '#ffffff', text: '#1c1c1a', text2: '#4a4944', muted: '#706e66', link: '#2f6db5', warn: '#ad4514',
     ok: '#477c27', danger: '#c54037', border: '#dddbd3', selected: '#e6e4dd', hover: '#f3f2ee', inset: '#f0efea', gutter: '#a8a59b', ws: '#d3d1c8',
     comment: '9a978d', light: true
   }
@@ -140,7 +135,6 @@ const PALETTES: Record<Theme, Palette> = {
 
 // One Monaco theme per app theme; the editor picks the one that matches the current app theme.
 export const THEMES: Record<Theme, string> = {
-  classic: 'betools',
   industrial: 'betools-industrial',
   'industrial-light': 'betools-industrial-light'
 }

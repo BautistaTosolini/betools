@@ -1,5 +1,5 @@
 /* Industrial dark: warm charcoal, IBM Plex Sans / Mono, hairline rules, small radii. Layered over styles.css and
-   theme.css and scoped under html.theme-industrial, so the Classic theme (html.theme-classic) is untouched.
+   theme.css and scoped under html.theme-industrial, the class every theme has.
    Signal orange is only for live things (working, live badges, the running tool, the Now box). */
 
 html.theme-industrial {
@@ -51,7 +51,7 @@ html.theme-industrial {
   letter-spacing: 0;
 }
 
-/* Base element rules, at the specificity of Classic's own so they just replace them */
+/* Base element rules, at the specificity of theme.css's own so they just replace them */
 :where(html.theme-industrial) button { font-family: var(--sans); border-radius: 3px; font-weight: 500; background: var(--card-2); color: var(--text); transition: none; }
 :where(html.theme-industrial) button:hover { background: var(--raised-hover); border-color: var(--btn-hover); color: var(--text); }
 :where(html.theme-industrial) button.primary { background: var(--primary-bg); color: var(--primary-text); border-color: var(--primary-bg); }
@@ -131,7 +131,7 @@ html.theme-industrial {
   .session-cwd { font-family: var(--mono); font-size: 11px; color: var(--muted); }
   .ticket {
     font-family: var(--mono); font-size: 10.5px; font-weight: 500; padding: 0 6px; line-height: 17px; border-radius: 2px;
-    color: color-mix(in srgb, var(--fc) 70%, white); background: color-mix(in srgb, var(--fc) 16%, transparent);
+    color: oklch(from var(--fc) max(l, 0.78) c h); background: color-mix(in srgb, var(--fc) 16%, transparent);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fc) 40%, transparent);
   }
   .status { font-size: 11px; font-weight: 400; }
@@ -151,6 +151,8 @@ html.theme-industrial {
   /* Center header: folder-colored ticket tag, mono path */
   .center .ticket { font-size: 11px; line-height: 19px; padding: 0 7px; }
   .center-meta { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+  /* Text in the color of a folder: any color is lightened until it reads */
+  .folder-tag, .fc-text { color: oklch(from var(--fc) max(l, 0.72) c h); }
   .folder-tag { font-family: var(--sans); border-radius: 2px; }
 
   /* Tabs */
@@ -282,7 +284,6 @@ html.theme-industrial {
   .composer-actions button, .composer-tools, .chip-btn { white-space: nowrap; flex: none; }
   .composer-hint { flex: 1 1 0; min-width: 0; line-height: 22px; }
   .composer-hint kbd { padding: 1px 3px; margin: 0 1px; }
-  .composer-actions > span[style] { display: none; }
 }
 
 /* Keyboard focus: one visible ring everywhere (WCAG 2.4.7). Mouse clicks don't show it (:focus-visible). */

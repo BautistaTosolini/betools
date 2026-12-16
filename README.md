@@ -24,6 +24,7 @@ Each session runs the real `claude` CLI. Slash commands, skills, permissions, MC
 <img src="docs/screenshots/sidebar.png" alt="Sidebar with folders, sessions and their tickets" width="320">
 
 - Drag a session to reorder it inside its folder (or `Alt+Shift+↑/↓` for the selected one), and a folder by its header.
+- With the keyboard, the arrows walk the sessions and the files, Enter opens, → and ← expand and collapse, and `F2` edits a session's title.
 - Sessions are restored when the app or the computer restarts (`claude --resume`).
 - A session started outside betools can be imported.
 - `Ctrl+1…9` and `Ctrl+Tab` switch sessions (each session's number shows on hover).
@@ -42,7 +43,7 @@ Each session has three tabs:
 - **Terminal**: a shell in the session folder, with the session variables.
 - **CLI**: the Claude Code TUI as is, for anything else.
 
-**Variables** (the session variables) and **Commands** (saved commands) sit in the footer of the message box in Rendered, left of Image and Send, and as two icon-only buttons at the end of the tab bar in every other tab. The look can be switched in **Settings** (header button or the gear in the sessions panel) between **Industrial dark** (default), **Industrial light** and **Classic**.
+**Variables** (the session variables) and **Commands** (saved commands) sit in the footer of the message box in Rendered, left of Image and Send, and as two icon-only buttons at the end of the tab bar in every other tab. The look can be switched in **Settings** (header button or the gear in the sessions panel) between **Industrial dark** (default) and **Industrial light**.
 
 Under the message box, a usage bar shows the model, context usage, the plan's 5-hour and weekly limits, and today's tokens; each part can be turned off in Settings.
 
@@ -70,7 +71,7 @@ Zoom starts at 110% for the window and 90% for the chat; Ctrl+0 and Ctrl+Shift+0
 
 ### Git: pull requests, commits and changes
 
-The **Git** tab of the right panel gathers what the session did in its repositories: the pull requests it made or used (GitHub, Azure DevOps, GitLab…), the branch and its commits, and what is not committed yet. Click a pull request or a commit to open it in the browser, **Compare** to see the branch against its base, or a changed file to see its diff. It only shows and opens: committing, pushing and merging stay with Claude. If the `gh` CLI is signed in, GitHub pull requests also show their title, state, review and checks.
+The **Git** tab of the right panel gathers what the session did in its repositories: the pull requests it made or used (GitHub, Azure DevOps, GitLab…), the branch and its commits, and what is not committed yet. Click a pull request or a commit to open it in the browser, **Compare** to see the branch against its base, or a changed file to see its diff. It updates by itself when something changes in the repository, also from the Terminal tab; **Refresh** also asks the server whether the commits that look unpushed are there. It only shows and opens: committing, pushing and merging stay with Claude. If the `gh` CLI is signed in, GitHub pull requests also show their title, state, review and checks.
 
 ### See what Claude is doing with your files
 

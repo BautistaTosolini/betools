@@ -1,12 +1,11 @@
 import type { Settings, Theme } from '../../../shared/types'
 import { applyTheme } from '../theme'
 import { updateSettings, useSettings } from '../settings'
-import { useEscapeClose } from '../use-escape-close'
+import { Modal } from './Modal'
 
 const THEMES: { key: Theme; label: string }[] = [
   { key: 'industrial', label: 'Industrial dark' },
-  { key: 'industrial-light', label: 'Industrial light' },
-  { key: 'classic', label: 'Classic' }
+  { key: 'industrial-light', label: 'Industrial light' }
 ]
 
 type Flag = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]
@@ -27,7 +26,6 @@ const GENERAL: { key: Flag; label: string; hint: string }[] = [
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const s = useSettings()
-  useEscapeClose(true, onClose)
   if (!s) return null
 
   const toggles = (list: typeof GENERAL) =>
@@ -42,12 +40,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
     ))
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal settings-dialog" role="dialog" aria-label="Settings"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.key === 'Escape' && onClose()}
-      >
-        <h2>Settings</h2>
+    <Modal title="Settings" className="settings-dialog" onClose={onClose}>
         <section>
           <h3>Appearance</h3>
           <div className="theme-pick">
@@ -88,7 +81,6 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             Done
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

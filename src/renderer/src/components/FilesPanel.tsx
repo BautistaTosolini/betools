@@ -1,3 +1,6 @@
+import { treeFocus, treeKeyDown } from '../tree-keys'
+import { Empty } from './Empty'
+import { Icon } from './Icon'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ConversationItem, FileChange, FileEntry, GitFile, GitInfo, Session } from '../../../shared/types'
 import { ACT_DONE, ACT_LIVE, fileActivity, isLive, outsideTree, shortPath, type OutNode, type Touch } from '../file-activity'
@@ -529,6 +532,7 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
     }
   }
 
+  const firstRow = childrenOf('')[0]?.name
   const row = (rel: string, e: Row, depth: number): ReactNode => {
     const st = look.status(rel)
     const a = e.dir ? agg.get(rel) : undefined
@@ -545,6 +549,10 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
       <li key={rel}>
         <div
           key={chg ? `${chg.kind}:${chg.at}` : 'same'}
+          role="treeitem"
+          aria-level={depth + 1}
+          aria-expanded={e.dir ? isOpen : undefined}
+          tabIndex={rel === firstRow ? 0 : -1}
           className={`file-row ${e.dir ? 'dir' : 'file'} ${look.ignored(rel) ? 'ignored' : ''} ${st ? `s-${st.status}` : a ? 's-M' : ''} ${kind ? `c-${kind}` : counts ? 'c-inside' : ''} ${flash} ${live ? `live k-${live.kind}` : ''}`}
           data-path={abs(rel)}
           style={{ paddingLeft: 8 + depth * 14 }}
@@ -555,7 +563,7 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
             setMenu({ x: ev.clientX, y: ev.clientY, rel, dir: e.dir })
           }}
         >
-          <span className="file-chevron">{e.dir ? (isOpen ? '▾' : '▸') : ''}</span>
+          <span className="file-chevron">{e.dir && <Icon name="chevron" className={isOpen ? 'open' : ''} />}</span>
           <span className={`file-icon ${e.dir ? 'dir' : ''}`} />
           <span className="file-name">
             {e.name}
@@ -602,6 +610,10 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
     return (
       <li key={n.path}>
         <div
+          role="treeitem"
+          aria-level={depth + 1}
+          aria-expanded={n.dir ? isOpen : undefined}
+          tabIndex={-1}
           className={`file-row ${n.dir ? 'dir' : 'file'} ${live ? `live k-${live.kind}` : ''}`}
           data-path={n.path}
           style={{ paddingLeft: 8 + depth * 14 }}
@@ -618,7 +630,7 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
             setMenu({ x: ev.clientX, y: ev.clientY, rel: n.path, dir: n.dir })
           }}
         >
-          <span className="file-chevron">{n.dir && n.children.length ? (isOpen ? '▾' : '▸') : ''}</span>
+          <span className="file-chevron">{n.dir && n.children.length > 0 && <Icon name="chevron" className={isOpen ? 'open' : ''} />}</span>
           <span className={`file-icon ${n.dir ? 'dir' : ''}`} />
           <span className="file-name">{n.name}</span>
           {inside && <span className={`act-dot k-${inside.kind}`} />}
@@ -644,19 +656,19 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
           title={follow ? 'Following Claude: folders open to show what it reads or changes. Click to stop' : 'Follow Claude: open folders to show what it reads or changes'}
           onClick={() => setFollow(!follow)}
         >
-          ◉
+          <Icon name="follow" />
         </button>
         <button className="icon-btn" title="Collapse all folders" disabled={!open.size} onClick={() => setOpen(new Set())}>
-          ⊟
+          <Icon name="collapse" />
         </button>
         <button className="icon-btn" title="Refresh" onClick={() => {
             lastScan.current = 0
             reloadAll()
           }}>
-          ↻
+          <Icon name="refresh" />
         </button>
         <button className="icon-btn" title="Collapse panel" onClick={onCollapse}>
-          »
+          <Icon name="right" />
         </button>
       </header>
       {session && (
@@ -735,6 +747,7 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
           <input
             className="files-search"
             placeholder="Search files…"
+            aria-label="Search files"
             value={query}
             spellCheck={false}
             onChange={(e) => setQuery(e.target.value)}
@@ -746,7 +759,7 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
         </div>
       )}
       {view === 'changes' && (changes.length > 0 || touches.size > 0) && !found ? (
-        <ul className="file-tree changes-list" ref={treeRef}>
+        <ul className="file-tree changes-list" ref={treeRef} role="tree" aria-label="Changed files" onKeyDown={treeKeyDown} onFocus={treeFocus}>
           {KINDS.filter((k) => changes.some((c) => c.kind === k)).map((k) => (
             <li key={k}>
               <div className={`changes-head k-${k}`}>
@@ -762,6 +775,8 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
                       <li key={c.path}>
                         <div
                           key={`${c.kind}:${c.at}`}
+                          role="treeitem"
+                          tabIndex={0}
                           className={`file-row file found c-${c.kind} ${now - c.at < FLASH_MS ? `flash-${c.kind}` : ''}`}
                           title={`${c.path}\n${KIND_LABEL[c.kind]} ${fmtDate(c.at)}`}
                           onClick={() => c.kind !== 'deleted' && openFile(c.path)}
@@ -794,6 +809,8 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
                   return (
                     <li key={t.path}>
                       <div
+                        role="treeitem"
+                        tabIndex={-1}
                         className={`file-row ${t.dir ? 'dir' : 'file'} found ${isLive(t, now) ? `live k-${t.kind}` : ''}`}
                         title={t.path}
                         onClick={() => (t.dir ? revealPath(t.path, true) : onOpenFile(t.path))}
@@ -817,13 +834,15 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
           )}
         </ul>
       ) : found ? (
-        <ul className="file-tree">
+        <ul className="file-tree" role="tree" aria-label="Files found" onKeyDown={treeKeyDown} onFocus={treeFocus}>
           {found.map((rel) => {
             const st = look.status(rel)
             const slash = rel.lastIndexOf('/')
             return (
               <li key={rel}>
                 <div
+                  role="treeitem"
+                  tabIndex={rel === found[0] ? 0 : -1}
                   className={`file-row file found ${st ? `s-${st.status}` : ''}`}
                   title={rel}
                   onClick={() => openFile(rel)}
@@ -842,14 +861,14 @@ export function FilesPanel({ session, switcher, onCollapse, onOpenFile, onOpenDi
               </li>
             )
           })}
-          {found.length === 0 && <li className="empty">No files match.</li>}
+          {found.length === 0 && <li><Empty title="No files match">Search looks at file names in the session folder.</Empty></li>}
         </ul>
       ) : (
-        <ul className="file-tree" ref={treeRef}>
+        <ul className="file-tree" ref={treeRef} role="tree" aria-label="Files" onKeyDown={treeKeyDown} onFocus={treeFocus}>
           {childrenOf('').map((e) => row(e.name, e, 0))}
-          {session && dirs['']?.length === 0 && <li className="empty">The folder is empty.</li>}
-          {session && rootError && <li className="empty">Cannot read the session folder: {rootError}</li>}
-          {!session && <li className="empty">No session selected.</li>}
+          {session && dirs['']?.length === 0 && <li><Empty title="The folder is empty">Files show up here as Claude creates them.</Empty></li>}
+          {session && rootError && <li><Empty title="The session folder cannot be read">{rootError}</Empty></li>}
+          {!session && <li><Empty title="No session selected">Pick one on the left to see its files.</Empty></li>}
           {session && outside.length > 0 && (
             <li className="files-outside">
               <div className="changes-head" title="Files Claude read or changed outside the session folder">

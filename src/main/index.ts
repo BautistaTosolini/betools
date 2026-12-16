@@ -26,7 +26,7 @@ import { listSlashCommandsFull } from './slash-commands'
 import { awsProfiles, EnvExistsError, LocalSecrets, moveEnv, resolveEnv, resolveRef, validateName } from './secrets'
 import { readAny, readDoc, writeDoc, writeText } from './docs'
 import { ChangeTracker, FileWatcher, findFiles, gitInfo, headContent, listDir } from './files'
-import { dirsOf, pullRequests, sessionRepos } from './git-panel'
+import { dirsOf, GitWatcher, pullRequests, sessionRepos } from './git-panel'
 import { contextMenuTemplate } from './context-menu'
 import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Session, SessionMeta, SessionStatus, Settings } from '../shared/types'
 
@@ -781,11 +781,22 @@ function registerIpc(): void {
   ipcMain.handle('files:git', (_e, id: string) => gitInfo(cwdOf(id)))
   ipcMain.handle('files:find', (_e, id: string, query: string) => findFiles(cwdOf(id), query))
   // Panel Git: repos de la sesión y sus PRs (estos, aparte: consultan GitHub y tardan más).
-  const reposOf = (id: string) => {
+  const reposOf = (id: string, ask = false) => {
     const t = watcher.gitTraces(id)
-    return sessionRepos(dirsOf(cwdOf(id), t.cwds, t.files), store.find(id)!.createdAt)
+    return sessionRepos(dirsOf(cwdOf(id), t.cwds, t.files), store.find(id)!.createdAt, ask)
   }
-  ipcMain.handle('git:repos', (_e, id: string) => reposOf(id))
+  // Los repos de la sesión a la vista en el panel se vigilan; con el panel cerrado, ninguno.
+  let shown: { id: string; w: GitWatcher } | null = null
+  ipcMain.handle('git:watch', (_e, id: string | null) => {
+    if (shown?.id === id) return
+    shown?.w.close()
+    shown = id ? { id, w: new GitWatcher(() => send('git:changed', id)) } : null
+  })
+  ipcMain.handle('git:repos', async (_e, id: string, ask?: boolean) => {
+    const repos = await reposOf(id, !!ask)
+    if (shown?.id === id) void shown.w.set(repos.map((r) => r.root))
+    return repos
+  })
   ipcMain.handle('git:links', (_e, id: string) => watcher.gitTraces(id).prs)
   ipcMain.handle('git:prs', async (_e, id: string, fresh?: boolean) => pullRequests(watcher.gitTraces(id).prs, await reposOf(id), !!fresh))
   // Cambios de la sesión desde que se abrió el panel (la foto se toma la primera vez que se piden).

@@ -1,3 +1,5 @@
+import { Empty } from './Empty'
+import { Icon } from './Icon'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Artifact, Session } from '../../../shared/types'
 import { isImagePath } from '../../../shared/file-kinds'
@@ -114,7 +116,7 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
         {switcher}
         <span style={{ flex: 1 }} />
         <button className="icon-btn" title="Collapse panel" onClick={onCollapse}>
-          »
+          <Icon name="right" />
         </button>
         <div className="seg">
           <button className={onlyDocs ? 'on' : ''} onClick={() => setOnlyDocs(true)}>
@@ -162,7 +164,7 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
                           api.revealArtifact(a.path)
                         }}
                       >
-                        ↗
+                        <Icon name="external" />
                       </button>
                       <button
                         className="icon-btn"
@@ -172,7 +174,7 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
                           api.writeClipboard(a.path)
                         }}
                       >
-                        ⧉
+                        <Icon name="copy" />
                       </button>
                     </div>
                   </li>
@@ -182,10 +184,21 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
           </li>
         ))}
         {session && visible.length === 0 && (
-          <li className="empty">
-            {artifacts.length === 0
-              ? 'This session has not created any files yet.'
-              : 'No documents. Check the "All" tab.'}
+          <li>
+            {artifacts.length === 0 ? (
+              <Empty title="No files yet">What Claude writes or edits in this session shows up here.</Empty>
+            ) : (
+              <Empty
+                title="No documents"
+                action={
+                  <button className="btn-sm" onClick={() => setOnlyDocs(false)}>
+                    Show all files ({artifacts.length})
+                  </button>
+                }
+              >
+                This session only touched code and other files.
+              </Empty>
+            )}
           </li>
         )}
       </ul>

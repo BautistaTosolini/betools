@@ -1,6 +1,5 @@
 import { createRoot } from 'react-dom/client'
 import '@xterm/xterm/css/xterm.css'
-import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-sans/400.css'
 import '@fontsource/ibm-plex-sans/500.css'
 import '@fontsource/ibm-plex-sans/600.css'

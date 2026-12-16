@@ -1,3 +1,4 @@
+import { Empty } from './Empty'
 import { ask } from './ConfirmDialog'
 import { useEffect, useState } from 'react'
 import type { EnvScope, EnvSource, EnvVarMeta } from '../../../shared/types'
@@ -349,7 +350,7 @@ export function EnvEditor({ scope, inherited, sessions, onChange }: Props) {
             </span>
           </li>
         ))}
-        {vars.length === 0 && !form && <li className="empty">No variables of its own.</li>}
+        {vars.length === 0 && !form && <li><Empty title="No variables yet">Add one to use it in Claude and in the Terminal tab.</Empty></li>}
       </ul>
       {sessions && sessions.length > 0 && (
         <>

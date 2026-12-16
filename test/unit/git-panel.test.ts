@@ -92,5 +92,31 @@ describe('sessionRepos', () => {
     expect((await sessionRepos([a, b], '2099-01-01T00:00:00Z')).map((r) => r.root.split('/').pop())).toEqual(['web'])
   })
 
+  it('a push to a URL: only the server knows, and it is asked on refresh', async () => {
+    const work = repo('urlpush')
+    const bare = join(root, 'urlpush.git')
+    commit(work, 'a.ts', 'Second')
+    git(work, 'push', '-q', bare, 'main')
+    const read = async (ask: boolean) => {
+      const [r] = await sessionRepos([work], LONG_AGO, ask)
+      return { pushed: r.commits.map((c) => c.pushed), sure: r.unpushedSure }
+    }
+    expect(await read(false)).toEqual({ pushed: [false, true], sure: false })
+    expect(await read(true)).toEqual({ pushed: [true, true], sure: true })
+    // What the server said is remembered by the next readings, which do not ask.
+    expect((await read(false)).pushed).toEqual([true, true])
+    commit(work, 'b.ts', 'Third')
+    expect(await read(true)).toEqual({ pushed: [false, true, true], sure: true })
+    // The server has a commit that is not here: nothing is claimed.
+    const other = join(root, 'other-clone')
+    git(root, 'clone', '-q', bare, other)
+    commit(other, 'c.ts', 'From another computer')
+    git(other, 'push', '-q', 'origin', 'main')
+    expect(await read(true)).toEqual({ pushed: [false, true, true], sure: false })
+    // No way to reach it.
+    git(work, 'remote', 'set-url', 'origin', join(root, 'gone.git'))
+    expect((await read(true)).sure).toBe(false)
+  })
+
   it('a folder outside git gives nothing', async () => expect(await sessionRepos([tmpdir()], LONG_AGO)).toEqual([]))
 })

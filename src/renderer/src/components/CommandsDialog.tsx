@@ -1,5 +1,7 @@
+import { Empty } from './Empty'
 import { useState } from 'react'
-import { useEscapeClose } from '../use-escape-close'
+import { Icon } from './Icon'
+import { Modal } from './Modal'
 import type { Folder, SavedCommand } from '../../../shared/types'
 
 interface Props {
@@ -55,18 +57,19 @@ export function CommandsDialog({ folder, folders, global, onSaved, onClose }: Pr
           </>
         ) : (
           <>
-            <span style={{ color: folder?.color }}>{nameOf(key)}</span> <span className="muted small">· sessions in this folder</span>
+            <span className="fc-text" style={{ ['--fc' as string]: folder?.color }}>{nameOf(key)}</span> <span className="muted small">· sessions in this folder</span>
           </>
         )}
       </h3>
       <ul className="cmd-list">
         {lists[key].map((r) => (
           <li key={r.id}>
-            <input value={r.name} placeholder="Name" onChange={(e) => update(key, r.id, { name: e.target.value })} />
+            <input value={r.name} placeholder="Name" aria-label="Name" onChange={(e) => update(key, r.id, { name: e.target.value })} />
             <input
               className="mono"
               value={r.command}
               placeholder="aws sso login --profile $AWS_PROFILE"
+              aria-label="Command"
               spellCheck={false}
               onChange={(e) => update(key, r.id, { command: e.target.value })}
             />
@@ -86,11 +89,11 @@ export function CommandsDialog({ folder, folders, global, onSaved, onClose }: Pr
                 ))}
             </select>
             <button className="icon-btn" title="Remove" onClick={() => remove(key, r.id)}>
-              ×
+              <Icon name="close" />
             </button>
           </li>
         ))}
-        {lists[key].length === 0 && <li className="empty muted small">No commands.</li>}
+        {lists[key].length === 0 && <li><Empty title="No commands yet">Save the ones you repeat, such as signing in to AWS.</Empty></li>}
       </ul>
       <button className="cmd-add" onClick={() => add(key)}>
         <span className="plus">+</span> Add command
@@ -98,12 +101,9 @@ export function CommandsDialog({ folder, folders, global, onSaved, onClose }: Pr
     </section>
   )
 
-  useEscapeClose(true, onClose)
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal wide" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-        <h2>Commands</h2>
+    <Modal title="Commands" className="wide" onClose={onClose}>
         <p className="muted small">
           They run from Commands in the Terminal tab of the session, with its environment variables. Global ones are
           offered in every session; folder ones, in the sessions of that folder. For AWS SSO, set <code>AWS_PROFILE</code>{' '}
@@ -120,7 +120,6 @@ export function CommandsDialog({ folder, folders, global, onSaved, onClose }: Pr
             Save
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   )
 }

@@ -1,3 +1,4 @@
+import { Icon } from "./Icon";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useEscapeClose } from "../use-escape-close";
 
@@ -83,19 +84,40 @@ export function Kebab({
     return () => window.removeEventListener("mousedown", close);
   }, [open]);
   // Esc cierra el menú y no llega a Claude (no lo interrumpe).
-  useEscapeClose(open, () => setOpen(false));
+  useEscapeClose(open, () => {
+    setOpen(false);
+    ref.current?.querySelector("button")?.focus();
+  });
+  // Con el menú ubicado, el foco va a la primera opción: se recorre con las flechas.
+  const placed = open && !!pos;
+  useEffect(() => {
+    if (placed) menuRef.current?.querySelector<HTMLElement>(".menu-item")?.focus();
+  }, [placed]);
 
   return (
     <div className="kebab" ref={ref}>
       <button
         className={label ? (btnClass ?? "btn-sm") + (open ? " open" : "") : "icon-btn kebab-btn"}
         title={title}
+        aria-haspopup="menu"
+        aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        {label ?? "⋮"}
+        {label ?? <Icon name="more" />}
       </button>
       {open && (
-        <div className="menu" ref={menuRef} style={pos ?? { position: "fixed", left: 0, top: 0, right: "auto", visibility: "hidden" }}>
+        <div
+          className="menu"
+          ref={menuRef}
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            const all = [...menuRef.current!.querySelectorAll<HTMLElement>(".menu-item")];
+            if (!all.length) return;
+            e.preventDefault();
+            const i = all.indexOf(document.activeElement as HTMLElement) + (e.key === "ArrowDown" ? 1 : -1);
+            all[(i + all.length) % all.length].focus();
+          }}
+          style={pos ?? { position: "fixed", left: 0, top: 0, right: "auto", visibility: "hidden" }}>
           {children ??
             items?.map((it, i) =>
               it.heading ? (
@@ -107,6 +129,8 @@ export function Kebab({
                   key={i}
                   className={`menu-item ${it.danger ? "danger" : ""}`}
                   onClick={() => {
+                    // The focus goes back to the button: a dialog opened from here returns it there.
+                    ref.current?.querySelector("button")?.focus();
                     setOpen(false);
                     it.onClick();
                   }}
