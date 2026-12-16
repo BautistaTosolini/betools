@@ -14,7 +14,7 @@
 //   long  → agrega 60 respuestas largas (para probar el scroll).
 //   otro  → responde "Echo: <texto>".
 import { execSync } from 'node:child_process'
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -24,7 +24,28 @@ const LOG = process.env.FAKE_LOG
 const log = (ev) => LOG && appendFileSync(LOG, JSON.stringify({ t: Date.now(), ...ev }) + '\n')
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-if (args.includes('-p')) {
+// `claude auth status|login` (formato de Claude Code 2.1.348): sin sesión mientras exista ~/.fake-signed-out.
+const SIGNED_OUT = join(homedir(), '.fake-signed-out')
+if (args[0] === 'auth') {
+  if (args[1] === 'status') {
+    const loggedIn = !existsSync(SIGNED_OUT)
+    console.log(JSON.stringify({ loggedIn, authMethod: loggedIn ? 'claude.ai' : 'none' }, null, 2))
+    process.exit(loggedIn ? 0 : 1)
+  }
+  log({ ev: 'login', args })
+  const url = 'https://claude.ai/oauth/authorize?fake=1'
+  process.stdout.write(`Opening browser to sign in…\r\nIf the browser didn't open, visit:\r\n\x1b]8;;${url}\x07\x1b[94m${url}\x1b[39m\x1b]8;;\x07\r\nPaste code here if prompted > `)
+  process.stdin.once('data', (d) => {
+    console.log('\r\nSigning in…')
+    if (String(d).trim() !== 'good-code') {
+      console.log("Couldn't log in: That code wasn't accepted. It may be incomplete or expired. Sign in again to get a new code.")
+      process.exit(1)
+    }
+    rmSync(SIGNED_OUT, { force: true })
+    console.log('Login successful.')
+    process.exit(0)
+  })
+} else if (args.includes('-p')) {
   log({ ev: 'probe', baseUrl: process.env.ANTHROPIC_BASE_URL ?? null })
   process.stdout.write(
     JSON.stringify({ type: 'system', subtype: 'init', slash_commands: ['fake-init-skill', 'compact', 'context', 'workflow-launch-exec', '__hidden'] }) + '\n'
@@ -84,6 +105,7 @@ function interactive() {
   let mode = { kind: 'prompt' }
   let busy = false
   let interrupted = false
+  let updated = false
 
   // focus: índice (en lines) de la fila enfocada; el cursor de la terminal queda ahí, como en Claude Code.
   function draw(lines, focus = -1) {
@@ -94,14 +116,17 @@ function interactive() {
     process.stdout.write(out)
   }
 
+  // Fila de estado encima del prompt, alineada a la derecha, con el aviso de actualización (2.1.336).
+  const statusRow = () => (updated ? ['◐ medium · /effort · ✔ Update installed · Restart to update'.padStart(cols - 2)] : [])
+
   function promptBox(extra = []) {
     const shown = input ? `❯ ${input}` : `❯ \x1b[2mTry "work", "ask", "form"…\x1b[22m`
     return [...extra, rule(), shown, rule(), '  ⏵⏵ auto mode on (shift+tab to cycle)']
   }
 
   function render() {
-    if (mode.kind === 'prompt') return draw([...history.slice(-(rows - 8)), '', ...promptBox()])
-    if (mode.kind === 'working') return draw([...history.slice(-(rows - 14)), '', ...mode.live, ...promptBox()])
+    if (mode.kind === 'prompt') return draw([...history.slice(-(rows - 8)), '', ...statusRow(), ...promptBox()])
+    if (mode.kind === 'working') return draw([...history.slice(-(rows - 14)), '', ...mode.live, ...statusRow(), ...promptBox()])
     if (mode.kind === 'menu') {
       const { header, options, cursor, numbered, hint } = mode
       return draw([
@@ -290,6 +315,11 @@ function interactive() {
     hook('UserPromptSubmit', JSON.stringify({ prompt: text }))
     busy = true
     const cmd = text.trim()
+    // Desde ahora hay una actualización instalada: el aviso queda en pantalla hasta reiniciar la sesión.
+    if (cmd === 'update') {
+      updated = true
+      return work()
+    }
     if (cmd === 'work') return work()
     if (cmd === 'stream') return stream()
     if (cmd === 'ask') {

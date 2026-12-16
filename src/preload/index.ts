@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron'
-import type { Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo, FileChange } from '../shared/types'
+import type { Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, AuthState, LoginStep, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo, FileChange } from '../shared/types'
 
 function on<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
   const listener = (_e: IpcRendererEvent, ...args: unknown[]) => cb(...(args as T))
@@ -85,6 +85,15 @@ const api = {
   onConversation: (cb: (id: string, start: number, items: ConversationItem[]) => void) => on('conversation:changed', cb),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('shell:openExternal', url),
   pendingRestarts: (): Promise<string[]> => ipcRenderer.invoke('sessions:pendingRestart'),
+  // Restart now, or when Claude finishes if the session is busy.
+  restartWhenIdle: (id: string): Promise<void> => ipcRenderer.invoke('sessions:restartWhenIdle', id),
+  authState: (): Promise<AuthState> => ipcRenderer.invoke('auth:state'),
+  onAuth: (cb: (s: AuthState) => void) => on('auth:state', cb),
+  loginStep: (): Promise<LoginStep> => ipcRenderer.invoke('auth:step'),
+  onLoginStep: (cb: (s: LoginStep) => void) => on('auth:step', cb),
+  login: (console: boolean): Promise<void> => ipcRenderer.invoke('auth:login', console),
+  loginCode: (code: string): Promise<void> => ipcRenderer.invoke('auth:code', code),
+  cancelLogin: (): Promise<void> => ipcRenderer.invoke('auth:cancel'),
   onPendingRestart: (cb: (id: string, on: boolean) => void) => on('session:pendingRestart', cb),
 
   listSlashCommands: (sessionId: string, quick?: boolean): Promise<SlashCommand[]> => ipcRenderer.invoke('slash:list', sessionId, quick),

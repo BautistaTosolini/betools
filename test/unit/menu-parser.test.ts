@@ -266,3 +266,24 @@ describe('parseMenu: MCP elicitation forms (real screens)', () => {
     expect(parseMenu(multi.buttonsDecline)!.form!.fields.every((f) => !f.focused)).toBe(true)
   })
 })
+
+// Captured from the real CLI.
+describe('AskUserQuestion of Claude Code 2.1.336 and 2.1.348', () => {
+  const R = '─'.repeat(80)
+  it('keeps the question when the cursor is on "Chat about this", under its own divider', () => {
+    const m = parseMenu([R, ' ☐ Fruit ', '', 'Which fruit?', '', '  1. Apple', '  2. Pear', '  3. Type something.', R, '❯ 4. Chat about this', '', 'Enter to select · ↑/↓ to navigate · Esc to cancel'])
+    expect(m?.options.map((o) => [o.n, o.selected])).toEqual([[1, false], [2, false], [3, false], [4, true]])
+    expect(m?.input).toEqual({ kind: 'type', n: 3 })
+  })
+
+  const multi = (next: string) => [
+    R, '  Ask  Fruits ✔   Size   Submit', '', '  Which fruits?', '    1. [✔] Apple', '           Red', '    2. [ ] Pear', '    3. [ ] Type something else', next, '',
+    '  ↑/↓ to navigate · enter to confirm · esc to cancel'
+  ]
+  it.each([['       Next', false], ['  ❯    Next', true]])('reads the unnumbered Next row: %s', (row, selected) => {
+    const m = parseMenu(multi(row))
+    expect(m?.options.at(-1)).toMatchObject({ n: 0, label: 'Next', selected })
+    expect(m?.options[2].detail).toEqual([])
+    expect(m?.input).toEqual({ kind: 'type', n: 3 })
+  })
+})

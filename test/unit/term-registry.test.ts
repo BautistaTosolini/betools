@@ -58,6 +58,67 @@ describe('readCliInput', () => {
   })
 })
 
+// Screens captured from the real CLI (2.1.336 and 2.1.348), shortened to 60 columns.
+const QUESTION_LAST = [
+  RULE,
+  '←  ☒ Fruits  ☐ Size  ✔ Submit  →',
+  '',
+  'Which size?',
+  '',
+  '  1. S',
+  '     Small',
+  '  2. M',
+  '     Medium',
+  '  3. Type something.',
+  RULE,
+  '❯ 4. Chat about this',
+  '',
+  'Enter to select · Tab/Arrow keys to navigate · Esc to cancel'
+]
+
+describe('a question with the cursor on its last option', () => {
+  it('is not mistaken for text typed in the prompt', async () => {
+    await screen(['● ok', ...QUESTION_LAST])
+    expect(readCliInput('x')).toBeNull()
+    expect(readLive('x')).toBeNull()
+  })
+
+  it('still reads a draft that looks like an option', async () => {
+    await screen(['● ok', RULE, '❯ 4. Chat about this', RULE, '  ⏵⏵ auto mode on'])
+    expect(readCliInput('x')?.text).toBe('4. Chat about this')
+  })
+})
+
+describe('update notice', () => {
+  const at = (row: string) => [...row.padStart(58)].join('')
+  const work = (row: string) => ['✻ Twisting… (8s · ↓ 903 tokens)', '  ⎿  ☐ Run the tests', row, RULE, '❯ ', RULE, '  ⏵⏵ auto mode on']
+
+  it.each([
+    ['✔ Update installed · Restart to update', 'ready'],
+    ['◐ medium · /effort · ✔ Update installed · restart to apply', 'ready'],
+    ['✗ Auto-update failed · Run claude doctor', 'failed'],
+    ['Update available · run: brew upgrade', 'available']
+  ])('%s', async (row, kind) => {
+    await screen(work(at(row)))
+    const live = readLive('x')
+    expect(live?.update?.kind).toBe(kind)
+    expect(live?.update?.text).toMatch(/^(Auto-u|U)pdate/)
+    expect(live?.lines).toEqual(['⎿  ☐ Run the tests'])
+  })
+
+  it('shows while idle, and other status text in that row is not live progress', async () => {
+    await screen(['● ok', '', at('✔ Update installed · Restart to update'), RULE, '❯ ', RULE])
+    expect(readLive('x')?.update?.kind).toBe('ready')
+  })
+
+  it('drops the effort hint and keeps a task that mentions an update', async () => {
+    await screen(work(at('◐ medium · /effort')))
+    expect(readLive('x')).toMatchObject({ lines: ['⎿  ☐ Run the tests'], update: null })
+    await screen(work('     ☐ Check the Update available banner'))
+    expect(readLive('x')).toMatchObject({ lines: ['⎿  ☐ Run the tests', '   ☐ Check the Update available banner'], update: null })
+  })
+})
+
 describe('readQueued', () => {
   it('reads messages sent while Claude works, single and multi-line', async () => {
     await screen([
@@ -72,6 +133,24 @@ describe('readQueued', () => {
       RULE
     ])
     expect(readQueued('x')).toEqual(['revisa también los tests', 'y después\nel README'])
+  })
+})
+
+describe('messages and the activity line', () => {
+  const ACT = '✽ Gallivanting… (21s · ↓ 1.6k tokens)'
+  it('shows every queued message, though only the last one is marked (2.1.348)', async () => {
+    await screen(['● Sleeping', '  ⎿  $ sleep 6', '', '❯ first', '', '❯ second', '   with two lines', '  ⎿  Queued · ctrl+x ctrl+s to send now', '', ACT, RULE, '❯ ', RULE])
+    expect(readQueued('x')).toEqual(['first', 'second\n with two lines'])
+    await screen(['❯ the sent prompt', '', '  Sleeping for 6 seconds', '', '❯ first', '  ⎿  Queued', '', ACT, RULE, '❯ ', RULE])
+    expect(readQueued('x')).toEqual(['first'])
+  })
+
+  it('never takes the activity line as a draft or as part of a queued message', async () => {
+    // A divider of the conversation above a message, and a prompt box in shell mode ("!").
+    await screen([RULE, '❯ my message', '', ACT, RULE, '! ls', RULE])
+    expect(readCliInput('x')).toBeNull()
+    await screen(['❯ my message', '', ACT, '  ⎿  Queued', RULE, '❯ ', RULE])
+    expect(readQueued('x')).toEqual([])
   })
 })
 
@@ -110,13 +189,14 @@ describe('readLive', () => {
     await screen(working)
     expect(readLive('x')).toEqual({
       lines: ['⎿  ☒ Leer el parser', '   ☐ Agregar la zona en vivo', '', '● Explore(Buscar componentes) · 3 tool uses'],
-      footer: ['⏵⏵ auto mode on · 1 background task']
+      footer: ['⏵⏵ auto mode on · 1 background task'],
+      update: null
     })
   })
 
   it('returns only the footer when Claude is idle', async () => {
     await screen(['● Listo.', RULE, '❯ ', RULE, '  ⏵⏵ auto mode on (shift+tab to cycle)'])
-    expect(readLive('x')).toEqual({ lines: [], footer: ['⏵⏵ auto mode on (shift+tab to cycle)'] })
+    expect(readLive('x')).toEqual({ lines: [], footer: ['⏵⏵ auto mode on (shift+tab to cycle)'], update: null })
   })
 
   it('shows nothing live once the turn is done, even with an older activity-like line above the reply', async () => {
@@ -131,7 +211,7 @@ describe('readLive', () => {
       RULE,
       '  ⏵⏵ auto mode on · 1 shell'
     ])
-    expect(readLive('x')).toEqual({ lines: [], footer: ['⏵⏵ auto mode on · 1 shell'] })
+    expect(readLive('x')).toEqual({ lines: [], footer: ['⏵⏵ auto mode on · 1 shell'], update: null })
   })
 
   it('returns null when a dialog replaces the prompt', async () => {

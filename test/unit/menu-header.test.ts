@@ -51,3 +51,9 @@ describe('long AskUserQuestion screen (Claude Code 2.1.335)', () => {
     expect(rest[qi].text).toMatch(/^Variables and Commands .* What should happen in those tabs\?$/)
   })
 })
+
+describe('tabs of Claude Code 2.1.348', () => {
+  it('one question', () => expect(headerParts(['Ask · Fruit', '', 'Which fruit?']).tabs).toEqual(['☐ Fruit']))
+  it('several questions, with the answered ones marked', () =>
+    expect(headerParts(['Ask  Main fruit ✔   Size   Submit', '', 'Which size?']).tabs).toEqual(['☒ Main fruit', '☐ Size', '☐ Submit']))
+})

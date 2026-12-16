@@ -8,6 +8,35 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-16
+
+### Added
+
+- Sign-in screen: without a Claude session betools asks to sign in before anything else, and no session starts until
+  then. If the Claude session is lost while betools is open, the same screen covers the app and the sessions stay open
+  behind it. Accounts set with variables (API key, Bedrock, Vertex…) are not asked to sign in.
+
+### Changed
+
+- Claude Code's update notice is a strip above the message box with a button to restart the session (or to restart it
+  when Claude finishes), instead of raw terminal text in a gray box. The live task list and subagents are drawn as
+  rows.
+
+### Fixed
+
+- Variables saved in the system keyring load again after switching desktop: on KDE with KWallet turned off, betools uses
+  GNOME Keyring when it is there, and it remembers which keyring encrypted the saved values. Without a usable keyring
+  there is one message that names it and says what to do, instead of one per variable.
+- Moving to the last option of a question ("Chat about this") no longer closes the question and shows its text as a
+  draft in the CLI prompt.
+- The Commands menu opens next to its button at any chat zoom; above 100% it covered the button and was cut off by the
+  bottom of the window.
+- The Zoom menu is no longer crossed by the line of the right panel.
+- Claude's activity line can no longer be taken for a draft or a queued message, and with several messages queued all
+  of them are shown, not only the last one.
+- Questions of Claude Code 2.1.348: "Type something else", the "Next" row and the tabs of several questions are
+  recognized.
+
 ## [0.25.0] - 2026-12-05
 
 ### Added
@@ -603,7 +632,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/BautistaTosolini/betools/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/BautistaTosolini/betools/compare/v0.24.1...v0.25.0
 [0.24.1]: https://github.com/BautistaTosolini/betools/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/BautistaTosolini/betools/compare/v0.23.0...v0.24.0

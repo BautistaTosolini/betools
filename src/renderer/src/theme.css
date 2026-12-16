@@ -418,7 +418,23 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 0 4px; border: 1px sol
 .msg.notice.done .notice-icon { color: var(--ok); }
 .msg.notice.warn .notice-icon, .msg.notice.warn { color: var(--working); }
 .msg.notice.error .notice-icon, .msg.notice.error { color: var(--danger); }
-.live-pane { flex: none; width: calc(100% - 56px); max-width: 860px; margin: 0 auto 8px; padding: 8px 12px; font-family: var(--mono); font-size: 11.5px; line-height: 1.45; color: var(--text-2); background: var(--inset); box-shadow: inset 0 0 0 1px var(--divider); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
+.live-pane { flex: none; width: calc(100% - 56px); max-width: 860px; margin: 0 auto 10px; padding: 1px 0 1px 14px; border-left: 1px solid var(--border); font-size: 12.5px; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
+.live-line { font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; }
+.live-task { display: flex; align-items: baseline; gap: 9px; }
+.live-mark { flex: none; width: 7px; height: 7px; border-radius: 1px; box-shadow: inset 0 0 0 1px var(--muted); }
+.live-task.done { color: var(--muted); }
+.live-task.done .live-mark { background: var(--ok); box-shadow: none; }
+.live-task.now { color: var(--text); }
+.live-task.now .live-mark { background: var(--working); box-shadow: none; }
+
+/* Update notice of the CLI, above the message box */
+.update-bar { flex: none; display: flex; align-items: center; gap: 9px; width: calc(100% - 56px); max-width: 860px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border-left: 2px solid var(--link); border-radius: 0 4px 4px 0; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); font-size: 12.5px; min-width: 0; }
+.update-bar .tb-icon { stroke: var(--link); }
+.update-bar.failed { border-left-color: var(--waiting); }
+.update-bar.failed .tb-icon { stroke: var(--waiting); }
+.update-title { font-weight: 500; color: var(--text); white-space: nowrap; }
+.update-note { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.update-bar button { flex: none; }
 .cli-footer { flex: none; width: calc(100% - 56px); max-width: 860px; margin: 0 auto 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Paneles de comandos de Claude Code (/usage, /config, /mcp…) copiados de la pantalla. */
@@ -916,3 +932,22 @@ li:has(> .md-check), li:has(> p > .md-check) { list-style: none; margin-left: -1
 .settings-dialog h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0; }
 .settings-dialog section > p { margin: -4px 0 0; }
 .settings-dialog label.check { flex-direction: row; gap: 10px; font-weight: 400; font-size: 12.5px; color: var(--text); }
+
+/* Sign-in screen: nothing else is usable without a Claude session */
+.signin { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 24px; overflow: auto; background: var(--page, var(--card)); }
+.signin-card { display: flex; flex-direction: column; gap: 14px; width: min(400px, 100%); min-height: 340px; /* same place in every step */ }
+.signin-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; font-size: 13px; font-weight: 600; color: var(--text); }
+.signin-brand img { width: 20px; height: 20px; }
+.signin h1 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; color: var(--text); }
+.signin-lead { margin: -6px 0 4px; font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.signin-error { margin: 0; padding: 8px 12px; border-left: 2px solid var(--danger); background: var(--card); box-shadow: inset 0 0 0 1px var(--border); border-radius: 0 4px 4px 0; font-size: 12.5px; line-height: 1.5; color: var(--text); }
+.signin-actions { display: flex; flex-direction: column; gap: 8px; }
+.signin-actions button { height: 36px; font-size: 13px; }
+.signin-wait { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 13px; color: var(--text); }
+.signin-wait .activity-dot { border-radius: 50%; }
+.signin-links { display: flex; gap: 8px; }
+.signin-code { display: flex; flex-direction: column; gap: 6px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-2); }
+.signin-row { display: flex; gap: 8px; }
+.signin-row button { height: auto; }
+.signin-row input { flex: 1; min-width: 0; font-family: var(--mono); }
+.signin-cancel { align-self: flex-start; margin-left: -10px; }

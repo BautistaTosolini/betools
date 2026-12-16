@@ -69,6 +69,14 @@ export interface FolderSuggestion {
 // exited:  el proceso terminó
 export type SessionStatus = 'stopped' | 'idle' | 'working' | 'waiting' | 'done' | 'exited'
 
+// Claude Code's sign-in: only an explicit "signed out" blocks the app.
+export type AuthState = 'in' | 'out'
+
+export type LoginStep =
+  | { step: 'idle' | 'opening' | 'checking' }
+  | { step: 'waiting'; url: string }
+  | { step: 'error'; message: string }
+
 export type Theme = 'industrial' | 'industrial-light' | 'classic'
 
 export interface Settings {

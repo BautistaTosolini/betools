@@ -302,6 +302,22 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.26.0 — Sign-in screen, update strip, keyring by what exists, CLI 2.1.348
+
+- `main/auth.ts`: state from `claude auth status` (only `loggedIn: false` blocks; any failure lets the app through) and
+  sign-in with `claude auth login` in a pty. Checked at start, on window focus and when `.credentials.json` changes
+  (watched, never read). `AuthGate` mounts `App` only once signed in, so no session is attached before; the main process
+  also refuses to spawn. Folder or session variables such as `ANTHROPIC_API_KEY` count as signed in.
+- `main/keyring.ts` sets `--password-store` before `ready`: user flag, then the keyring recorded in
+  `secrets-keyring.json` (written after a successful decrypt or save), then what the session bus offers. `LocalStoreError`
+  groups a failure of the whole store into one line. `secrets.json` is not written while its values cannot be read.
+- `promptRow` (menu-parser) is the only detector of the prompt box: "❯" between two dividers with indented rows inside.
+  In 2.1.336 the last option of a question is also right under a divider, but nothing closes it.
+- The row above the prompt box is right-aligned status; `readLive` takes the update notice from it and leaves the rest
+  out of the live rows (`CliStatus.tsx`).
+- `Kebab` divides its fixed position by `currentCSSZoom`: inside the chat, rects are in screen pixels but styles are
+  multiplied by the zoom.
+
 ### v0.25.0 — Settings panel, Industrial light, usage bar, accessibility
 
 - Settings live in the main process; `renderer/src/settings.ts` (`useSettings`, `updateSettings`) applies a change

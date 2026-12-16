@@ -67,16 +67,37 @@ export type Dialog = { kind: 'menu'; menu: Menu } | { kind: 'panel'; panel: Pane
 
 const RULE = /^\s*[─━═]{8,}/
 const PANEL_TOP = /^\s*▔{8,}\s*$/
-// Caja del prompt: "❯ …" justo debajo de una línea divisoria.
-const isPromptAt = (lines: string[], i: number) => lines[i].startsWith('❯') && i > 0 && RULE.test(lines[i - 1])
+// Prompt box: "❯ …" right under a divider AND closed by another divider below. The closing one matters: the last
+// option of AskUserQuestion also sits right under a divider ("❯ 6. Chat about this"), and without it that option
+// was taken for the prompt: the question disappeared and its text showed up as a draft.
+// Between both, every row of a long draft is indented two columns: anything at the margin (the activity line, a reply)
+// means that "❯" is a message of the conversation, not the box.
+function isPromptAt(lines: string[], i: number): boolean {
+  if (i < 1 || !lines[i].startsWith('❯') || !RULE.test(lines[i - 1])) return false
+  for (let j = i + 1; j < lines.length; j++) {
+    if (RULE.test(lines[j])) return true
+    if (!isContinuation(lines[j])) return false
+  }
+  return false
+}
+
+// Row that continues a message of yours ("❯ first line" and the next ones under it).
+export const isContinuation = (line: string) => !line.trim() || (line.startsWith('  ') && !/^\s*⎿/.test(line))
+
+// Screen row of the prompt box, or -1 when a dialog or a panel replaces it.
+export function promptRow(lines: string[]): number {
+  for (let i = lines.length - 1; i > 0; i--) if (isPromptAt(lines, i)) return i
+  return -1
+}
 const HINT = /(Enter to (select|confirm|submit|continue)|Esc to (cancel|exit|go back)|↑\/↓|to navigate)/i
 // "❯ 1. texto", con la casilla de selección múltiple antes ("[x] 1.") o después ("1. [x]") del número.
 const OPTION = /^(\s*)(?:([❯›>])\s*)?(?:\[([ x✓✔])\]\s*)?(\d{1,2})[.)]\s+(?:\[([ x✓✔])\]\s*)?(.*\S)\s*$/
 // Fin del diálogo hacia arriba: tu prompt, una respuesta o herramienta de Claude, o la marca de "terminó".
 // Tu prompt es "❯ texto" con un solo espacio: "❯    Submit" es el cursor sobre el Submit de una selección múltiple.
-const ABOVE = /^(❯ (?![\s\d]|\d{1,2}[.)]\s)|[●⏺✻✶✳✢·]\s)/
-// Fila "Submit" de AskUserQuestion con selección múltiple: sin número, entre las opciones y "Chat about this".
-const SUBMIT = /^\s*(❯)?\s+Submit\s*$/
+const ABOVE = /^(❯ (?![\s\d]|\d{1,2}[.)]\s)|[●⏺✻✽✶✳✢·*]\s)/
+// Fila "Submit" de AskUserQuestion con selección múltiple: sin número, entre las opciones y "Chat about this". Con
+// varias preguntas dice "Next" (pasa a la siguiente).
+const SUBMIT = /^\s*(❯)?\s+(Submit|Next)\s*$/
 // n de la fila Submit (no tiene número: no se elige con una tecla 1-9).
 export const SUBMIT_N = 0
 
@@ -212,7 +233,7 @@ function parseRegion(region: string[], hint: string, trim: boolean, unnumbered =
     // Submit de una selección múltiple: es una opción más (Enter envía lo marcado), no la descripción de la anterior.
     const sub = SUBMIT.exec(line)
     if (sub && options.some((o) => o.checked !== null)) {
-      options.push({ n: SUBMIT_N, label: 'Submit', detail: [], selected: !!sub[1], checked: null })
+      options.push({ n: SUBMIT_N, label: sub[2], detail: [], selected: !!sub[1], checked: null })
       continue
     }
     const last = options[options.length - 1]
@@ -253,9 +274,9 @@ function parseRegion(region: string[], hint: string, trim: boolean, unnumbered =
 }
 
 function textInput(options: MenuOption[], hint: string): TextInput | undefined {
-  // "Type something." mientras está vacía; ya escrita, la opción muestra el texto y la ayuda ofrece "ctrl+g to edit".
+  // "Type something." ("Type something else" desde Claude Code 2.1.348) mientras está vacía; ya escrita, la opción muestra el texto y la ayuda ofrece "ctrl+g to edit".
   const type =
-    options.find((o) => /^Type something\.?$/i.test(o.label)) ??
+    options.find((o) => /^Type something( else)?\.?$/i.test(o.label)) ??
     options.find((o) => o.selected && o.n !== SUBMIT_N && /ctrl\+g to edit/i.test(hint))
   if (type) return { kind: 'type', n: type.n }
   // Permiso (Claude Code 2.1.3xx): "Yes … / No" y "Tab to amend" para agregarle texto a la respuesta.

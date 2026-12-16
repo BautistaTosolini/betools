@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { awsProfiles, resolveEnv, resolveRef, validateName, type LocalStore } from '../../src/main/env-core'
+import { awsProfiles, LocalStoreError, resolveEnv, resolveRef, validateName, type LocalStore } from '../../src/main/env-core'
 import type { EnvScope, EnvVarMeta } from '../../src/shared/types'
 
 describe('validateName', () => {
@@ -168,6 +168,13 @@ describe('resolveRef', () => {
 })
 
 describe('resolveEnv', () => {
+  it('reports a failure of the whole local store once, with the names', async () => {
+    const at: EnvScope = { kind: 'folder', id: 'f9' }
+    const vars = ['B_KEY', 'A_KEY'].map((name) => ({ name, source: { kind: 'local' as const }, updatedAt: '' }))
+    const broken: LocalStore = { get: () => { throw new LocalStoreError('KWallet is not available.') } }
+    expect((await resolveEnv([{ scope: at, vars }], broken)).errors).toEqual(['A_KEY, B_KEY: KWallet is not available.'])
+  })
+
   const meta = (name: string, source: EnvVarMeta['source']): EnvVarMeta => ({ name, source, updatedAt: 't' })
   const store = (data: Record<string, string>): LocalStore => ({ get: (scope: EnvScope, name: string) => data[`${JSON.stringify(scope)}:${name}`] ?? null })
   const folder: EnvScope = { kind: 'folder', cwd: '/f' } as any

@@ -21,6 +21,10 @@ export interface LocalStore {
   get(scope: EnvScope, name: string): string | null
 }
 
+// Failure of the whole local store (no keyring, wrong keyring): it is the same for every variable, so it is reported
+// once with their names.
+export class LocalStoreError extends Error {}
+
 // Lectura desde AWS con el CLI y el perfil indicado. Sin shell: los argumentos van separados.
 function aws(args: string[], profile: string, region?: string): Promise<string> {
   const full = [...args, '--profile', profile, '--output', 'text', ...(region ? ['--region', region] : [])]
@@ -81,6 +85,7 @@ export async function resolveEnv(
 
   const env: Record<string, string> = {}
   const errors: string[] = []
+  const shared = new Map<string, string[]>()
   await Promise.all(
     [...effective.values()].map(async ({ scope, meta }) => {
       try {
@@ -93,10 +98,12 @@ export async function resolveEnv(
         if (v === null) throw new Error('no stored value')
         env[meta.name] = v
       } catch (e) {
-        errors.push(`${meta.name}: ${e instanceof Error ? e.message : String(e)}`)
+        if (e instanceof LocalStoreError) shared.set(e.message, [...(shared.get(e.message) ?? []), meta.name])
+        else errors.push(`${meta.name}: ${e instanceof Error ? e.message : String(e)}`)
       }
     })
   )
+  for (const [msg, names] of shared) errors.push(`${names.sort().join(', ')}: ${msg}`)
   const secret = [...effective.values()].filter((e) => e.meta.source.kind !== 'plain').map((e) => e.meta.name)
   return { env, names: secret.filter((n) => n in env).sort(), errors }
 }

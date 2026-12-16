@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
+import { AUTH_VARS, ClaudeAuth } from './auth'
+import { choosePasswordStore, currentDesktop, readKeyring } from './keyring'
 import { PtyManager } from './pty-manager'
 import { SHELL_PREFIX, ShellManager } from './shell-manager'
 import { SessionStore } from './session-store'
@@ -30,6 +32,12 @@ import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Sessi
 // Dos instancias reanudarían las mismas sesiones y escribirían el mismo transcript.
 if (!app.requestSingleInstanceLock()) app.exit(0)
 
+// Keyring for the local variables: it can only be chosen before the app is ready. A flag given by the user wins.
+if (process.platform === 'linux' && !app.commandLine.hasSwitch('password-store')) {
+  const keyring = choosePasswordStore(readKeyring(app.getPath('userData')), currentDesktop())
+  if (keyring) app.commandLine.appendSwitch('password-store', keyring)
+}
+
 // Instalada, el ícono va fuera del asar (extraResources) para que las notificaciones puedan leerlo.
 const ICON = app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(__dirname, '../../resources/icon.png')
 const startHidden = process.argv.includes('--hidden')
@@ -40,6 +48,7 @@ let quitting = false
 let store: SessionStore
 let settings: SettingsStore
 let ptys: PtyManager
+let auth: ClaudeAuth
 let shells: ShellManager
 let watcher: TranscriptWatcher
 let status: StatusTracker
@@ -64,6 +73,8 @@ const pendingRestart = new Set<string>()
 const restartTimers = new Map<string, NodeJS.Timeout>()
 
 function restartNow(id: string): void {
+  // Signed out: a new process could only ask to sign in.
+  if (auth.signedOut()) return
   const session = store.find(id)
   if (!session) return
   const size = ptys.size(id) ?? { cols: 120, rows: 40 }
@@ -347,6 +358,7 @@ function createWindow(): void {
     }
   })
   win.on('focus', () => {
+    auth.checkSoon(10_000)
     const id = store.get().selectedId
     if (id) status.seen(id)
   })
@@ -638,6 +650,12 @@ function registerIpc(): void {
     setPending(id, false)
     restartNow(id)
   })
+  ipcMain.handle('sessions:restartWhenIdle', (_e, id: string) => applyRestart(id))
+  ipcMain.handle('auth:state', () => auth.state())
+  ipcMain.handle('auth:step', () => auth.loginStep())
+  ipcMain.handle('auth:login', (_e, useConsole: boolean) => auth.startLogin(!!useConsole))
+  ipcMain.handle('auth:code', (_e, code: string) => auth.sendCode(String(code)))
+  ipcMain.handle('auth:cancel', () => auth.cancelLogin())
   ipcMain.handle('sessions:pendingRestart', () => [...pendingRestart])
   ipcMain.handle('conversation:get', (_e, id: string) => watcher.conversation(id))
   // Versión liviana para el panel Files: mismo largo (los índices coinciden con conversation:changed) pero sin textos
@@ -809,7 +827,7 @@ function registerIpc(): void {
   // Va por el mismo canal pty:data para mantener el orden con la salida posterior.
   ipcMain.on('pty:attach', (_e, key: string, cols: number, rows: number) => {
     const session = sessionOf(key)
-    if (!session) return
+    if (!session || (!isShell(key) && !ptys.isRunning(key) && auth.signedOut())) return
     const buffer = isShell(key) ? shells.attach(session, cols, rows) : ptys.attach(session, cols, rows)
     if (buffer) send('pty:data', key, buffer)
   })
@@ -819,7 +837,7 @@ function registerIpc(): void {
     if (isShell(key)) {
       shells.kill(key)
       shells.attach(session, cols, rows)
-    } else {
+    } else if (!auth.signedOut()) {
       ptys.kill(key)
       ptys.attach(session, cols, rows)
     }
@@ -904,18 +922,35 @@ app.whenReady().then(() => {
   })
   for (const s of store.get().sessions) watchSession(s)
 
+  let started = false
+  auth = new ClaudeAuth({
+    hasOwnAuth: () => {
+      const { sessions, folders } = store.get()
+      return [...sessions, ...folders].some((x) => x.env?.some((v) => AUTH_VARS.includes(v.name)))
+    },
+    onState: (s) => {
+      send('auth:state', s)
+      // Opcional: levantar todas las sesiones al iniciar (por defecto se levantan al seleccionarlas).
+      // Tamaño provisorio; la terminal lo corrige al mostrarse.
+      if (s === 'in' && !started) {
+        started = true
+        if (settings.get().eagerStart) for (const x of store.get().sessions) ptys.attach(x, 120, 40)
+      }
+    },
+    onStep: (s) => send('auth:step', s)
+  })
+
   registerIpc()
   createWindow()
+  void auth.check()
+  auth.watch()
   daily.start(10_000)
   createTray()
-
-  // Opcional: levantar todas las sesiones al iniciar (por defecto se levantan al seleccionarlas).
-  // Tamaño provisorio; la terminal lo corrige al mostrarse.
-  if (settings.get().eagerStart) for (const s of store.get().sessions) ptys.attach(s, 120, 40)
 })
 
 app.on('before-quit', () => {
   quitting = true
+  auth?.dispose()
 })
 
 // Al salir se terminan los procesos; las sesiones siguen en sessions.json

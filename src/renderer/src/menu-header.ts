@@ -41,6 +41,14 @@ export function headerParts(lines: string[]) {
     // Línea de pestañas: "← ☐ Región  ☐ Entorno  ✔ Submit →" (las flechas indican que hay varias preguntas).
     const bare = t.replace(/^←\s*/, '').replace(/\s*→$/, '')
     if (/^[☐☒✔✓□■]/.test(bare)) tabs.push(...bare.split(/(?=[☐☒✔✓□■])/).map((x) => x.trim()).filter(Boolean))
+    // Claude Code 2.1.348: "Ask · Color" with one question, "Ask  Color ✔   Size   Submit" with several.
+    else if (!rest.length && !tabs.length && /^Ask(\s·\s|\s{2,})\S/.test(t))
+      tabs.push(
+        ...t
+          .replace(/^Ask(\s·\s|\s{2,})/, '')
+          .split(/\s{2,}/)
+          .map((x) => (/\s[✔✓]$/.test(x) ? `☒ ${x.slice(0, -2)}` : `☐ ${x}`))
+      )
     // Resumen de respuestas: "● pregunta" / "→ respuesta".
     else if (/^[●•]\s/.test(t)) rest.push({ kind: 'bullet', text: t.replace(/^[●•]\s*/, '') })
     else if (/^→\s/.test(t)) rest.push({ kind: 'bullet', text: t })

@@ -1,4 +1,5 @@
 import type { Terminal } from '@xterm/xterm'
+import { isContinuation, promptRow } from './menu-parser'
 
 // Terminales de xterm por clave de pty, para que la pestaña Rendered pueda leer la pantalla de Claude
 // (menús de permisos, preguntas, selectores) y mostrarla como botones.
@@ -63,13 +64,7 @@ const RULE = /^\s*─{8,}/
 
 export function readCliInput(id: string): CliInput | null {
   const lines = screenLines(id)
-  let p = -1
-  for (let i = lines.length - 1; i > 0; i--) {
-    if (lines[i].startsWith('❯') && RULE.test(lines[i - 1])) {
-      p = i
-      break
-    }
-  }
+  const p = promptRow(lines)
   if (p < 0) return null
   const out: string[] = []
   for (let i = p; i < lines.length && !RULE.test(lines[i]); i++) out.push(lines[i].slice(2))
@@ -85,15 +80,29 @@ export function readCliInput(id: string): CliInput | null {
 
 // Mensajes que mandaste mientras Claude trabajaba: la TUI los muestra como "❯ texto" seguido de
 // "⎿  Queued · …" hasta que los toma.
+// Con varios en cola, solo el último lleva la marca: los de arriba, pegados a él, también esperan. El que está justo
+// arriba puede ser uno que Claude ya tomó: quien llama lo compara con la conversación.
 export function readQueued(id: string): string[] {
   const lines = screenLines(id)
   const out: string[] = []
   for (let i = 1; i < lines.length; i++) {
     if (!/^\s*⎿\s+Queued\b/.test(lines[i])) continue
-    let start = i - 1
-    while (start > 0 && !lines[start].startsWith('❯')) start--
-    if (!lines[start].startsWith('❯')) continue
-    out.push(lines.slice(start, i).map((l, k) => (k === 0 ? l.slice(2) : l.replace(/^ {2}/, ''))).join('\n').trimEnd())
+    const found: string[] = []
+    for (let end = i, k = i - 1; k >= 0; k--) {
+      if (lines[k].startsWith('❯')) {
+        const text = lines
+          .slice(k, end)
+          .map((l, n) => l.slice(n === 0 ? 2 : l.startsWith('  ') ? 2 : 0).trimEnd())
+          .join('\n')
+          .trimEnd()
+        // Above the marked one, a blank row inside means that what follows is something else (a tool whose blinking
+        // dot is off, also indented): not a queued message.
+        if (found.length && /\n\n/.test(text)) break
+        found.unshift(text)
+        end = k
+      } else if (!isContinuation(lines[k])) break
+    }
+    out.push(...found)
   }
   return out
 }
@@ -121,9 +130,31 @@ export function readActivity(id: string): Activity | null {
 // - lines: lo que hay entre la línea de actividad y la caja del prompt (lista de tareas, subagentes, tareas en
 //   segundo plano, progreso de herramientas), sin el tip ni los mensajes encolados.
 // - footer: la barra de estado debajo del prompt (modo de permisos, tareas en segundo plano, avisos).
+// - update: the CLI's own update notice. It is drawn in the row right above the prompt box, right-aligned, together
+//   with other status text ("◐ medium · /effort · ✔ Update installed · Restart to update"). That row is never part
+//   of `lines`.
 export interface Live {
   lines: string[]
   footer: string[]
+  update: UpdateNotice | null
+}
+
+export interface UpdateNotice {
+  kind: 'ready' | 'available' | 'failed'
+  text: string
+}
+
+// Texts of Claude Code 2.1.336 and 2.1.348.
+const UPDATE: [UpdateNotice['kind'], RegExp][] = [
+  ['ready', /Update installed\b.*$/i],
+  ['failed', /Auto-update failed\b.*$/i],
+  ['available', /Update available\b.*$/i]
+]
+
+// Right-aligned status row (as opposed to a task or a subagent, which hang from the left margin).
+function isStatusRow(line: string, cols: number): boolean {
+  const indent = line.length - line.trimStart().length
+  return indent >= cols * 0.3 || (line.length >= cols - 4 && /\s·\s\/[a-z]/.test(line))
 }
 
 const ACTIVITY = /^([^\s\w❯⎿─│])\s+(\S[^(]*?…)\s*(?:\((.*)\))?\s*$/
@@ -132,13 +163,7 @@ const TURN_DONE = /^[^\s\w❯⎿─│]\s+\S+ for \d+(?:\.\d+)?[hms]\b/
 
 export function readLive(id: string): Live | null {
   const lines = screenLines(id)
-  let p = -1
-  for (let i = lines.length - 1; i > 0; i--) {
-    if (lines[i].startsWith('❯') && RULE.test(lines[i - 1])) {
-      p = i
-      break
-    }
-  }
+  const p = promptRow(lines)
   if (p < 0) return null
   // Barra de estado: después de la línea que cierra la caja del prompt.
   let close = p + 1
@@ -147,6 +172,17 @@ export function readLive(id: string): Live | null {
     .slice(close + 1)
     .map((l) => l.trim())
     .filter((l) => l && !/^\? for shortcuts$/.test(l))
+  // Status row right above the box.
+  const above = lines[p - 2] ?? ''
+  let update: UpdateNotice | null = null
+  for (const [kind, re] of UPDATE) {
+    const m = re.exec(above)
+    if (m && (isStatusRow(above, terms.get(id)?.cols ?? 80) || /[✔✗⚠]\s*$/.test(above.slice(0, m.index)))) {
+      update = { kind, text: m[0].trim() }
+      break
+    }
+  }
+  const end = update || isStatusRow(above, terms.get(id)?.cols ?? 80) ? p - 2 : p - 1
   // Zona en vivo: desde la línea de actividad hasta la caja del prompt.
   let a = -1
   for (let i = p - 2; i >= 0; i--) {
@@ -159,7 +195,7 @@ export function readLive(id: string): Live | null {
   }
   const out: string[] = []
   if (a >= 0) {
-    const region = lines.slice(a + 1, p - 1)
+    const region = lines.slice(a + 1, end)
     for (let i = 0; i < region.length; i++) {
       const l = region[i]
       if (/^\s*⎿\s+Tip:/.test(l)) continue
@@ -179,7 +215,7 @@ export function readLive(id: string): Live | null {
     const pad = Math.min(...out.filter((l) => l.trim()).map((l) => l.length - l.trimStart().length), 99)
     if (pad && pad < 99) for (let i = 0; i < out.length; i++) out[i] = out[i].slice(pad)
   }
-  return { lines: out, footer }
+  return { lines: out, footer, update }
 }
 
 // Fila de la pantalla con su estilo, para mostrar los paneles de Claude Code (/usage, /config…) con sus colores.

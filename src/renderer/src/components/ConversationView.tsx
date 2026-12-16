@@ -1,3 +1,4 @@
+import { LiveLines, UpdateBar } from './CliStatus'
 import { headerParts } from '../menu-header'
 import { applySlash, slashAt } from '../slash-token'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -499,6 +500,8 @@ function ChoicePanel({ id, menu, onText }: { id: string; menu: Menu; onText(): v
         )}
         {extra
           .filter((k) => !(k.label === 'Space' && menu.options.some((o) => o.checked !== null)))
+          // Con varias preguntas, ← y → ya tienen sus botones.
+          .filter((k) => !(multiTab && /^[←→]$/.test(k.label)))
           .map((k) => (
             <button key={k.label + k.title} className="key wide" title={k.title} onClick={() => k.keys.forEach((s) => key(s))}>
               <kbd>{k.label}</kbd> {k.title}
@@ -1190,7 +1193,14 @@ export function ConversationView({
   const lastTop = useRef(convScroll.get(id)?.top ?? 0)
   const restorePending = useRef(!stick.current)
   const chatZoom = useZoom('chat')
-  const queued = useQueued(id)
+  const onScreenQueue = useQueued(id)
+  // Solo el último es seguro que está en cola; los otros, salvo que Claude ya los haya tomado (están en la conversación).
+  const queued = useMemo(() => {
+    if (onScreenQueue.length < 2) return onScreenQueue
+    const flat = (t: string) => t.replace(/\s+/g, ' ').trim()
+    const taken = new Set((items ?? []).filter((t) => t.kind === 'user').slice(-6).map((t) => flat(t.text)))
+    return onScreenQueue.filter((q, i) => i === onScreenQueue.length - 1 || !taken.has(flat(q)))
+  }, [onScreenQueue, items])
   const activity = useActivity(id, status === 'working')
   const live = useLive(id)
 
@@ -1378,7 +1388,7 @@ export function ConversationView({
           {activity.tip && <span className="activity-tip">{activity.tip}</span>}
         </div>
       )}
-      {live && live.lines.length > 0 && <pre className="live-pane">{live.lines.join('\n')}</pre>}
+      {live && live.lines.length > 0 && <LiveLines lines={live.lines} />}
       {live && live.footer.length > 0 && (
         <div className="cli-footer">
           {live.footer.map((f, i) => (
@@ -1396,6 +1406,7 @@ export function ConversationView({
           ))}
         </div>
       )}
+      <UpdateBar id={id} notice={live?.update ?? null} busy={status === 'working' || status === 'waiting'} />
       <Composer id={id} status={status} visible={visible} onOpenCli={onReply} tools={tools} />
     </div>
   )

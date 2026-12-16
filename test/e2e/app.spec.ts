@@ -45,6 +45,7 @@ function seed(id: string, cwd: string): string {
 }
 
 interface LaunchOpts {
+  signedOut?: boolean
   history?: boolean
   // Carpeta que contiene el proyecto (path = cwd) con sus variables, y variables propias de la sesión.
   folderEnv?: Record<string, string>
@@ -70,6 +71,7 @@ async function launch(opts: LaunchOpts = {}): Promise<Ctx> {
   mkdirSync(ud, { recursive: true })
   for (const [name, text] of Object.entries(opts.files ?? {})) writeFileSync(join(cwd, name), text)
   writeFileSync(log, '')
+  if (opts.signedOut) writeFileSync(join(home, '.fake-signed-out'), '')
   const id = randomUUID()
   const now = new Date().toISOString()
   const folders =
@@ -94,7 +96,7 @@ async function start(c: { home: string; cwd: string; id: string; log: string; ud
     env: { ...process.env, HOME: c.home, CLAWHIP_CLAUDE_BIN: FAKE, FAKE_LOG: c.log, ELECTRON_ENABLE_LOGGING: '0' } as Record<string, string>
   })
   const page = await app.firstWindow()
-  await page.waitForSelector('.tabbar')
+  await page.waitForSelector('.tabbar, .signin')
   return { app, page, home: c.home, cwd: c.cwd, id: c.id, log: c.log }
 }
 
@@ -987,6 +989,108 @@ test.describe('Send now (skip the queue)', () => {
     await p.keyboard.press('Control+Enter')
     await expect.poll(() => typed(ctx).slice(before)).toBe('\n\x18\x13')
   })
+})
+
+test.describe('Sign-in', () => {
+  const starts = (c: Ctx) => events(c).filter((e) => e.ev === 'start').length
+  const signIn = async (p: Page, code: string) => {
+    await p.getByTestId('signin').click()
+    await p.locator('.signin-code input').fill(code)
+    await p.keyboard.press('Enter')
+  }
+
+  test('without a Claude session nothing starts until you sign in', async () => {
+    ctx = await launch({ signedOut: true })
+    const p = ctx.page
+    await expect(p.locator('.signin h1')).toHaveText('Sign in to Claude')
+    await expect(p.getByTestId('signin')).toBeFocused()
+    await p.waitForTimeout(500)
+    await expect(p.locator('.app')).toHaveCount(0)
+    expect(starts(ctx)).toBe(0)
+    // A rejected code says why and lets you try again.
+    await signIn(p, 'bad')
+    await expect(p.locator('.signin-error')).toContainText("wasn't accepted")
+    await signIn(p, 'good-code')
+    await expect(p.locator('.tabbar')).toBeVisible()
+    await expect(p.locator('.signin')).toHaveCount(0)
+    await expect.poll(() => starts(ctx)).toBe(1)
+  })
+
+  test('losing the Claude session covers the app and keeps the sessions open', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await expect.poll(() => starts(ctx)).toBe(1)
+    writeFileSync(join(ctx.home, '.fake-signed-out'), '')
+    writeFileSync(join(ctx.home, '.claude', '.credentials.json'), '{}')
+    await expect(p.locator('.signin h1')).toHaveText('Your Claude session ended')
+    // Esc does not close it, and nothing behind it can be used.
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.signin')).toBeVisible()
+    expect(await p.locator('.app').evaluate((el) => !!el.closest('[inert]'))).toBe(true)
+    await signIn(p, 'good-code')
+    await expect(p.locator('.signin')).toHaveCount(0)
+    expect(starts(ctx)).toBe(1)
+  })
+})
+
+test.describe('Update notice of Claude Code', () => {
+  test('is a strip with its own button, not live progress, and restarts when Claude finishes', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'update')
+    await expect(p.locator('.update-bar')).toContainText('Claude Code was updated')
+    await expect(p.locator('.live-task').first()).toContainText('Read the code')
+    await expect(p.locator('.live-pane')).not.toContainText(/medium|Update installed/)
+    const n = events(ctx).filter((e) => e.ev === 'start').length
+    await p.locator('.update-bar button', { hasText: 'Restart when done' }).click()
+    await expect(p.locator('.update-bar')).toHaveCount(0)
+    // It waits for the turn to end.
+    expect(events(ctx).filter((e) => e.ev === 'start').length).toBe(n)
+    await expect.poll(() => events(ctx).filter((e) => e.ev === 'start').length, { timeout: 15_000 }).toBe(n + 1)
+  })
+
+  test('Later hides it for that session', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'update')
+    await p.locator('.update-bar button', { hasText: 'Later' }).click()
+    await expect(p.locator('.activity')).toHaveCount(0, { timeout: 15_000 })
+    await expect(p.locator('.update-bar')).toHaveCount(0)
+  })
+})
+
+test('a question stays open with the cursor on its last option', async () => {
+  ctx = await launch()
+  const p = ctx.page
+  await prompt(ctx, 'question')
+  await expect(p.locator('.menu-option')).toHaveCount(4)
+  for (let i = 0; i < 3; i++) await p.locator('.menu-keys .key[title="Down"]').click()
+  await expect(p.locator('.menu-option.on')).toContainText('Chat about this')
+  await expect(p.locator('.cli-pending')).toHaveCount(0)
+})
+
+test('menus open in place: Commands at any chat zoom, Zoom over the panel resizer', async () => {
+  ctx = await launch()
+  const p = ctx.page
+  for (const zoom of ['0.75', '1', '1.5']) {
+    await p.evaluate((z) => localStorage.setItem('zoomChat', z), zoom)
+    await p.reload()
+    await p.locator('.composer-tools .kebab > button').click()
+    const [b, m] = await p.evaluate(() =>
+      ['.composer-tools .kebab > button', '.composer-tools .kebab .menu'].map((q) => document.querySelector(q)!.getBoundingClientRect().toJSON())
+    )
+    expect(b.top - m.bottom, `gap at ${zoom}`).toBeGreaterThanOrEqual(0)
+    expect(b.top - m.bottom, `gap at ${zoom}`).toBeLessThan(5)
+    expect(Math.abs(b.right - m.right), `right edge at ${zoom}`).toBeLessThan(2)
+    await p.keyboard.press('Escape')
+  }
+  await p.locator('.page-actions .kebab > button').first().click()
+  const covered = await p.locator('.zoom-menu').evaluate((menu) => {
+    const r = menu.getBoundingClientRect()
+    const lines = [...document.querySelectorAll('.resizer')].map((l) => l.getBoundingClientRect()).filter((l) => l.left > r.left && l.right < r.right)
+    return lines.map((l) => menu.parentElement!.contains(document.elementFromPoint(l.left + l.width / 2, r.top + r.height / 2)))
+  })
+  expect(covered).not.toContain(false)
 })
 
 test.describe('Saved commands', () => {

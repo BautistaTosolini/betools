@@ -45,6 +45,8 @@ Each session has three tabs:
 
 Under the message box, a usage bar shows the model, context usage, the plan's 5-hour and weekly limits, and today's tokens; each part can be turned off in Settings.
 
+If you are not signed in to Claude, betools asks you to sign in before opening, and no session starts until then.
+
 ### Search with Ctrl+F
 
 `Ctrl+F` searches the Rendered conversation and `.md` files, both when reading and when editing them (in Visual and Source). Enter goes to the next match, Shift+Enter to the previous one, and Esc closes. It does not search Claude's tool commands or results, and in Rendered it searches the loaded messages (for older ones, use "Show earlier messages"). In the Terminal and CLI tabs, `Ctrl+F` still goes to the process.
@@ -162,7 +164,8 @@ Download the package for your distribution from the [latest release](https://git
 
 The AppImage needs FUSE 2 (`libfuse2`, not installed by default on recent Ubuntu); without it, run it with
 `--appimage-extract-and-run`. Environment variables are stored encrypted in the system keyring, so a keyring
-(GNOME Keyring or KWallet) must be available.
+(GNOME Keyring or KWallet) must be available. betools uses the one that works on your desktop and keeps using the one that
+encrypted your values; to choose it yourself, start it with `--password-store=gnome-libsecret` or `kwallet5`.
 
 Or build it yourself. Requirements:
 

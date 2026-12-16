@@ -43,8 +43,11 @@ export function Kebab({
       const menu = menuRef.current;
       if (!btn || !menu) return;
       const M = 8;
-      const w = menu.offsetWidth;
-      const h = menu.scrollHeight;
+      // Inside the chat the menu is under its CSS zoom: rects are in screen pixels, but sizes and the position set
+      // here are multiplied by it. Everything is computed on screen and divided at the end.
+      const z = (menu as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
+      const w = menu.offsetWidth * z;
+      const h = (menu.scrollHeight + menu.offsetHeight - menu.clientHeight) * z;
       const vw = window.innerWidth;
       const vh = window.innerHeight;
       const left = Math.max(M, Math.min(btn.right - w, vw - M - w));
@@ -54,10 +57,10 @@ export function Kebab({
       const room = up ? above : below;
       setPos({
         position: "fixed",
-        left,
+        left: left / z,
         right: "auto",
-        top: up ? Math.max(M, btn.top - 2 - Math.min(h, room)) : btn.bottom + 2,
-        maxHeight: room,
+        top: (up ? Math.max(M, btn.top - 2 - Math.min(h, room)) : btn.bottom + 2) / z,
+        maxHeight: room / z,
         overflowY: h > room ? "auto" : undefined,
       });
     };
