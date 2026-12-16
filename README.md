@@ -71,7 +71,18 @@ Zoom starts at 110% for the window and 90% for the chat; Ctrl+0 and Ctrl+Shift+0
 
 ### Git: pull requests, commits and changes
 
-The **Git** tab of the right panel gathers what the session did in its repositories: the pull requests it made or used (GitHub, Azure DevOps, GitLab…), the branch and its commits, and what is not committed yet. Click a pull request or a commit to open it in the browser, **Compare** to see the branch against its base, or a changed file to see its diff. It updates by itself when something changes in the repository, also from the Terminal tab; **Refresh** also asks the server whether the commits that look unpushed are there. It only shows and opens: committing, pushing and merging stay with Claude. If the `gh` CLI is signed in, GitHub pull requests also show their title, state, review and checks.
+The **Git** tab of the right panel gathers what the session did in its repositories: the pull requests it made or used (GitHub, Azure DevOps, GitLab…), the branch and its commits, and what is not committed yet. Click a pull request or a commit to open it in the browser, **Compare** to see the branch against its base, or a changed file to see its diff. It updates by itself when something changes in the repository, also from the Terminal tab; **Refresh** also asks the server whether the commits that look unpushed are there. It only shows and opens: committing, pushing and merging stay with Claude. Pull requests show their title, state, review and checks.
+
+To read them, betools uses what is already signed in, and it never asks for a password or stores a token. A token is only sent to its own host. Variables can be set for a folder or a session, encrypted.
+
+| Host | Signed in with | Or with variables |
+|---|---|---|
+| GitHub | `gh auth login` | |
+| GitLab (gitlab.com or your own) | `glab auth login` | `GITLAB_TOKEN`, and `GITLAB_HOST` if it is not gitlab.com |
+| Azure DevOps | `az login` | `AZURE_DEVOPS_EXT_PAT` |
+| Bitbucket | | `BITBUCKET_TOKEN`, and `BITBUCKET_EMAIL` if it is an API token of your user |
+
+Public repositories of GitLab and Bitbucket need nothing.
 
 ### See what Claude is doing with your files
 

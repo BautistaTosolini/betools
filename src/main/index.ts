@@ -26,7 +26,8 @@ import { listSlashCommandsFull } from './slash-commands'
 import { awsProfiles, EnvExistsError, LocalSecrets, moveEnv, resolveEnv, resolveRef, validateName } from './secrets'
 import { readAny, readDoc, writeDoc, writeText } from './docs'
 import { ChangeTracker, FileWatcher, findFiles, gitInfo, headContent, listDir } from './files'
-import { dirsOf, GitWatcher, pullRequests, sessionRepos } from './git-panel'
+import { dirsOf, GitWatcher, sessionRepos } from './git-panel'
+import { PR_VARS, pullRequests, type PrEnv } from './pull-requests'
 import { contextMenuTemplate } from './context-menu'
 import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Session, SessionMeta, SessionStatus, Settings } from '../shared/types'
 
@@ -798,7 +799,15 @@ function registerIpc(): void {
     return repos
   })
   ipcMain.handle('git:links', (_e, id: string) => watcher.gitTraces(id).prs)
-  ipcMain.handle('git:prs', async (_e, id: string, fresh?: boolean) => pullRequests(watcher.gitTraces(id).prs, await reposOf(id), !!fresh))
+  // Solo las variables de acceso a los servidores de git: las demás ni se leen.
+  const prEnv = async (id: string): Promise<PrEnv> => {
+    const session = store.find(id)
+    const names: readonly string[] = PR_VARS
+    const layers = session ? envLayers(session).map((l) => ({ ...l, vars: l.vars.filter((v) => names.includes(v.name)) })) : []
+    const { env } = await resolveEnv(layers, secrets)
+    return Object.fromEntries(PR_VARS.flatMap((n) => (env[n] || process.env[n] ? [[n, env[n] || process.env[n]]] : [])))
+  }
+  ipcMain.handle('git:prs', async (_e, id: string, fresh?: boolean) => pullRequests(watcher.gitTraces(id).prs, await reposOf(id), await prEnv(id), !!fresh))
   // Cambios de la sesión desde que se abrió el panel (la foto se toma la primera vez que se piden).
   const trackers = new Map<string, ChangeTracker>()
   const trackerOf = (id: string) => {

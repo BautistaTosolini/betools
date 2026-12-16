@@ -1218,6 +1218,8 @@ test.describe('Git tab', () => {
     const pull = 'https://github.com/acme/api-gateway/pull/142'
     const pr = JSON.stringify({ number: 142, url: pull, title: 'Health check', state: 'OPEN', isDraft: false, reviewDecision: '', statusCheckRollup: [{ conclusion: 'FAILURE' }] })
     writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n"pr list"*) echo '[${pr}]';;\n"pr view ${pull}"*) echo '${pr}';;\n*) exit 1;;\nesac\n`, { mode: 0o755 })
+    // Sin sesión en los otros: no se usan los reales de esta máquina.
+    for (const c of ['az', 'glab']) writeFileSync(join(bin, c), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
     const azure = 'https://dev.azure.com/acme/Core/_git/infra/pullrequest/57'
     const path = process.env.PATH
     process.env.PATH = `${bin}:${path}`
@@ -1243,6 +1245,7 @@ test.describe('Git tab', () => {
     // El PR de la rama lo encuentra gh; el de Azure sale de la conversación, sin estado.
     await expect(p.locator('.git-pr')).toHaveCount(2)
     await expect(p.locator('.git-pr', { hasText: 'Health check' })).toContainText(/Open\s*Checks fail/)
+    await expect(p.locator('.git-pr', { hasText: '#57' }).locator('.git-title')).toHaveText('Pull request #57')
     await expect(p.locator('.git-pr', { hasText: '#57' }).locator('.git-tags')).toHaveCount(0)
     await expect(p.locator('.git-branch')).toContainText('feat/healthz → main')
     await expect(p.locator('.git-note')).toHaveText('1 commit not pushed, as of the last fetch')
@@ -2855,8 +2858,10 @@ test.describe('Image viewer', () => {
     }
     copyFileSync(join(ROOT, 'docs', 'screenshots', 'panel.png'), join(ctx.cwd, 'panel.png'))
     await open(p, 'panel.png')
+    // Its real size (it is a README screenshot: it changes when they are made again), from the PNG header.
+    const png = readFileSync(join(ROOT, 'docs', 'screenshots', 'panel.png'))
     const view = p.locator('.img-view:visible')
-    await expect(view.locator('.img-dims')).toHaveText('1920 × 1108 px')
+    await expect(view.locator('.img-dims')).toHaveText(`${png.readUInt32BE(16)} × ${png.readUInt32BE(20)} px`)
     await expect(view.locator('.img-meta')).toContainText('KB')
     await expect(p.locator('.code-view:visible')).toHaveCount(0)
     await expect(view.locator('.img-zoom')).toHaveText('Fit')

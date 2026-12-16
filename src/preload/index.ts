@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron'
-import type { Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, AuthState, LoginStep, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo, GitRepo, PrLink, PrState, FileChange } from '../shared/types'
+import type { Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, AuthState, LoginStep, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo, GitRepo, PrLink, PrView, FileChange } from '../shared/types'
 
 function on<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
   const listener = (_e: IpcRendererEvent, ...args: unknown[]) => cb(...(args as T))
@@ -36,7 +36,7 @@ const api = {
   gitWatch: (id: string | null): Promise<void> => ipcRenderer.invoke('git:watch', id),
   onGitChanged: (cb: (id: string) => void) => on('git:changed', cb),
   gitPrLinks: (id: string): Promise<PrLink[]> => ipcRenderer.invoke('git:links', id),
-  gitPrs: (id: string, fresh?: boolean): Promise<(PrLink & { info: PrState | null })[]> => ipcRenderer.invoke('git:prs', id, fresh),
+  gitPrs: (id: string, fresh?: boolean): Promise<PrView> => ipcRenderer.invoke('git:prs', id, fresh),
   moveFolder: (id: string, delta: -1 | 1): Promise<void> => ipcRenderer.invoke('folders:move', id, delta),
   closeSession: (id: string): Promise<void> => ipcRenderer.invoke('sessions:close', id),
   renameSession: (id: string, name: string): Promise<void> => ipcRenderer.invoke('sessions:rename', id, name),

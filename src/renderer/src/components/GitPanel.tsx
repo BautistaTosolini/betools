@@ -34,6 +34,7 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
   const id = session?.id
   const [repos, setRepos] = useState<GitRepo[] | null>(() => (id ? (last.get(id)?.repos ?? null) : null))
   const [prs, setPrs] = useState<Pr[]>(() => (id ? (last.get(id)?.prs ?? []) : []))
+  const [hints, setHints] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
   // Only the last reading counts: a slow one that started before must not replace it.
   const turn = useRef(0)
@@ -53,8 +54,9 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
         setPrs((prev) => [...links.map((l) => ({ ...l, info: prev.find((p) => p.url === l.url)?.info ?? null })), ...prev.filter((p) => !p.at && !links.some((l) => l.url === p.url))])
         const p = await api.gitPrs(id, fresh)
         if (!mine()) return
-        setPrs(p)
-        last.set(id, { repos: r, prs: p })
+        setPrs(p.prs)
+        setHints(p.hints)
+        last.set(id, { repos: r, prs: p.prs })
       } catch {
         if (mine()) setRepos((r) => r ?? [])
       } finally {
@@ -68,6 +70,7 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
     const seen = id ? last.get(id) : undefined
     setRepos(seen?.repos ?? null)
     setPrs(seen?.prs ?? [])
+    setHints({})
     void load()
     // Again after Claude does something (grouped), and when the window gets the focus.
     let t: ReturnType<typeof setTimeout> | undefined
@@ -118,9 +121,10 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
             {sorted.map((p) => (
               <button key={p.url} className="git-row git-pr" title={`${p.url}\nOpen in the browser`} onClick={() => open(p.url)}>
                 <span className="git-main">
-                  <span className="git-title">{p.info?.title ?? `Pull request #${p.number}`}</span>
+                  <span className="git-title">{p.info?.title ?? (p.url.includes('/merge_requests/') ? `Merge request !${p.number}` : `Pull request #${p.number}`)}</span>
                   <span className="git-meta">
-                    #{p.number} · {p.repo}
+                    {p.url.includes('/merge_requests/') ? '!' : '#'}
+                    {p.number} · {p.repo}
                   </span>
                   {p.info && (
                     <span className="git-tags">
@@ -160,6 +164,7 @@ export function GitPanel({ session, switcher, onCollapse, onOpenDiff }: Props) {
                   </span>
                 )}
               </div>
+              {hints[r.root] && <p className="git-note plain">{hints[r.root]}</p>}
               {ahead > 0 && (
                 <p className="git-note" title={r.unpushedSure ? undefined : 'According to the last fetch or push from this computer. Refresh asks the server.'}>
                   {ahead} {ahead === 1 ? 'commit' : 'commits'} not pushed{!r.unpushedSure && <span className="git-unsure">, as of the last fetch</span>}

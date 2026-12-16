@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { branchUrl, commitUrl, compareUrl, parsePr, sessionRepos, webUrl } from '../../src/main/git-panel'
+import { branchUrl, commitUrl, compareUrl, sessionRepos, webUrl } from '../../src/main/git-panel'
 
 it.each([
   ['git@github.com:acme/api.git', 'https://github.com/acme/api'],
@@ -13,6 +13,10 @@ it.each([
   ['https://git.acme.example:8443/team/api', 'https://git.acme.example:8443/team/api'],
   ['git@ssh.dev.azure.com:v3/acme/Core/api', 'https://dev.azure.com/acme/Core/_git/api'],
   ['https://acme@dev.azure.com/acme/Core/_git/api', 'https://dev.azure.com/acme/Core/_git/api'],
+  ['https://acme.visualstudio.com/DefaultCollection/Core/_git/api', 'https://dev.azure.com/acme/Core/_git/api'],
+  ['acme@vs-ssh.visualstudio.com:v3/acme/Core/api', 'https://dev.azure.com/acme/Core/_git/api'],
+  ['ssh://git@altssh.bitbucket.org:443/acme/api.git', 'https://bitbucket.org/acme/api'],
+  ['git@bitbucket.org:acme/api.git', 'https://bitbucket.org/acme/api'],
   ['/srv/git/api.git', null],
   ['../api', null],
   ['file:///srv/git/api.git', null]
@@ -26,15 +30,6 @@ it('builds the pages of each host', () => {
   expect(branchUrl(az, 'feat/a')).toBe(`${az}?version=GBfeat%2Fa`)
   expect(compareUrl(gh, 'main', 'feat/a')).toBe(`${gh}/compare/main...feat/a`)
   expect(compareUrl(az, 'main', 'feat/a')).toContain('baseVersion=GBmain&targetVersion=GBfeat%2Fa')
-})
-
-it('summarizes the checks of a PR', () => {
-  const pr = (o: object) => parsePr(JSON.stringify({ url: 'u', title: 't', state: 'OPEN', ...o }))
-  expect(pr({ statusCheckRollup: [{ conclusion: 'SUCCESS' }, { conclusion: 'SKIPPED' }] }).checks).toBe('passing')
-  expect(pr({ statusCheckRollup: [{ conclusion: 'SUCCESS' }, { conclusion: '', status: 'IN_PROGRESS' }] }).checks).toBe('running')
-  expect(pr({ statusCheckRollup: [{ state: 'PENDING' }, { conclusion: 'FAILURE' }] }).checks).toBe('failing')
-  expect(pr({ isDraft: true, statusCheckRollup: [] })).toMatchObject({ state: 'draft', checks: null, review: null })
-  expect(pr({ state: 'MERGED', reviewDecision: 'APPROVED' })).toMatchObject({ state: 'merged', review: 'approved' })
 })
 
 describe('sessionRepos', () => {

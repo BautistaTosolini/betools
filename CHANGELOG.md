@@ -8,6 +8,15 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-16
+
+### Added
+
+- Git tab: the pull request of each branch is also found on Azure DevOps, GitLab (gitlab.com and your own) and
+  Bitbucket, with its title, state, review and checks, like on GitHub. Until now they only showed if Claude Code had
+  noted them in the conversation, without title or state. It uses the session of `az` or `glab`, or a token in the
+  variables; when it has no access, it says what is needed.
+
 ## [0.28.0] - 2026-12-16
 
 ### Added
@@ -676,7 +685,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/BautistaTosolini/betools/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/BautistaTosolini/betools/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/BautistaTosolini/betools/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/BautistaTosolini/betools/compare/v0.25.0...v0.26.0

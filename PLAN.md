@@ -302,6 +302,15 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.29.0 — Pull requests of every host in the Git tab
+
+- `main/pull-requests.ts`: `hostFor(web)` gives a reader per host (`byBranch`, `byNumber`); `undefined` means it could not
+  be read and `null` that the branch has none. Answers are kept 60 s (3 s on Refresh).
+- Access: `gh`; `glab api`; a token of `az account get-access-token`, in memory until it expires; or the variables in
+  `PR_VARS`, the only ones read from the session. A token only goes to its own host: `glab` runs without `GITLAB_TOKEN`
+  (it would send it to any `--hostname`), `GITLAB_TOKEN` is used only for `GITLAB_HOST`, and redirects are not followed.
+- `webUrl` also understands visualstudio.com, SSH through port 443 and SSH aliases with a dot.
+
 ### v0.28.0 — UX pass, no Classic theme, Git tab up to date
 
 - `Modal` + `useDialogFocus`: focus in on open, Tab kept inside, focus back to the last element focused outside any

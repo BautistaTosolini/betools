@@ -249,6 +249,12 @@ export interface PrLink {
   at: string
 }
 
+// hints: by repository, how to get access when its pull requests cannot be read.
+export interface PrView {
+  prs: (PrLink & { info: PrState | null })[]
+  hints: Record<string, string>
+}
+
 export interface PrState {
   url: string
   title: string

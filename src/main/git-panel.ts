@@ -1,11 +1,13 @@
 import { execFile } from 'node:child_process'
 import { watch, type FSWatcher } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { GitRepo, PrLink, PrState } from '../shared/types'
+import type { GitRepo } from '../shared/types'
 import { git, gitInfo } from './files'
+import { askGh } from './pull-requests'
 
 // Git panel: what a session did in its repositories, only to look at it and open it in the browser. Everything is read
-// from the local repositories and the transcript; the only network call is `gh`, for the state of GitHub's PRs.
+// from the local repositories and the transcript; the network is only used for pull requests (pull-requests.ts) and, on refresh, to ask
+// the server about commits that look unpushed.
 
 const MAX_REPOS = 8
 const MAX_COMMITS = 50
@@ -18,7 +20,12 @@ export function webUrl(remote: string): string | null {
     if (!host.includes('.') || !p) return null
     // Azure DevOps over SSH: v3/org/project/repo
     const az = /^v3\/([^/]+)\/([^/]+)\/([^/]+)$/.exec(p)
-    if (az && /(^|\.)ssh\.dev\.azure\.com$/.test(host)) return `https://dev.azure.com/${az[1]}/${az[2]}/_git/${az[3]}`
+    if (az && /(^|\.)ssh\.dev\.azure\.com$|^vs-ssh\.visualstudio\.com$/.test(host)) return `https://dev.azure.com/${az[1]}/${az[2]}/_git/${az[3]}`
+    // Its old address: org.visualstudio.com/[DefaultCollection/]project/_git/repo
+    const vs = /^([\w-]+)\.visualstudio\.com$/.exec(host)
+    if (vs) return `https://dev.azure.com/${vs[1]}/${p.replace(/^DefaultCollection\//i, '')}`
+    // SSH through port 443.
+    host = host.replace(/^(?:alt)?ssh\.(github\.com|gitlab\.com|bitbucket\.org)$/, '$1')
     return `https://${host}/${p}`
   }
   const url = /^(https?|ssh|git):\/\/(?:[^@/]*@)?([^:/]+)(?::(\d+))?\/(.+)$/.exec(r)
@@ -58,8 +65,9 @@ const tryGit = (cwd: string, args: string[]) => git(cwd, args).then((o) => o.tri
 // "git@work:org/repo" uses an alias of ~/.ssh/config: its real host is asked to ssh (it does not connect).
 const aliases = new Map<string, Promise<string>>()
 async function realRemote(remote: string): Promise<string> {
-  const m = /^((?:[^@/\s]+@)?)([^.:/\s]+):(?!\/\/)(.+)$/.exec(remote)
-  if (!m) return remote
+  // Also with a dot: "git@bitbucket.org-work:team/api".
+  const m = /^((?:[^@/\s]+@)?)([^:/\s]+):(?!\/\/)(.+)$/.exec(remote)
+  if (!m || /^(github\.com|gitlab\.com|bitbucket\.org|ssh\.dev\.azure\.com)$/.test(m[2])) return remote
   if (!aliases.has(m[2]))
     aliases.set(
       m[2],
@@ -230,88 +238,4 @@ export class GitWatcher {
     clearTimeout(this.timer)
     void this.set([])
   }
-}
-
-// ---- State of GitHub's PRs, with the gh CLI. Nothing is stored and the active account is not changed: if it has no
-// access, the others signed in to gh are tried through GH_TOKEN, only for that call.
-
-function gh(args: string[], token?: string): Promise<string> {
-  return new Promise((ok, fail) =>
-    execFile('gh', args, { timeout: 10_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, GH_PROMPT_DISABLED: '1', NO_COLOR: '1', ...(token ? { GH_TOKEN: token } : {}) } }, (e, out) => (e ? fail(e) : ok(out)))
-  )
-}
-
-const FIELDS = 'number,title,url,state,isDraft,reviewDecision,statusCheckRollup'
-
-export function parsePr(json: string): PrState {
-  const d = JSON.parse(json)
-  const checks: { status?: string; conclusion?: string; state?: string }[] = d.statusCheckRollup ?? []
-  const verdict = checks.map((c) => (c.conclusion || c.state || c.status || '').toUpperCase())
-  return {
-    url: d.url,
-    title: d.title,
-    state: d.state === 'MERGED' ? 'merged' : d.state === 'CLOSED' ? 'closed' : d.isDraft ? 'draft' : 'open',
-    review: d.reviewDecision === 'APPROVED' ? 'approved' : d.reviewDecision === 'CHANGES_REQUESTED' ? 'changes' : null,
-    checks: !verdict.length
-      ? null
-      : verdict.some((v) => /FAILURE|ERROR|TIMED_OUT|CANCELLED|ACTION_REQUIRED|STARTUP_FAILURE/.test(v))
-        ? 'failing'
-        : verdict.some((v) => !/SUCCESS|NEUTRAL|SKIPPED/.test(v))
-          ? 'running'
-          : 'passing'
-  }
-}
-
-const cache = new Map<string, { at: number; pr: PrState | null }>()
-const ownerToken = new Map<string, string | undefined>()
-let accounts: Promise<string[]> | null = null
-
-async function askGh(owner: string, args: string[]): Promise<string | null> {
-  if (ownerToken.has(owner)) return gh(args, ownerToken.get(owner)).catch(() => null)
-  const first = await gh(args).catch(() => null)
-  if (first !== null) {
-    ownerToken.set(owner, undefined)
-    return first
-  }
-  accounts ??= gh(['auth', 'status']).then((o) => [...o.matchAll(/Logged in to github\.com account (\S+)/g)].map((m) => m[1]), () => [])
-  const list = await accounts
-  if (list.length < 2) return null
-  for (const a of list) {
-    const token = (await gh(['auth', 'token', '-u', a]).catch(() => '')).trim()
-    const out = token ? await gh(args, token).catch(() => null) : null
-    if (out !== null) {
-      ownerToken.set(owner, token)
-      return out
-    }
-  }
-  return null
-}
-
-// PRs the session made or used (from the transcript), plus the one of each pushed branch, with their state if gh can
-// read it.
-export async function pullRequests(links: PrLink[], repos: GitRepo[], fresh = false): Promise<(PrLink & { info: PrState | null })[]> {
-  const all = new Map(links.map((l) => [l.url, l]))
-  await Promise.all(
-    repos.map(async (r) => {
-      const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)$/.exec(r.web ?? '')
-      if (!m || !r.branchUrl || !r.base) return
-      const out = await askGh(m[1], ['pr', 'list', '-R', `${m[1]}/${m[2]}`, '--head', r.branch, '--state', 'all', '--limit', '1', '--json', FIELDS])
-      const d = out ? JSON.parse(out)[0] : null
-      if (!d) return
-      cache.set(d.url, { at: Date.now(), pr: parsePr(JSON.stringify(d)) })
-      if (!all.has(d.url)) all.set(d.url, { number: d.number, url: d.url, repo: `${m[1]}/${m[2]}`, at: '' })
-    })
-  )
-  return Promise.all(
-    [...all.values()].map(async (l) => {
-      const m = /^https:\/\/github\.com\/([^/]+)\//.exec(l.url)
-      if (!m) return { ...l, info: null }
-      const hit = cache.get(l.url)
-      if (hit && Date.now() - hit.at < (fresh ? 3_000 : 60_000)) return { ...l, info: hit.pr }
-      const out = await askGh(m[1], ['pr', 'view', l.url, '--json', FIELDS])
-      const pr = out ? parsePr(out) : null
-      cache.set(l.url, { at: Date.now(), pr })
-      return { ...l, info: pr }
-    })
-  )
 }
