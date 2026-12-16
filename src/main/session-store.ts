@@ -90,6 +90,18 @@ export class SessionStore {
     this.save()
   }
 
+  // Nuevo orden de algunas sesiones o carpetas entre sí: ocupan los mismos lugares que ya tenían en la lista.
+  reorder(kind: 'sessions' | 'folders', ids: string[]): void {
+    const list: { id: string }[] = this.state[kind]
+    const wanted = ids.filter((id, i) => ids.indexOf(id) === i && list.some((x) => x.id === id))
+    const items = wanted.map((id) => list.find((x) => x.id === id)!)
+    let n = 0
+    list.forEach((x, i) => {
+      if (wanted.includes(x.id)) list[i] = items[n++]
+    })
+    this.save()
+  }
+
   // Borrar una carpeta no cierra sus sesiones: pasan a "Sin carpeta".
   removeFolder(id: string): void {
     this.state.folders = this.state.folders.filter((f) => f.id !== id)

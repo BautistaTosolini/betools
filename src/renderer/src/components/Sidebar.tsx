@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type DragEvent } from 'react'
 import type { Folder, HandoffState, Session, SessionStatus } from '../../../shared/types'
 import { basePathFor, NO_FOLDER_COLOR, sessionLabel, textOn, type Group } from '../grouping'
 import { Kebab } from './Kebab'
@@ -24,6 +24,8 @@ interface Props {
   onFocus(folder: Folder | null): void
   onCollapse(): void
   onSettings(): void
+  // Nuevo orden de las sesiones de una carpeta, o de las carpetas.
+  onReorder?(kind: 'sessions' | 'folders', ids: string[]): void
   onMoveFolder(folder: Folder, delta: -1 | 1): void
   onDeleteFolder(folder: Folder): void
   onFolderEnv(folder: Folder): void
@@ -54,6 +56,60 @@ export function Sidebar(props: Props) {
   const { groups, selectedId, status, titles, shortcutOf, focused } = props
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
+
+  // Arrastrar para ordenar: una sesión dentro de su carpeta (la carpeta sale de su ruta, no se elige) o una carpeta
+  // entre las demás. `list` es la lista en la que se puede soltar.
+  type Kind = 'sessions' | 'folders'
+  const [drag, setDrag] = useState<{ kind: Kind; id: string; list: string } | null>(null)
+  const [over, setOver] = useState<{ id: string; after: boolean } | null>(null)
+  const endDrag = () => {
+    setDrag(null)
+    setOver(null)
+  }
+  const idsOf = (kind: Kind, list: string): string[] =>
+    kind === 'folders'
+      ? groups.flatMap((g) => (g.folder ? [g.folder.id] : []))
+      : (groups.find((g) => (g.folder?.id ?? '') === list)?.sessions.map((s) => s.id) ?? [])
+  const source = (kind: Kind, id: string, list: string) =>
+    props.onReorder && !(kind === 'folders' && focused)
+      ? {
+          draggable: true,
+          onDragStart: (e: DragEvent) => {
+            e.stopPropagation()
+            e.dataTransfer.effectAllowed = 'move'
+            // Tipo propio: la caja de mensaje y la terminal no lo toman como texto o archivo.
+            e.dataTransfer.setData('application/x-betools-item', id)
+            setDrag({ kind, id, list })
+          },
+          onDragEnd: endDrag
+        }
+      : {}
+  const target = (kind: Kind, id: string, list: string) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!drag || drag.kind !== kind || drag.list !== list) return
+      e.preventDefault()
+      e.stopPropagation()
+      e.dataTransfer.dropEffect = 'move'
+      const r = e.currentTarget.getBoundingClientRect()
+      const after = e.clientY > r.top + r.height / 2
+      if (over?.id !== id || over.after !== after) setOver({ id, after })
+    },
+    onDrop: (e: DragEvent) => {
+      if (!drag || drag.kind !== kind || drag.list !== list) return
+      e.preventDefault()
+      e.stopPropagation()
+      const r = e.currentTarget.getBoundingClientRect()
+      const before = idsOf(kind, list)
+      const ids = before.filter((x) => x !== drag.id)
+      if (id !== drag.id) {
+        ids.splice(ids.indexOf(id) + (e.clientY > r.top + r.height / 2 ? 1 : 0), 0, drag.id)
+        if (ids.join() !== before.join()) props.onReorder?.(kind, ids)
+      }
+      endDrag()
+    }
+  })
+  const dropClass = (kind: Kind, id: string | undefined) =>
+    !drag || drag.kind !== kind || !id ? '' : drag.id === id ? 'drag-source' : over?.id === id ? (over.after ? 'drop-after' : 'drop-before') : ''
 
   const folderCount = groups.filter((g) => g.folder).length
 
@@ -102,14 +158,19 @@ export function Sidebar(props: Props) {
         </header>
       )}
 
-      <div className="groups">
+      <div className={`groups ${drag ? 'dragging' : ''}`}>
         {groups.map(({ folder, sessions }, gi) => {
           const color = folder?.color ?? NO_FOLDER_COLOR
           const collapsed = !focused && !!folder?.collapsed
           const attention = sessions.filter((s) => status[s.id] === 'waiting').length
           return (
-            <section key={folder?.id ?? 'none'} className="group" style={{ ['--fc' as string]: color }}>
-              {!focused && <div className="group-header" onClick={() => folder && props.onToggleFolder(folder)} title={folder ? folder.path : undefined}>
+            <section
+              key={folder?.id ?? 'none'}
+              className={`group ${dropClass('folders', folder?.id)}`}
+              style={{ ['--fc' as string]: color }}
+              {...(folder ? target('folders', folder.id, 'folders') : {})}
+            >
+              {!focused && <div className="group-header" {...(folder ? source('folders', folder.id, 'folders') : {})} onClick={() => folder && props.onToggleFolder(folder)} title={folder ? folder.path : undefined}>
                 <span className="caret">{folder ? (collapsed ? '▸' : '▾') : ''}</span>
                 <span className="folder-dot" />
                 <span className="group-name">{folder?.name ?? 'No folder'}</span>
@@ -149,7 +210,9 @@ export function Sidebar(props: Props) {
                     return (
                       <li
                         key={s.id}
-                        className={`session ${s.id === selectedId ? 'selected' : ''}`}
+                        className={`session ${s.id === selectedId ? 'selected' : ''} ${dropClass('sessions', s.id)}`}
+                        {...(editing === s.id ? {} : source('sessions', s.id, folder?.id ?? ''))}
+                        {...target('sessions', s.id, folder?.id ?? '')}
                         onClick={() => props.onSelect(s.id)}
                         onDoubleClick={() => {
                           setEditing(s.id)

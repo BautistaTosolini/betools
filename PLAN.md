@@ -302,6 +302,18 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.27.0 — Git tab, drag to reorder
+
+- `main/git-panel.ts`: repositories come from the session folder, the `cwd`s of its transcript and the files Claude
+  touched (8 at most; the others only if they have something to show). On a branch, commits are `base..HEAD`; on the base
+  itself, your own since the session was created. Only pushed commits get a link. `webUrl` drops credentials from the
+  remote and resolves `~/.ssh/config` aliases with `ssh -G`.
+- PRs come from the `pr-link` entries Claude Code writes in the transcript (any host), plus the PR of each pushed branch
+  through `gh`. If the active `gh` account has no access, the other ones are tried with `GH_TOKEN` for that call only.
+- The panel reads the local part first and the state of the PRs after; it reads again when the conversation changes
+  (grouped in 2 s) and on window focus.
+- Order: `SessionStore.reorder` places the given ids in the slots they already had, so each folder is sorted on its own.
+
 ### v0.26.0 — Sign-in screen, update strip, keyring by what exists, CLI 2.1.348
 
 - `main/auth.ts`: state from `claude auth status` (only `loggedIn: false` blocks; any failure lets the app through) and

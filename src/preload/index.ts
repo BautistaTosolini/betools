@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron'
-import type { Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, AuthState, LoginStep, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo, FileChange } from '../shared/types'
+import type { Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, AuthState, LoginStep, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo, GitRepo, PrLink, PrState, FileChange } from '../shared/types'
 
 function on<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
   const listener = (_e: IpcRendererEvent, ...args: unknown[]) => cb(...(args as T))
@@ -29,6 +29,11 @@ const api = {
   suggestFolders: (): Promise<FolderSuggestion[]> => ipcRenderer.invoke('folders:suggest'),
   suggestExtraPaths: (name: string, taken: string[]): Promise<string[]> =>
     ipcRenderer.invoke('folders:suggestExtra', name, taken),
+  // New order of some sessions or folders among themselves.
+  reorder: (kind: 'sessions' | 'folders', ids: string[]): Promise<void> => ipcRenderer.invoke('sidebar:reorder', kind, ids),
+  gitRepos: (id: string): Promise<GitRepo[]> => ipcRenderer.invoke('git:repos', id),
+  gitPrLinks: (id: string): Promise<PrLink[]> => ipcRenderer.invoke('git:links', id),
+  gitPrs: (id: string, fresh?: boolean): Promise<(PrLink & { info: PrState | null })[]> => ipcRenderer.invoke('git:prs', id, fresh),
   moveFolder: (id: string, delta: -1 | 1): Promise<void> => ipcRenderer.invoke('folders:move', id, delta),
   closeSession: (id: string): Promise<void> => ipcRenderer.invoke('sessions:close', id),
   renameSession: (id: string, name: string): Promise<void> => ipcRenderer.invoke('sessions:rename', id, name),

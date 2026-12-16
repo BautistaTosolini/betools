@@ -26,6 +26,7 @@ import { listSlashCommandsFull } from './slash-commands'
 import { awsProfiles, EnvExistsError, LocalSecrets, moveEnv, resolveEnv, resolveRef, validateName } from './secrets'
 import { readAny, readDoc, writeDoc, writeText } from './docs'
 import { ChangeTracker, FileWatcher, findFiles, gitInfo, headContent, listDir } from './files'
+import { dirsOf, pullRequests, sessionRepos } from './git-panel'
 import { contextMenuTemplate } from './context-menu'
 import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Session, SessionMeta, SessionStatus, Settings } from '../shared/types'
 
@@ -579,6 +580,9 @@ function registerIpc(): void {
     return store.updateFolder(id, patch)
   })
   ipcMain.handle('folders:move', (_e, id: string, delta: -1 | 1) => store.moveFolder(id, delta))
+  ipcMain.handle('sidebar:reorder', (_e, kind: 'sessions' | 'folders', ids: string[]) => {
+    if ((kind === 'sessions' || kind === 'folders') && Array.isArray(ids)) store.reorder(kind, ids.map(String))
+  })
   ipcMain.handle('folders:suggestExtra', (_e, name: string, taken: string[]) => suggestExtraPaths(name, taken))
   ipcMain.handle('folders:delete', (_e, id: string) => {
     secrets.deleteScope({ kind: 'folder', id })
@@ -776,6 +780,14 @@ function registerIpc(): void {
   ipcMain.handle('files:list', (_e, id: string, rel: string) => listDir(cwdOf(id), rel))
   ipcMain.handle('files:git', (_e, id: string) => gitInfo(cwdOf(id)))
   ipcMain.handle('files:find', (_e, id: string, query: string) => findFiles(cwdOf(id), query))
+  // Panel Git: repos de la sesión y sus PRs (estos, aparte: consultan GitHub y tardan más).
+  const reposOf = (id: string) => {
+    const t = watcher.gitTraces(id)
+    return sessionRepos(dirsOf(cwdOf(id), t.cwds, t.files), store.find(id)!.createdAt)
+  }
+  ipcMain.handle('git:repos', (_e, id: string) => reposOf(id))
+  ipcMain.handle('git:links', (_e, id: string) => watcher.gitTraces(id).prs)
+  ipcMain.handle('git:prs', async (_e, id: string, fresh?: boolean) => pullRequests(watcher.gitTraces(id).prs, await reposOf(id), !!fresh))
   // Cambios de la sesión desde que se abrió el panel (la foto se toma la primera vez que se piden).
   const trackers = new Map<string, ChangeTracker>()
   const trackerOf = (id: string) => {

@@ -226,6 +226,36 @@ export interface GitInfo {
   ignored: string[]
 }
 
+// Git panel: a repository the session worked on, only to look at it and open it in the browser.
+export interface GitRepo {
+  root: string
+  branch: string
+  base: string // '' when the branch is the base itself
+  web: string | null
+  branchUrl: string | null // null until the branch is pushed
+  compareUrl: string | null
+  add: number // of the branch against its base, with what is not committed yet
+  del: number
+  commits: { sha: string; short: string; at: string; subject: string; pushed: boolean; url: string | null }[]
+  files: ({ path: string } & GitFile)[]
+}
+
+// Pull request noted by Claude Code in the transcript (any host).
+export interface PrLink {
+  number: number
+  url: string
+  repo: string
+  at: string
+}
+
+export interface PrState {
+  url: string
+  title: string
+  state: 'open' | 'draft' | 'merged' | 'closed'
+  review: 'approved' | 'changes' | null
+  checks: 'passing' | 'failing' | 'running' | null
+}
+
 // Cambio de un archivo en la sesión (panel Files), desde que se abrió el panel o desde el último Clear.
 export interface FileChange {
   path: string // relativa a la carpeta de la sesión

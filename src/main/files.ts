@@ -48,7 +48,7 @@ export function listDir(root: string, rel: string): FileEntry[] {
   return out.sort((a, b) => (a.dir === b.dir ? coll.compare(a.name, b.name) : a.dir ? -1 : 1))
 }
 
-function git(cwd: string, args: string[]): Promise<string> {
+export function git(cwd: string, args: string[]): Promise<string> {
   return new Promise((ok, fail) =>
     // --no-optional-locks: status no reescribe el índice; si no, vigilar .git dispararía otra lectura sin fin.
     execFile('git', ['--no-optional-locks', '-C', cwd, ...args], { timeout: 8000, maxBuffer: 32 * 1024 * 1024 }, (e, out) =>

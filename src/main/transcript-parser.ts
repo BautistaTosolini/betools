@@ -5,7 +5,7 @@ import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, isAbsolute, resolve } from 'node:path'
 import { toolFiles } from './tool-files'
-import type { Artifact, ArtifactSource, ConversationItem } from '../shared/types'
+import type { Artifact, ArtifactSource, ConversationItem, PrLink } from '../shared/types'
 
 export const INTERRUPTED = 'Interrupted by user'
 
@@ -54,6 +54,9 @@ export class TranscriptParser {
   private aiTitle: string | null = null
   // Modelo de la última respuesta (id, p. ej. "claude-opus-5-5"); "<synthetic>" son mensajes internos.
   private lastModel: string | null = null
+  // Pull requests que Claude Code anota (los que creó o usó la sesión) y carpetas por las que pasó, para el panel Git.
+  readonly prs = new Map<string, PrLink>()
+  readonly cwds = new Set<string>()
 
   model(): string | null {
     return this.lastModel
@@ -132,6 +135,13 @@ export class TranscriptParser {
       this.aiTitle = d.aiTitle.trim() || null
       return true
     }
+    if (d?.type === 'pr-link') {
+      // Solo enlaces web: se abren en el navegador.
+      if (typeof d.prUrl !== 'string' || !/^https:\/\//.test(d.prUrl) || this.prs.has(d.prUrl)) return false
+      this.prs.set(d.prUrl, { number: Number(d.prNumber) || 0, url: d.prUrl, repo: String(d.prRepository ?? ''), at: String(d.timestamp ?? '') })
+      return false
+    }
+    if (typeof d?.cwd === 'string') this.cwds.add(d.cwd)
     if (!d?.isSidechain) this.conversation(d)
     let modelChanged = false
     const m = d?.type === 'assistant' ? d.message?.model : undefined

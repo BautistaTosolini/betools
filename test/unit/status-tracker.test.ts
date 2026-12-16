@@ -11,7 +11,8 @@ const settings = (secrets = false) => JSON.parse(buildSettings(secrets))
 
 // Ejecuta un comando de hook como lo hace Claude Code: sh -c con el payload por stdin.
 function runHook(command: string, stdin: string, env: Record<string, string>): string {
-  return execFileSync('sh', ['-c', command], { input: stdin, env: { PATH: process.env.PATH!, ...env }, encoding: 'utf8' })
+  // The shell reads its input to the end first: a hook that ignores it could close the pipe early (EPIPE).
+  return execFileSync('sh', ['-c', `in=$(cat); printf '%s' "$in" | { ${command}\n}`], { input: stdin, env: { PATH: process.env.PATH!, ...env }, encoding: 'utf8' })
 }
 const hookCmd = (event: string) => settings().hooks[event][0].hooks[0].command as string
 const words = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter(Boolean) : [])

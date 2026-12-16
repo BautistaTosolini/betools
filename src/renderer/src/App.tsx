@@ -9,6 +9,7 @@ import { ImportDialog } from './components/ImportDialog'
 import { Kebab, type KebabItem } from './components/Kebab'
 import { SessionTools } from './components/SessionTools'
 import { Rail } from './components/Rail'
+import { GitPanel } from './components/GitPanel'
 import { UsageBar } from './components/UsageBar'
 import { SettingsDialog } from './components/SettingsDialog'
 import { useSettings } from './settings'
@@ -83,10 +84,12 @@ const docIcon = (p: string) => {
 }
 
 // Panel derecho: Artifacts (lo que tocó Claude) o Files (el árbol de la carpeta). Se recuerda.
-type RightTab = 'artifacts' | 'files'
+type RightTab = 'artifacts' | 'files' | 'git'
+const RIGHT_LABEL: Record<RightTab, string> = { artifacts: 'Artifacts', files: 'Files', git: 'Git' }
 function loadRightTab(): RightTab {
   try {
-    return localStorage.getItem('rightTab') === 'files' ? 'files' : 'artifacts'
+    const t = localStorage.getItem('rightTab')
+    return t === 'files' || t === 'git' ? t : 'artifacts'
   } catch {
     return 'artifacts'
   }
@@ -248,9 +251,9 @@ export function App() {
   }
   const rightSwitcher = (
     <div className="panel-tabs" role="tablist">
-      {(['artifacts', 'files'] as const).map((t) => (
+      {(['artifacts', 'files', 'git'] as const).map((t) => (
         <button key={t} role="tab" aria-selected={rightTab === t} className={rightTab === t ? 'on' : ''} onClick={() => setRightTab(t)}>
-          {t === 'files' ? 'Files' : 'Artifacts'}
+          {RIGHT_LABEL[t]}
         </button>
       ))}
     </div>
@@ -336,6 +339,18 @@ export function App() {
     return i >= 0 && i < 9 ? i + 1 : null
   }, [ordered])
 
+  // Orden elegido arrastrando: se ve al instante y después se guarda.
+  const reorder = useCallback((kind: 'sessions' | 'folders', ids: string[]) => {
+    const place = <T extends { id: string }>(list: T[]): T[] => {
+      const moved = ids.map((id) => list.find((x) => x.id === id)).filter((x): x is T => !!x)
+      let n = 0
+      return list.map((x) => (ids.includes(x.id) ? moved[n++] : x))
+    }
+    if (kind === 'sessions') setSessions(place)
+    else setFolders(place)
+    void api.reorder(kind, ids)
+  }, [])
+
   const select = useCallback((id: string) => {
     setSelectedId(id)
     api.selectSession(id)
@@ -345,6 +360,17 @@ export function App() {
   // En captura para ganarle a xterm; Ctrl+número no tiene uso en Claude Code.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Alt+Shift+↑/↓: mueve la sesión elegida dentro de su carpeta (lo mismo que arrastrarla).
+      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        const ids = groups.find((g) => g.sessions.some((s) => s.id === selectedId))?.sessions.map((s) => s.id) ?? []
+        const i = ids.indexOf(selectedId ?? '')
+        const j = i + (e.key === 'ArrowUp' ? -1 : 1)
+        e.preventDefault()
+        e.stopPropagation()
+        if (i < 0 || j < 0 || j >= ids.length) return
+        ;[ids[i], ids[j]] = [ids[j], ids[i]]
+        return reorder('sessions', ids)
+      }
       // Zoom: Ctrl +/−/0 toda la ventana; con Shift, solo el chat.
       const dir = zoomKeyDir(e)
       if (dir !== null) {
@@ -391,7 +417,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [ordered, sessions, folders, selectedId, select, tabs, docs])
+  }, [ordered, groups, reorder, sessions, folders, selectedId, select, tabs, docs])
 
   // Ctrl+rueda: sobre la columna central, zoom del chat; en el resto, de toda la ventana.
   useEffect(() => {
@@ -523,6 +549,7 @@ export function App() {
             onFocus={(f) => setFocusId(f?.id ?? null)}
             onCollapse={() => setLeftOpen(false)}
             onSettings={() => setShowSettings(true)}
+            onReorder={reorder}
             onMoveFolder={async (f, d) => {
               await api.moveFolder(f.id, d)
               await refresh()
@@ -748,6 +775,17 @@ export function App() {
                 requestDiff(p)
               }}
             />
+          ) : rightTab === 'git' ? (
+            <GitPanel
+              session={selected}
+              switcher={rightSwitcher}
+              onCollapse={() => setRightOpen(false)}
+              onOpenDiff={(p) => {
+                if (!selected) return
+                openDoc(selected.id, p)
+                requestDiff(p)
+              }}
+            />
           ) : (
             <ArtifactsPanel
               session={selected}
@@ -757,7 +795,7 @@ export function App() {
             />
           )
         ) : (
-          <Rail side="right" label={rightTab === 'files' ? 'Files' : 'Artifacts'} onOpen={() => setRightOpen(true)} />
+          <Rail side="right" label={RIGHT_LABEL[rightTab]} onOpen={() => setRightOpen(true)} />
         )}
       </div>
       {tabMenu && (() => {

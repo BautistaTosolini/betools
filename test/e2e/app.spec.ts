@@ -46,6 +46,11 @@ function seed(id: string, cwd: string): string {
 
 interface LaunchOpts {
   signedOut?: boolean
+  // Otra carpeta de trabajo y otra conversación inicial.
+  cwd?: string
+  transcript?: (id: string) => object[]
+  // Dos carpetas: Acme con tres sesiones (la primera es la de la prueba) e Initech con una.
+  sidebar?: boolean
   history?: boolean
   // Carpeta que contiene el proyecto (path = cwd) con sus variables, y variables propias de la sesión.
   folderEnv?: Record<string, string>
@@ -63,7 +68,7 @@ const plainVars = (vars: Record<string, string>) =>
 async function launch(opts: LaunchOpts = {}): Promise<Ctx> {
   const root = mkdtempSync(join(tmpdir(), 'betools-e2e-'))
   const home = join(root, 'home')
-  const cwd = join(root, 'project')
+  const cwd = opts.cwd ?? join(root, 'project')
   const ud = join(root, 'userdata')
   const log = join(root, 'fake.log')
   mkdirSync(home, { recursive: true })
@@ -79,12 +84,23 @@ async function launch(opts: LaunchOpts = {}): Promise<Ctx> {
       ? [{ id: 'f1', name: 'Client', color: '#5b8def', path: cwd, env: plainVars(opts.folderEnv ?? {}), commands: opts.folderCommands ?? [] }]
       : []
   const session = { id, name: 'e2e', cwd, createdAt: now, lastActiveAt: now, ...(opts.sessionEnv ? { env: plainVars(opts.sessionEnv) } : {}) }
-  writeFileSync(join(ud, 'sessions.json'), JSON.stringify({ folders, sessions: [session], selectedId: id, commands: opts.globalCommands ?? [] }))
+  const sessions = [session]
+  if (opts.sidebar) {
+    session.name = 'one'
+    const dir = (name: string) => {
+      const d = join(root, name)
+      mkdirSync(d, { recursive: true })
+      return d
+    }
+    folders.push({ id: 'f1', name: 'Acme', color: '#61afef', path: cwd, env: [], commands: [] }, { id: 'f2', name: 'Initech', color: '#d97757', path: dir('initech'), env: [], commands: [] })
+    for (const [name, at] of [['two', 'project/two'], ['three', 'project/three'], ['other', 'initech']]) sessions.push({ ...session, id: randomUUID(), name, cwd: dir(at) })
+  }
+  writeFileSync(join(ud, 'sessions.json'), JSON.stringify({ folders, sessions, selectedId: id, commands: opts.globalCommands ?? [] }))
   writeFileSync(join(ud, 'settings.json'), JSON.stringify({ closeToTray: false, autostart: false, notifications: false, eagerStart: false, remoteControl: false }))
   if (opts.history !== false) {
     const dir = join(home, '.claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
     mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, `${id}.jsonl`), seed(id, cwd))
+    writeFileSync(join(dir, `${id}.jsonl`), opts.transcript ? opts.transcript(id).map((l) => JSON.stringify(l)).join('\n') + '\n' : seed(id, cwd))
   }
   return start({ home, cwd, id, log, ud })
 }
@@ -1091,6 +1107,101 @@ test('menus open in place: Commands at any chat zoom, Zoom over the panel resize
     return lines.map((l) => menu.parentElement!.contains(document.elementFromPoint(l.left + l.width / 2, r.top + r.height / 2)))
   })
   expect(covered).not.toContain(false)
+})
+
+test.describe('Git tab', () => {
+  test('shows the PRs, commits and changes of the session and opens them in the browser', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'betools-git-'))
+    const work = join(root, 'api-gateway')
+    const bare = join(root, 'api.git')
+    const bin = join(root, 'bin')
+    mkdirSync(work)
+    mkdirSync(bin)
+    const git = (cwd: string, ...a: string[]) =>
+      execFileSync('git', ['-c', 'user.email=me@acme.example', '-c', 'user.name=Me', '-c', 'commit.gpgsign=false', ...a], { cwd, stdio: 'pipe' })
+    const commit = (file: string, msg: string) => {
+      writeFileSync(join(work, file), 'one\ntwo\n')
+      git(work, 'add', '-A')
+      git(work, 'commit', '-qm', msg)
+    }
+    git(root, 'init', '-q', '--bare', '-b', 'main', bare)
+    git(work, 'init', '-q', '-b', 'main')
+    git(work, 'remote', 'add', 'origin', bare)
+    commit('server.ts', 'First')
+    git(work, 'push', '-qu', 'origin', 'main')
+    git(work, 'switch', '-qc', 'feat/healthz')
+    commit('health.ts', 'Add the route')
+    git(work, 'push', '-qu', 'origin', 'feat/healthz')
+    git(work, 'remote', 'set-url', 'origin', 'git@github.com:acme/api-gateway.git')
+    commit('health.test.ts', 'Add the tests')
+    writeFileSync(join(work, 'server.ts'), 'one\nchanged\n')
+    // gh falso: conoce el PR 142 y nada más.
+    const pull = 'https://github.com/acme/api-gateway/pull/142'
+    const pr = JSON.stringify({ number: 142, url: pull, title: 'Health check', state: 'OPEN', isDraft: false, reviewDecision: '', statusCheckRollup: [{ conclusion: 'FAILURE' }] })
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n"pr list"*) echo '[${pr}]';;\n"pr view ${pull}"*) echo '${pr}';;\n*) exit 1;;\nesac\n`, { mode: 0o755 })
+    const azure = 'https://dev.azure.com/acme/Core/_git/infra/pullrequest/57'
+    const path = process.env.PATH
+    process.env.PATH = `${bin}:${path}`
+    try {
+      ctx = await launch({
+        cwd: work,
+        transcript: (id) => [
+          { type: 'pr-link', sessionId: id, prNumber: 57, prUrl: azure, prRepository: 'Core/infra', timestamp: '2026-12-10T10:00:00Z' },
+          { type: 'user', cwd: work, timestamp: '2026-12-10T10:00:00Z', message: { role: 'user', content: 'Add a health check' } }
+        ]
+      })
+    } finally {
+      process.env.PATH = path
+    }
+    const p = ctx.page
+    await ctx.app.evaluate(({ shell }) => {
+      const g = globalThis as unknown as { opened: string[] }
+      g.opened = []
+      shell.openExternal = async (u: string) => void g.opened.push(u)
+    })
+    const opened = () => ctx.app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)
+    await p.locator('.panel-tabs button', { hasText: 'Git' }).click()
+    // El PR de la rama lo encuentra gh; el de Azure sale de la conversación, sin estado.
+    await expect(p.locator('.git-pr')).toHaveCount(2)
+    await expect(p.locator('.git-pr', { hasText: 'Health check' })).toContainText(/Open\s*Checks fail/)
+    await expect(p.locator('.git-pr', { hasText: '#57' }).locator('.git-tags')).toHaveCount(0)
+    await expect(p.locator('.git-branch')).toContainText('feat/healthz → main')
+    await expect(p.locator('.git-note')).toHaveText('1 commit not pushed')
+    await expect(p.locator('.git-row', { hasText: 'Add the tests' })).toBeDisabled()
+    await p.locator('.git-pr', { hasText: '#57' }).click()
+    await p.locator('.git-row', { hasText: 'Add the route' }).click()
+    await p.locator('.git-repo-head button').click()
+    await expect.poll(opened).toEqual([
+      azure,
+      expect.stringMatching(/^https:\/\/github\.com\/acme\/api-gateway\/commit\/[0-9a-f]{40}$/),
+      'https://github.com/acme/api-gateway/compare/main...feat/healthz'
+    ])
+    await p.locator('.git-file', { hasText: 'server.ts' }).click()
+    await expect(p.locator('.code-diffbar')).toBeVisible({ timeout: 15_000 })
+    rmSync(root, { recursive: true, force: true })
+  })
+})
+
+test('sessions and folders are reordered by dragging, and the order is kept', async () => {
+  ctx = await launch({ sidebar: true })
+  let p = ctx.page
+  const names = () => p.locator('.session .summary').allInnerTexts()
+  const folders = () => p.locator('.group-name').allTextContents()
+  expect(await names()).toEqual(['one', 'two', 'three', 'other'])
+  await p.locator('.session').nth(2).dragTo(p.locator('.session').nth(0), { targetPosition: { x: 60, y: 4 } })
+  expect(await names()).toEqual(['three', 'one', 'two', 'other'])
+  // A otra carpeta no: la carpeta sale de la ruta de la sesión.
+  await p.locator('.session').nth(0).dragTo(p.locator('.session').nth(3))
+  expect(await names()).toEqual(['three', 'one', 'two', 'other'])
+  await p.locator('.group-header').nth(1).dragTo(p.locator('.group-header').nth(0), { targetPosition: { x: 60, y: 2 } })
+  expect(await folders()).toEqual(['Initech', 'Acme'])
+  // Con el teclado, la sesión elegida ("one").
+  await p.keyboard.press('Alt+Shift+ArrowUp')
+  await expect.poll(names).toEqual(['other', 'one', 'three', 'two'])
+  ctx = await restartApp(ctx)
+  p = ctx.page
+  expect(await folders()).toEqual(['Initech', 'Acme'])
+  expect(await names()).toEqual(['other', 'one', 'three', 'two'])
 })
 
 test.describe('Saved commands', () => {

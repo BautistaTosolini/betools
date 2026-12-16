@@ -2,7 +2,7 @@ import { closeSync, openSync, readSync, statSync, unwatchFile, watch, watchFile,
 import { basename, dirname } from 'node:path'
 import { findTranscript, transcriptPath } from './claude-paths'
 import { TranscriptParser } from './transcript-parser'
-import type { Artifact, ConversationItem, Session } from '../shared/types'
+import type { Artifact, ConversationItem, PrLink, Session } from '../shared/types'
 
 const CHUNK = 4 * 1024 * 1024
 
@@ -80,6 +80,12 @@ export class TranscriptWatcher {
     unwatchFile(w.file)
     w.dirWatch?.close()
     this.watched.delete(id)
+  }
+
+  // Lo que usa el panel Git: PRs anotados, carpetas por las que pasó y archivos que tocó Claude.
+  gitTraces(id: string): { prs: PrLink[]; cwds: string[]; files: string[] } {
+    const p = this.watched.get(id)?.parser
+    return { prs: [...(p?.prs.values() ?? [])], cwds: [...(p?.cwds ?? [])], files: p?.list().map((a) => a.path) ?? [] }
   }
 
   list(id: string): Artifact[] {

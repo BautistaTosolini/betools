@@ -99,6 +99,9 @@ export class StatusTracker {
     const t: Tracked = { file, offset: 0 }
     this.tracked.set(id, t)
     watchFile(file, { interval: 400 }, () => this.read(id, t))
+    // watchFile compares with its first look at the file, taken a moment later: something written before it would not
+    // count as a change.
+    setTimeout(() => this.read(id, t), 450).unref()
     this.set(id, 'idle')
     return file
   }

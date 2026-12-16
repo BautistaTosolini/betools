@@ -23,6 +23,7 @@ Each session runs the real `claude` CLI. Slash commands, skills, permissions, MC
 
 <img src="docs/screenshots/sidebar.png" alt="Sidebar with folders, sessions and their tickets" width="320">
 
+- Drag a session to reorder it inside its folder (or `Alt+Shift+↑/↓` for the selected one), and a folder by its header.
 - Sessions are restored when the app or the computer restarts (`claude --resume`).
 - A session started outside betools can be imported.
 - `Ctrl+1…9` and `Ctrl+Tab` switch sessions (each session's number shows on hover).
@@ -66,6 +67,10 @@ Permission requests, Claude's questions (AskUserQuestion) and MCP forms appear i
 Zoom starts at 110% for the window and 90% for the chat; Ctrl+0 and Ctrl+Shift+0 go back to those values.
 
 ![/config panel in Rendered](docs/screenshots/panel.png)
+
+### Git: pull requests, commits and changes
+
+The **Git** tab of the right panel gathers what the session did in its repositories: the pull requests it made or used (GitHub, Azure DevOps, GitLab…), the branch and its commits, and what is not committed yet. Click a pull request or a commit to open it in the browser, **Compare** to see the branch against its base, or a changed file to see its diff. It only shows and opens: committing, pushing and merging stay with Claude. If the `gh` CLI is signed in, GitHub pull requests also show their title, state, review and checks.
 
 ### See what Claude is doing with your files
 

@@ -8,6 +8,21 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-16
+
+### Added
+
+- Git tab in the right panel, next to Artifacts and Files: the pull requests the session made or used (GitHub, Azure
+  DevOps, GitLab…), and for each repository it worked on, the branch, its commits and the uncommitted changes. PRs,
+  commits and the comparison with the base branch open in the browser; a changed file opens its diff. With the `gh` CLI
+  signed in, GitHub pull requests show their title, state, review and checks.
+- Sessions can be dragged to reorder them inside their folder, and folders by their header. Alt+Shift+↑/↓ moves the
+  selected session.
+
+### Fixed
+
+- A status change right after a session starts is no longer missed until the next one.
+
 ## [0.26.0] - 2026-12-16
 
 ### Added
@@ -632,7 +647,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/BautistaTosolini/betools/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/BautistaTosolini/betools/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/BautistaTosolini/betools/compare/v0.24.1...v0.25.0
 [0.24.1]: https://github.com/BautistaTosolini/betools/compare/v0.24.0...v0.24.1

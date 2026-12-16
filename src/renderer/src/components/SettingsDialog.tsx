@@ -81,7 +81,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           {toggles(GENERAL)}
         </section>
         <p className="muted small">
-          Shortcuts: Ctrl+1..9 go to session · Ctrl+Tab next · Ctrl+Shift+N new · Ctrl+Shift+C/V copy/paste · Shift+Enter newline · Ctrl+Enter send now (skip the queue)
+          Shortcuts: Ctrl+1..9 go to session · Ctrl+Tab next · Ctrl+Shift+N new · Alt+Shift+↑/↓ move the session · Ctrl+Shift+C/V copy/paste · Shift+Enter newline · Ctrl+Enter send now (skip the queue)
         </p>
         <div className="actions">
           <button className="primary" onClick={onClose}>
