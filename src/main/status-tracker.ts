@@ -27,8 +27,8 @@ const HOOKS = {
         ]
       }
     ],
-    // Subagentes: cada uno que arranca o termina suma o resta uno. Al terminar el turno, Stop trae la lista de tareas de
-    // fondo en curso (background_tasks): los subagentes que siguen corriendo corrigen la cuenta.
+    // Subagents: each one that starts or ends adds or takes one. When the turn ends, Stop gets the background tasks still
+    // in flight (background_tasks): the subagents still running correct the count.
     SubagentStart: [{ hooks: [{ type: 'command', command: append('agent+') }] }],
     SubagentStop: [{ hooks: [{ type: 'command', command: append('agent-') }] }],
     Stop: [
@@ -94,7 +94,7 @@ interface Tracked {
 export class StatusTracker {
   private readonly status = new Map<string, SessionStatus>()
   private readonly tracked = new Map<string, Tracked>()
-  // Subagentes que siguen corriendo en cada sesión (también después de que Claude terminó su turno).
+  // Subagents still running in each session (also after Claude ended its turn).
   private readonly running = new Map<string, number>()
 
   constructor(

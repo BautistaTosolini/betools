@@ -30,8 +30,8 @@ export class ShellManager {
     return this.entries.has(key)
   }
 
-  attach(session: Session, cols: number, rows: number): string | null {
-    const key = SHELL_PREFIX + session.id
+  // Without a command it is the session's interactive shell; with one (a monitor), the shell runs just that command.
+  attach(session: Session, cols: number, rows: number, key = SHELL_PREFIX + session.id, command?: string): string | null {
     const entry = this.entries.get(key)
     if (entry) {
       entry.proc.resize(cols, rows)
@@ -43,7 +43,7 @@ export class ShellManager {
       return null
     }
     this.starting.set(key, { cols, rows, queued: [] })
-    void this.start(session)
+    void this.start(session, key, command)
     return null
   }
 
@@ -59,8 +59,7 @@ export class ShellManager {
     this.starting.get(key)?.queued.push(command)
   }
 
-  private async start(session: Session): Promise<void> {
-    const key = SHELL_PREFIX + session.id
+  private async start(session: Session, key: string, command?: string): Promise<void> {
     let resolved: ResolvedEnv = { env: {}, names: [], errors: [] }
     try {
       resolved = await this.events.resolveEnv(session)
@@ -74,7 +73,7 @@ export class ShellManager {
       this.events.onData(key, `\x1b[33mSome variables could not be loaded:\r\n${resolved.errors.map((e) => `  · ${e}`).join('\r\n')}\x1b[0m\r\n`)
     }
     const shell = process.env.SHELL || '/bin/bash'
-    const proc = pty.spawn(shell, ['-l'], {
+    const proc = pty.spawn(shell, command ? ['-lc', command] : ['-l'], {
       name: 'xterm-256color',
       cols: pending.cols,
       rows: pending.rows,

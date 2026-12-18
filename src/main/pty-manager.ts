@@ -2,6 +2,7 @@ import * as pty from 'node-pty'
 import { existsSync } from 'node:fs'
 import { claudeBin, transcriptExists } from './claude-paths'
 import { buildSettings, userStatusLine } from './status-tracker'
+import { MONITORS_PROMPT } from './monitors'
 import type { ResolvedEnv } from './env-core'
 import type { Session } from '../shared/types'
 
@@ -42,6 +43,8 @@ interface Entry {
 export interface PtyEvents {
   // Devuelve el archivo de estado que van a escribir los hooks de esta sesión.
   onSpawn(id: string): string
+  // The file where Claude registers the session's monitors (see monitors.ts).
+  monitorsFile?(id: string): string
   onData(id: string, data: string): void
   onExit(id: string, code: number): void
   // Variables de entorno de la sesión (carpeta + propias), resueltas al lanzar.
@@ -142,7 +145,9 @@ export class PtyManager {
     this.firstPrompt.delete(session.id)
     if (first && !resume) args.unshift(first)
     args.push('--settings', buildSettings(resolved.names.length > 0))
-    if (resolved.names.length) args.push('--append-system-prompt', secretsPrompt(resolved.names))
+    const monitors = this.events.monitorsFile?.(session.id)
+    const extra = [...(resolved.names.length ? [secretsPrompt(resolved.names)] : []), ...(monitors ? [MONITORS_PROMPT] : [])]
+    if (extra.length) args.push('--append-system-prompt', extra.join('\n\n'))
     // Va al final: el nombre es opcional y, sin él, el flag no debe tomar el argumento siguiente.
     // Doc: https://code.claude.com/docs/en/remote-control
     const rc = this.events.remoteControlName(session)
@@ -166,6 +171,7 @@ export class PtyManager {
         // Frames atómicos (DEC 2026), que xterm.js 6 soporta.
         CLAUDE_CODE_FORCE_SYNC_OUTPUT: '1',
         CLAWHIP_STATUS_FILE: statusFile,
+        ...(monitors ? { BETOOLS_MONITORS: monitors } : {}),
         BETOOLS_USER_STATUSLINE: userStatusLine()
       }
     })

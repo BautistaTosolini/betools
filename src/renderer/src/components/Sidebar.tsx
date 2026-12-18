@@ -10,7 +10,7 @@ interface Props {
   groups: Group[]
   selectedId: string | null
   status: Record<string, SessionStatus>
-  // Subagentes corriendo por sesión.
+  // Subagents running, per session.
   agents?: Record<string, number>
   titles: Record<string, string | null>
   // Traspasos en curso desde cada sesión (en cola o escribiéndose).
@@ -218,7 +218,7 @@ export function Sidebar(props: Props) {
                   {sessions.map((s) => {
                     const st = status[s.id] ?? 'stopped'
                     const ag = props.agents?.[s.id] ?? 0
-                    // Claude terminó su turno pero espera subagentes: no está libre, se ve como trabajando.
+                    // Claude ended its turn but waits for subagents: it is not free, it shows as working.
                     const shown = ag > 0 && (st === 'idle' || st === 'done') ? 'working' : st
                     const agLabel = `${ag} subagent${ag === 1 ? '' : 's'} running`
                     const { ticket, tickets, summary, fallback } = sessionLabel(titles[s.id], s.name)

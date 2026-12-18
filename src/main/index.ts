@@ -7,6 +7,7 @@ import { AUTH_VARS, ClaudeAuth } from './auth'
 import { choosePasswordStore, currentDesktop, readKeyring } from './keyring'
 import { PtyManager } from './pty-manager'
 import { SHELL_PREFIX, ShellManager } from './shell-manager'
+import { MONITOR_PREFIX, MonitorStore, monitorKey, parseMonitorKey } from './monitors'
 import { SessionStore } from './session-store'
 import { TranscriptWatcher } from './transcript-watcher'
 import { openArtifact, revealArtifact } from './artifact-opener'
@@ -52,6 +53,7 @@ let settings: SettingsStore
 let ptys: PtyManager
 let auth: ClaudeAuth
 let shells: ShellManager
+let monitors: MonitorStore
 let watcher: TranscriptWatcher
 let status: StatusTracker
 let titles: TabTitles
@@ -698,6 +700,8 @@ function registerIpc(): void {
     titles.unwatch(id)
     status.forget(id)
     lines.forget(id)
+    for (const m of monitors.list(id)) shells.kill(monitorKey(id, m.name))
+    monitors.forget(id)
     clearTimeout(restartTimers.get(id))
     restartTimers.delete(id)
     pendingRestart.delete(id)
@@ -853,15 +857,27 @@ function registerIpc(): void {
   // attach: lanza el pty si no corre; si ya corría, reenvía lo acumulado como si fuera salida nueva.
   // Va por el mismo canal pty:data para mantener el orden con la salida posterior.
   // Las claves "shell:<id>" son la terminal de la sesión; el resto, el proceso de Claude.
-  const isShell = (key: string) => key.startsWith(SHELL_PREFIX)
-  const sessionOf = (key: string) => store.find(isShell(key) ? key.slice(SHELL_PREFIX.length) : key)
+  // "mon:<id>:<name>" keys are the session's monitors, run by the same manager as its terminal.
+  const isShell = (key: string) => key.startsWith(SHELL_PREFIX) || key.startsWith(MONITOR_PREFIX)
+  const sessionOf = (key: string) =>
+    store.find(key.startsWith(SHELL_PREFIX) ? key.slice(SHELL_PREFIX.length) : parseMonitorKey(key)?.sessionId ?? key)
+  // A monitor's command, read when it starts (it may have changed). Null for any other key.
+  const monitorCommand = (key: string) => {
+    const k = parseMonitorKey(key)
+    return k ? monitors.find(k.sessionId, k.name)?.command ?? '' : null
+  }
+  const attachShell = (session: Session, key: string, cols: number, rows: number) => {
+    const command = monitorCommand(key)
+    if (command === '') return null
+    return key.startsWith(SHELL_PREFIX) ? shells.attach(session, cols, rows) : shells.attach(session, cols, rows, key, command ?? undefined)
+  }
 
   // attach: lanza el pty si no corre; si ya corría, reenvía lo acumulado como si fuera salida nueva.
   // Va por el mismo canal pty:data para mantener el orden con la salida posterior.
   ipcMain.on('pty:attach', (_e, key: string, cols: number, rows: number) => {
     const session = sessionOf(key)
     if (!session || (!isShell(key) && !ptys.isRunning(key) && auth.signedOut())) return
-    const buffer = isShell(key) ? shells.attach(session, cols, rows) : ptys.attach(session, cols, rows)
+    const buffer = isShell(key) ? attachShell(session, key, cols, rows) : ptys.attach(session, cols, rows)
     if (buffer) send('pty:data', key, buffer)
   })
   ipcMain.on('pty:restart', (_e, key: string, cols: number, rows: number) => {
@@ -869,7 +885,7 @@ function registerIpc(): void {
     if (!session) return
     if (isShell(key)) {
       shells.kill(key)
-      shells.attach(session, cols, rows)
+      attachShell(session, key, cols, rows)
     } else if (!auth.signedOut()) {
       ptys.kill(key)
       ptys.attach(session, cols, rows)
@@ -880,6 +896,11 @@ function registerIpc(): void {
     isShell(key) ? shells.resize(key, cols, rows) : ptys.resize(key, cols, rows)
   )
 
+  ipcMain.handle('monitors:list', (_e, id: string) => monitors.list(id))
+  ipcMain.handle('monitors:remove', (_e, id: string, name: string) => {
+    shells.kill(monitorKey(id, name))
+    monitors.remove(id, name)
+  })
   ipcMain.handle('shell:run', (_e, sessionId: string, command: string) => {
     const session = store.find(sessionId)
     if (session && command.trim()) shells.run(session, command.trim())
@@ -907,10 +928,12 @@ app.whenReady().then(() => {
       if (next === 'exited') setPending(id, false)
       else if (next === 'idle' || next === 'done') setTimeout(() => applyRestart(id), 1000)
     }
-    // "Terminó" no se avisa si quedan subagentes corriendo: la sesión todavía no está libre.
+    // No "done" notice while subagents still run: the session is not free yet.
     if (next === 'waiting' || (next === 'done' && status.agents(id) === 0)) notify(id, next)
   }, (id, n) => send('session:agents', id, n))
+  monitors = new MonitorStore(join(app.getPath('userData'), 'monitors'), (id, list) => send('monitors:changed', id, list))
   ptys = new PtyManager({
+    monitorsFile: (id) => monitors.watch(id),
     onSpawn: (id) => {
       const file = status.start(id)
       lines.watch(id, file)

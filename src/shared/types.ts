@@ -269,3 +269,9 @@ export interface FileChange {
   kind: 'created' | 'modified' | 'deleted'
   at: number // ms: fecha del archivo, o cuándo se notó que no estaba
 }
+
+// A command that shows progress live, registered by Claude for the Monitors tab.
+export interface Monitor {
+  name: string
+  command: string
+}

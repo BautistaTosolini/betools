@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Folder, HandoffState, SavedCommand, SessionStatus, Session } from '../../shared/types'
+import type { Folder, HandoffState, Monitor, SavedCommand, SessionStatus, Session } from '../../shared/types'
 import { Sidebar } from './components/Sidebar'
 import { TerminalView } from './components/TerminalView'
+import { MonitorsPanel } from './components/MonitorsPanel'
 import { NewSessionDialog } from './components/NewSessionDialog'
 import { Resizer } from './components/Resizer'
 import { ArtifactsPanel } from './components/ArtifactsPanel'
@@ -72,7 +73,8 @@ function saveWidth(key: string, v: number): void {
 }
 // Pestañas fijas + documentos abiertos ("doc:<ruta>").
 type BaseTab = 'rendered' | 'shell' | 'claude'
-type Tab = BaseTab | `doc:${string}`
+// 'monitors' shows only while the session has some, so it is not in the Ctrl+` cycle.
+type Tab = BaseTab | 'monitors' | `doc:${string}`
 const TAB_ORDER: BaseTab[] = ['rendered', 'shell', 'claude']
 const docName = (p: string) => p.slice(p.lastIndexOf('/') + 1)
 const isMarkdown = (p: string) => /\.(md|markdown|mdx)$/i.test(p)
@@ -112,6 +114,7 @@ export function App() {
   const settings = useSettings()
   const [status, setStatus] = useState<Record<string, SessionStatus>>({})
   const [agents, setAgents] = useState<Record<string, number>>({})
+  const [monitors, setMonitors] = useState<Record<string, Monitor[]>>({})
   const [folders, setFolders] = useState<Folder[]>([])
   const [titles, setTitles] = useState<Record<string, string | null>>({})
   // undefined = cerrado; null = sesión sin carpeta; Folder = sesión en esa carpeta
@@ -202,7 +205,19 @@ export function App() {
   const selectedRef = useRef<string | null>(null)
   selectedRef.current = selectedId
   const [globalCommands, setGlobalCommands] = useState<SavedCommand[]>([])
-  const tabOf = (id: string): Tab => tabs[id] ?? 'rendered'
+  // The Monitors tab goes away with its last monitor: the session is back in Rendered.
+  const tabOf = (id: string): Tab => {
+    const t = tabs[id] ?? 'rendered'
+    return t === 'monitors' && !(monitors[id] ?? []).length ? 'rendered' : t
+  }
+  useEffect(() => {
+    if (!selectedId) return
+    let live = true
+    api.listMonitors?.(selectedId).then((list) => live && setMonitors((prev) => ({ ...prev, [selectedId]: list })))
+    return () => {
+      live = false
+    }
+  }, [selectedId])
   // El borrador tiene un solo dueño para no enviarse dos veces: al ir a la CLI, lo que escribiste en Rendered
   // pasa al prompt de Claude (sin Enter); al volver, lo que quedó en el prompt vuelve a Rendered.
   const moveDraft = (id: string, from: Tab, to: Tab) => {
@@ -289,6 +304,7 @@ export function App() {
     refresh()
     const offStatus = api.onStatus((id, st) => setStatus((prev) => ({ ...prev, [id]: st })))
     const offAgents = api.onAgents?.((id, n) => setAgents((prev) => ({ ...prev, [id]: n })))
+    const offMonitors = api.onMonitors?.((id, list) => setMonitors((prev) => ({ ...prev, [id]: list })))
     // Selección desde afuera (clic en una notificación o en la bandeja).
     const offSelect = api.onSelect((id) => setSelectedId(id))
     const offTitle = api.onTitle((id, t) => setTitles((prev) => ({ ...prev, [id]: t })))
@@ -324,6 +340,7 @@ export function App() {
       offPending()
       offStatus()
       offAgents?.()
+      offMonitors?.()
       offSelect()
       offTitle()
     }
@@ -661,6 +678,15 @@ export function App() {
                   {t === 'rendered' ? 'Rendered' : t === 'shell' ? 'Terminal' : 'CLI'}
                 </button>
               ))}
+              {(monitors[selected.id] ?? []).length > 0 && (
+                <button
+                  className={`tab ${tabOf(selected.id) === 'monitors' ? 'on' : ''}`}
+                  onClick={() => showTab(selected.id, 'monitors')}
+                  title="Live monitors Claude registered for this session"
+                >
+                  Monitors <span className="tab-count">{monitors[selected.id].length}</span>
+                </button>
+              )}
               {(docs[selected.id] ?? []).length > 0 && <span className="tab-sep" />}
               <div className="doc-tabs">
                 {(docs[selected.id] ?? []).map((p) => (
@@ -704,6 +730,9 @@ export function App() {
               .map((s) => (
                 <TerminalView key={'shell:' + s.id} id={'shell:' + s.id} visible={s.id === selectedId && tabOf(s.id) === 'shell'} />
               ))}
+            {selected && (monitors[selected.id] ?? []).length > 0 && (
+              <MonitorsPanel key={'mon:' + selected.id} id={selected.id} monitors={monitors[selected.id]} visible={tabOf(selected.id) === 'monitors'} />
+            )}
             {selected &&
               (docs[selected.id] ?? []).map((p) => (
                 isMarkdown(p) ? (

@@ -209,12 +209,14 @@ export function TerminalView({ id, visible, active = visible }: Props) {
       <div className="terminal" ref={containerRef} />
       {exitCode !== null && (
         <div className="exit-banner">
-          {id.startsWith('shell:') ? (
+          {id.startsWith('mon:') ? (
+            <span>The monitor ended (code {exitCode}).</span>
+          ) : id.startsWith('shell:') ? (
             <span>The terminal closed (code {exitCode}).</span>
           ) : (
             <span>Claude exited (code {exitCode}). The session is still saved.</span>
           )}
-          <button onClick={restart}>{id.startsWith('shell:') ? 'Open again' : 'Resume'}</button>
+          <button onClick={restart}>{id.startsWith('mon:') ? 'Run again' : id.startsWith('shell:') ? 'Open again' : 'Resume'}</button>
         </div>
       )}
     </div>

@@ -278,6 +278,27 @@ test.describe('Rendered: live work', () => {
     await expect(row.locator('.dot')).not.toHaveClass(/working/)
   })
 
+  test('a monitor Claude registers shows up in the Monitors tab and runs there, until it is removed', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await expect(p.locator('.tabbar .tab', { hasText: 'Monitors' })).toHaveCount(0)
+    await prompt(ctx, 'monitor')
+    // Claude is told where to register monitors.
+    const start = events(ctx).find((e) => e.ev === 'start') as { args: string[] }
+    expect(start.args[start.args.indexOf('--append-system-prompt') + 1]).toContain('$BETOOLS_MONITORS')
+    const tab = p.locator('.tabbar .tab', { hasText: 'Monitors' })
+    await expect(tab).toContainText('1', { timeout: 5000 })
+    await tab.click()
+    await expect(p.locator('.monitors-bar .seg button.on')).toHaveText('progress')
+    await expect(p.locator('.monitors-cmd')).toContainText('echo tick-$i')
+    await expect(p.locator('.monitors .terminal-wrap:visible .xterm-rows')).toContainText('monitor-finished', { timeout: 15_000 })
+    await expect(p.locator('.monitors .exit-banner')).toContainText('The monitor ended (code 0)')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'monitors.png') })
+    await p.locator('.monitors-bar button', { hasText: 'Remove' }).click()
+    await expect(tab).toHaveCount(0)
+    await expect(p.locator('.tabbar .tab.on')).toHaveText('Rendered')
+  })
+
   test('Esc interrupts Claude from Rendered', async () => {
     ctx = await launch()
     await prompt(ctx, 'work')

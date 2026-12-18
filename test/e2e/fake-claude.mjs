@@ -299,7 +299,7 @@ function interactive() {
   }
 
   // ---- turnos ----
-  // Subagentes de fondo que siguen corriendo después del turno (los informa el hook Stop).
+  // Background subagents still running after the turn (the Stop hook reports them).
   let background = []
   function endTurn() {
     mode = { kind: 'prompt' }
@@ -323,12 +323,19 @@ function interactive() {
       return work()
     }
     if (cmd === 'work') return work()
-    // Dos subagentes de fondo: arrancan y el turno termina mientras siguen corriendo.
+    // Two background subagents: they start, and the turn ends while they still run.
     if (cmd === 'agents') {
       background = [1, 2].map((i) => ({ id: `agent-${i}`, type: 'subagent', status: 'running', description: `Background check ${i}`, agent_type: 'general-purpose' }))
       for (const a of background) hook('SubagentStart', JSON.stringify({ hook_event_name: 'SubagentStart', agent_id: a.id, agent_type: a.agent_type }))
       assistant([{ type: 'text', text: 'Two subagents are checking in the background.' }])
       history.push('● Two subagents are checking in the background.')
+      return endTurn()
+    }
+    // Registers a monitor the way the system prompt asks: one "name<TAB>command" line in $BETOOLS_MONITORS.
+    if (cmd === 'monitor') {
+      appendFileSync(process.env.BETOOLS_MONITORS, 'progress\tfor i in 1 2 3; do echo tick-$i; done; echo monitor-finished\n')
+      assistant([{ type: 'text', text: 'The progress monitor is in the Monitors tab.' }])
+      history.push('● The progress monitor is in the Monitors tab.')
       return endTurn()
     }
     if (cmd === 'agents-done') {
