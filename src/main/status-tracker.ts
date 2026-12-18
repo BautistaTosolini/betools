@@ -27,7 +27,22 @@ const HOOKS = {
         ]
       }
     ],
-    Stop: [{ hooks: [{ type: 'command', command: append('done') }] }]
+    // Subagentes: cada uno que arranca o termina suma o resta uno. Al terminar el turno, Stop trae la lista de tareas de
+    // fondo en curso (background_tasks): los subagentes que siguen corriendo corrigen la cuenta.
+    SubagentStart: [{ hooks: [{ type: 'command', command: append('agent+') }] }],
+    SubagentStop: [{ hooks: [{ type: 'command', command: append('agent-') }] }],
+    Stop: [
+      {
+        hooks: [
+          {
+            type: 'command',
+            command:
+              `p=$(cat); n=$(printf '%s' "$p" | grep -o '"type": *"subagent"' | wc -l); ` +
+              `printf 'done\\nagents %s\\n' "$n" >> "$CLAWHIP_STATUS_FILE"; exit 0`
+          }
+        ]
+      }
+    ]
 }
 
 // Comandos cuyo único fin es volcar el entorno completo. No impide un "echo $VAR" puntual
@@ -79,16 +94,23 @@ interface Tracked {
 export class StatusTracker {
   private readonly status = new Map<string, SessionStatus>()
   private readonly tracked = new Map<string, Tracked>()
+  // Subagentes que siguen corriendo en cada sesión (también después de que Claude terminó su turno).
+  private readonly running = new Map<string, number>()
 
   constructor(
     private readonly dir: string,
-    private readonly onChange: (id: string, status: SessionStatus, prev: SessionStatus) => void
+    private readonly onChange: (id: string, status: SessionStatus, prev: SessionStatus) => void,
+    private readonly onAgents: (id: string, count: number) => void = () => {}
   ) {
     mkdirSync(dir, { recursive: true })
   }
 
   get(id: string): SessionStatus {
     return this.status.get(id) ?? 'stopped'
+  }
+
+  agents(id: string): number {
+    return this.running.get(id) ?? 0
   }
 
   // Se llama justo antes de lanzar el pty. Devuelve el archivo que escriben los hooks.
@@ -102,18 +124,21 @@ export class StatusTracker {
     // watchFile compares with its first look at the file, taken a moment later: something written before it would not
     // count as a change.
     setTimeout(() => this.read(id, t), 450).unref()
+    this.setAgents(id, 0)
     this.set(id, 'idle')
     return file
   }
 
   exited(id: string): void {
     this.stop(id)
+    this.setAgents(id, 0)
     this.set(id, 'exited')
   }
 
   forget(id: string): void {
     this.stop(id)
     this.status.delete(id)
+    this.running.delete(id)
   }
 
   // "done" significa "terminó y no lo viste": al mirar la sesión pasa a "idle".
@@ -156,6 +181,8 @@ export class StatusTracker {
 
   private apply(id: string, event: string): void {
     const cur = this.get(id)
+    const m = /^agents (\d+)$/.exec(event)
+    if (m) return this.setAgents(id, Number(m[1]))
     switch (event) {
       case 'idle':
       case 'working':
@@ -163,11 +190,23 @@ export class StatusTracker {
       case 'done':
         this.set(id, event)
         break
+      case 'agent+':
+        this.setAgents(id, this.agents(id) + 1)
+        break
+      case 'agent-':
+        this.setAgents(id, Math.max(0, this.agents(id) - 1))
+        break
       case 'idle_prompt':
         // Si se interrumpió con Esc, Stop no corre; el aviso de inactividad corrige el estado.
         if (cur === 'working' || cur === 'waiting') this.set(id, 'idle')
         break
     }
+  }
+
+  private setAgents(id: string, n: number): void {
+    if (this.agents(id) === n) return
+    this.running.set(id, n)
+    this.onAgents(id, n)
   }
 
   private set(id: string, next: SessionStatus): void {

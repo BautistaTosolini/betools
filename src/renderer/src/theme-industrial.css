@@ -286,8 +286,9 @@ html.theme-industrial {
   .composer-hint kbd { padding: 1px 3px; margin: 0 1px; }
 }
 
-/* Keyboard focus: one visible ring everywhere (WCAG 2.4.7). Mouse clicks don't show it (:focus-visible). */
-:where(html.theme-industrial) :is(button, a, summary, [role='tab'], [role='radio'], [tabindex]):focus-visible {
+/* Keyboard focus: one visible ring everywhere (WCAG 2.4.7). Mouse clicks don't show it (:focus-visible). Not on text
+   being edited (the Visual editor has a tabindex): there the caret shows the focus, and a ring would frame the document. */
+:where(html.theme-industrial) :is(button, a, summary, [role='tab'], [role='radio'], [tabindex]:not([contenteditable='true'])):focus-visible {
   outline: 2px solid var(--link); outline-offset: 1px;
 }
 

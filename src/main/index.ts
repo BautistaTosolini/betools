@@ -436,6 +436,7 @@ function registerIpc(): void {
     return {
       ...state,
       status: Object.fromEntries(state.sessions.map((s) => [s.id, status.get(s.id)])),
+      agents: Object.fromEntries(state.sessions.map((s) => [s.id, status.agents(s.id)])),
       titles: Object.fromEntries(state.sessions.map((s) => [s.id, displayTitle(s.id)]))
     }
   })
@@ -906,8 +907,9 @@ app.whenReady().then(() => {
       if (next === 'exited') setPending(id, false)
       else if (next === 'idle' || next === 'done') setTimeout(() => applyRestart(id), 1000)
     }
-    if (next === 'waiting' || next === 'done') notify(id, next)
-  })
+    // "Terminó" no se avisa si quedan subagentes corriendo: la sesión todavía no está libre.
+    if (next === 'waiting' || (next === 'done' && status.agents(id) === 0)) notify(id, next)
+  }, (id, n) => send('session:agents', id, n))
   ptys = new PtyManager({
     onSpawn: (id) => {
       const file = status.start(id)

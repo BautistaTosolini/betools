@@ -111,6 +111,7 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false)
   const settings = useSettings()
   const [status, setStatus] = useState<Record<string, SessionStatus>>({})
+  const [agents, setAgents] = useState<Record<string, number>>({})
   const [folders, setFolders] = useState<Folder[]>([])
   const [titles, setTitles] = useState<Record<string, string | null>>({})
   // undefined = cerrado; null = sesión sin carpeta; Folder = sesión en esa carpeta
@@ -280,12 +281,14 @@ export function App() {
     setGlobalCommands(state.commands ?? [])
     setSelectedId(state.selectedId)
     setStatus(state.status)
+    setAgents(state.agents ?? {})
     setTitles(state.titles)
   }, [])
 
   useEffect(() => {
     refresh()
     const offStatus = api.onStatus((id, st) => setStatus((prev) => ({ ...prev, [id]: st })))
+    const offAgents = api.onAgents?.((id, n) => setAgents((prev) => ({ ...prev, [id]: n })))
     // Selección desde afuera (clic en una notificación o en la bandeja).
     const offSelect = api.onSelect((id) => setSelectedId(id))
     const offTitle = api.onTitle((id, t) => setTitles((prev) => ({ ...prev, [id]: t })))
@@ -320,6 +323,7 @@ export function App() {
       offHandoffDone()
       offPending()
       offStatus()
+      offAgents?.()
       offSelect()
       offTitle()
     }
@@ -534,6 +538,7 @@ export function App() {
             groups={groups}
             selectedId={selectedId}
             status={status}
+            agents={agents}
             titles={titles}
             handoffs={handoffs}
             shortcutOf={shortcutOf}

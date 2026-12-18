@@ -10,6 +10,8 @@ interface Props {
   groups: Group[]
   selectedId: string | null
   status: Record<string, SessionStatus>
+  // Subagentes corriendo por sesión.
+  agents?: Record<string, number>
   titles: Record<string, string | null>
   // Traspasos en curso desde cada sesión (en cola o escribiéndose).
   handoffs: Record<string, HandoffState>
@@ -215,6 +217,10 @@ export function Sidebar(props: Props) {
                 <ul className="session-list">
                   {sessions.map((s) => {
                     const st = status[s.id] ?? 'stopped'
+                    const ag = props.agents?.[s.id] ?? 0
+                    // Claude terminó su turno pero espera subagentes: no está libre, se ve como trabajando.
+                    const shown = ag > 0 && (st === 'idle' || st === 'done') ? 'working' : st
+                    const agLabel = `${ag} subagent${ag === 1 ? '' : 's'} running`
                     const { ticket, tickets, summary, fallback } = sessionLabel(titles[s.id], s.name)
                     const sub = relCwd(s, folder)
                     const n = shortcutOf(s.id)
@@ -225,7 +231,7 @@ export function Sidebar(props: Props) {
                         role="treeitem"
                         aria-level={2}
                         aria-selected={s.id === selectedId}
-                        aria-label={[...tickets, summary ?? s.name, STATUS_LABEL[st]].join(', ')}
+                        aria-label={[...tickets, summary ?? s.name, STATUS_LABEL[st], ...(ag > 0 ? [agLabel] : [])].join(', ')}
                         tabIndex={s.id === selectedId ? 0 : -1}
                         onKeyDown={(e) => {
                           if (e.key !== 'F2' || e.target !== e.currentTarget) return
@@ -240,20 +246,21 @@ export function Sidebar(props: Props) {
                           setEditing(s.id)
                           setDraft(titles[s.id] ?? '')
                         }}
-                        title={`${s.cwd}\n${STATUS_LABEL[st]}${n !== null ? `\nCtrl+${n} to open` : ''}\nDouble-click (or F2) to edit ticket and summary`}
+                        title={`${s.cwd}\n${STATUS_LABEL[st]}${ag > 0 ? `\n${agLabel}` : ''}${n !== null ? `\nCtrl+${n} to open` : ''}\nDouble-click (or F2) to edit ticket and summary`}
                       >
-                        <span className={`dot ${st}`}>{st === 'waiting' ? '!' : ''}</span>
+                        <span className={`dot ${shown}`}>{st === 'waiting' ? '!' : ''}</span>
                         <div className="session-body">
-                          {(ticket || ho || st === 'working' || st === 'waiting' || st === 'done') && (
+                          {(ticket || ho || ag > 0 || st === 'working' || st === 'waiting' || st === 'done') && (
                             <div className="session-top">
                               {tickets.map((k) => (
                                 <span key={k} className="ticket">
                                   {k}
                                 </span>
                               ))}
-                              {(st === 'working' || st === 'waiting' || st === 'done') && (
+                              {(st === 'working' || st === 'waiting' || (st === 'done' && ag === 0)) && (
                                 <span className={`status ${st}`}>{STATUS_LABEL[st]}</span>
                               )}
+                              {ag > 0 && <span className="status working subagents">{agLabel}</span>}
                               {ho && (
                                 <span className={`status handoff ${ho.error ? 'error' : ho.state}`} title={`Handoff: ${ho.focus}`}>
                                   {ho.error ? 'Handoff failed' : ho.state === 'queued' ? 'Handoff queued' : 'Writing handoff'}

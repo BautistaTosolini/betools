@@ -262,6 +262,22 @@ test.describe('Rendered: live work', () => {
     expect(events(ctx).filter((e) => e.ev === 'hook').map((e) => e.event)).toEqual(['SessionStart', 'UserPromptSubmit', 'Stop'])
   })
 
+  test('a session whose turn ended but that waits for subagents shows it, and is not announced as done', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    const row = p.locator('.session').first()
+    await prompt(ctx, 'agents')
+    await expect(p.locator('.msg.assistant').last()).toContainText('Two subagents are checking in the background.')
+    await expect(row.locator('.status.subagents')).toHaveText('2 subagents running')
+    await expect(row.locator('.dot')).toHaveClass(/working/)
+    await expect(row.locator('.status.done')).toHaveCount(0)
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'subagents.png') })
+    await prompt(ctx, 'agents-done')
+    await expect(p.locator('.msg.assistant').last()).toContainText('The subagents finished.')
+    await expect(row.locator('.status.subagents')).toHaveCount(0)
+    await expect(row.locator('.dot')).not.toHaveClass(/working/)
+  })
+
   test('Esc interrupts Claude from Rendered', async () => {
     ctx = await launch()
     await prompt(ctx, 'work')
@@ -2202,6 +2218,8 @@ test.describe('Markdown viewer: editing', () => {
     await p.keyboard.type(' Listo')
     await expect(p.locator('.doc-state')).toHaveText('Unsaved changes')
     // E2E_SHOTS=<dir> guarda una captura para revisar el aspecto a ojo.
+    // Editing doesn't frame the document: the caret is the focus.
+    await expect(rich(p)).toHaveCSS('outline-style', 'none')
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'doc-visual.png') })
     await p.keyboard.press('Control+s')
     await expect.poll(() => readFileSync(file, 'utf8')).toBe(STYLED.replace('Fin.\n', 'Fin. Listo\n'))

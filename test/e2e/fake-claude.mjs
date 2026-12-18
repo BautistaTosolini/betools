@@ -299,11 +299,13 @@ function interactive() {
   }
 
   // ---- turnos ----
+  // Subagentes de fondo que siguen corriendo después del turno (los informa el hook Stop).
+  let background = []
   function endTurn() {
     mode = { kind: 'prompt' }
     busy = false
     write({ type: 'system', subtype: 'turn_duration', durationMs: 3200, isMeta: true })
-    hook('Stop')
+    hook('Stop', JSON.stringify({ hook_event_name: 'Stop', background_tasks: background }))
     render()
   }
 
@@ -321,6 +323,21 @@ function interactive() {
       return work()
     }
     if (cmd === 'work') return work()
+    // Dos subagentes de fondo: arrancan y el turno termina mientras siguen corriendo.
+    if (cmd === 'agents') {
+      background = [1, 2].map((i) => ({ id: `agent-${i}`, type: 'subagent', status: 'running', description: `Background check ${i}`, agent_type: 'general-purpose' }))
+      for (const a of background) hook('SubagentStart', JSON.stringify({ hook_event_name: 'SubagentStart', agent_id: a.id, agent_type: a.agent_type }))
+      assistant([{ type: 'text', text: 'Two subagents are checking in the background.' }])
+      history.push('● Two subagents are checking in the background.')
+      return endTurn()
+    }
+    if (cmd === 'agents-done') {
+      for (const a of background) hook('SubagentStop', JSON.stringify({ hook_event_name: 'SubagentStop', agent_id: a.id, agent_type: a.agent_type }))
+      background = []
+      assistant([{ type: 'text', text: 'The subagents finished.' }])
+      history.push('● The subagents finished.')
+      return endTurn()
+    }
     if (cmd === 'stream') return stream()
     if (cmd === 'ask') {
       hook('Notification', JSON.stringify({ notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }))

@@ -20,7 +20,7 @@ const words = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8').split('\n'
 describe('buildSettings', () => {
   it('has the expected hooks', async () => {
     const s = settings()
-    expect(Object.keys(s.hooks).sort()).toEqual(['Notification', 'PostToolUse', 'SessionStart', 'Stop', 'UserPromptSubmit'])
+    expect(Object.keys(s.hooks).sort()).toEqual(['Notification', 'PostToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit'])
     for (const ev of Object.keys(s.hooks)) {
       expect(s.hooks[ev]).toHaveLength(1)
       expect(s.hooks[ev][0].hooks[0].type).toBe('command')
@@ -58,12 +58,27 @@ describe('hook commands executed with sh', () => {
     ['SessionStart', 'idle'],
     ['UserPromptSubmit', 'working'],
     ['PostToolUse', 'working'],
-    ['Stop', 'done']
+    ['SubagentStart', 'agent+'],
+    ['SubagentStop', 'agent-']
   ])('%s appends "%s"', (event, word) => {
     runHook(hookCmd(event), '{"hook_event_name":"x"}', env)
     expect(words(file)).toEqual([word])
     runHook(hookCmd(event), '', env)
     expect(words(file)).toEqual([word, word])
+  })
+
+  it('Stop appends "done" and how many subagents are still running in the background', () => {
+    runHook(hookCmd('Stop'), '{"hook_event_name":"Stop","background_tasks":[]}', env)
+    expect(words(file)).toEqual(['done', 'agents 0'])
+    const tasks = [
+      { id: 'a1', type: 'subagent', status: 'running', description: 'Review the module', agent_type: 'Explore' },
+      { id: 'b1', type: 'shell', status: 'running', command: 'npm test' },
+      { id: 'a2', type: 'subagent', status: 'running', description: 'Check the docs' }
+    ]
+    runHook(hookCmd('Stop'), JSON.stringify({ hook_event_name: 'Stop', background_tasks: tasks }, null, 2), env)
+    expect(words(file).slice(2)).toEqual(['done', 'agents 2'])
+    runHook(hookCmd('Stop'), '', env)
+    expect(words(file).slice(4)).toEqual(['done', 'agents 0'])
   })
 
   const notif = (message: string, extra: object = {}) => JSON.stringify({ hook_event_name: 'Notification', message, ...extra })
@@ -95,7 +110,7 @@ describe('hook commands executed with sh', () => {
     const f = join(tmp(), 'dir con espacios', 's.status')
     mkdirSync(join(f, '..'), { recursive: true })
     runHook(hookCmd('Stop'), '', { CLAWHIP_STATUS_FILE: f })
-    expect(words(f)).toEqual(['done'])
+    expect(words(f)).toEqual(['done', 'agents 0'])
   })
 })
 
@@ -240,6 +255,23 @@ describe('StatusTracker', () => {
     send(f, 'working', 'done')
     await vi.waitFor(() => expect(tr.get('a')).toBe('done'), WAIT)
     expect(calls.map((c) => c[1])).toEqual(['idle', 'working', 'done'])
+  })
+
+  it('counts the subagents that run, also after the turn ended, and the Stop count corrects it', async () => {
+    const seen: [string, number][] = []
+    const t2 = new StatusTracker(dir, () => {}, (id, n) => seen.push([id, n]))
+    const f = t2.start('b')
+    await settle()
+    send(f, 'working', 'agent+', 'agent+')
+    await vi.waitFor(() => expect(t2.agents('b')).toBe(2), WAIT)
+    send(f, 'done', 'agents 1')
+    await vi.waitFor(() => expect(t2.agents('b')).toBe(1), WAIT)
+    expect(t2.get('b')).toBe('done')
+    send(f, 'agent-', 'agent-')
+    await vi.waitFor(() => expect(t2.agents('b')).toBe(0), WAIT)
+    expect(seen).toEqual([['b', 1], ['b', 2], ['b', 1], ['b', 0]])
+    t2.exited('b')
+    t2.forget('b')
   })
 
   it('idle_prompt resets working and waiting to idle only', async () => {

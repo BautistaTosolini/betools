@@ -101,6 +101,7 @@ export function createWsApi() {
     onData: (cb: Listener) => on('pty:data', cb),
     onExit: (cb: Listener) => on('pty:exit', cb),
     onStatus: (cb: Listener) => on('session:status', cb),
+    onAgents: (cb: Listener) => on('session:agents', cb),
     onReset: (cb: Listener) => on('pty:reset', cb),
     onSessionsChanged: (cb: Listener) => on('sessions:changed', cb),
     onConnection: (cb: Listener) => on('ws:status', cb),

@@ -11,7 +11,7 @@ const api = {
   // Al cambiar variables, el proceso principal reinicia las sesiones afectadas (ver envChanged).
   autoRestart: true,
   listSessions: (): Promise<
-    StoreState & { status: Record<string, SessionStatus>; titles: Record<string, string | null> }
+    StoreState & { status: Record<string, SessionStatus>; agents?: Record<string, number>; titles: Record<string, string | null> }
   > => ipcRenderer.invoke('sessions:list'),
   createSession: (cwd: string, name: string, title?: string): Promise<Session> =>
     ipcRenderer.invoke('sessions:create', cwd, name, title),
@@ -56,6 +56,8 @@ const api = {
   onData: (cb: (id: string, data: string) => void) => on('pty:data', cb),
   onExit: (cb: (id: string, code: number) => void) => on('pty:exit', cb),
   onStatus: (cb: (id: string, status: SessionStatus) => void) => on('session:status', cb),
+  // Subagentes que siguen corriendo en la sesión.
+  onAgents: (cb: (id: string, count: number) => void) => on('session:agents', cb),
 
   listArtifacts: (id: string): Promise<Artifact[]> => ipcRenderer.invoke('artifacts:list', id),
   openArtifact: (path: string): Promise<void> => ipcRenderer.invoke('artifacts:open', path),
