@@ -401,6 +401,12 @@ describe('tool use / result', () => {
     const p = parse(tu('t1', 'Bash', { command: 'x' }), tr('t1', 'raw', { toolUseResult: { stdout: '  ', stderr: 'solo err' } }))
     expect(p.items[0].tool!.result).toBe('solo err')
   })
+  it('a command sent to the background (empty stdout) keeps its result text, which says where its output goes', () => {
+    const text = 'Command running in background with ID: bnhn6cocu. Output is being written to: /tmp/tasks/bnhn6cocu.output. You will be notified when it completes.'
+    const p = parse(tu('t1', 'Bash', { command: 'x', run_in_background: true }), tr('t1', text, { toolUseResult: { stdout: '', stderr: '', interrupted: false, isImage: false, backgroundTaskId: 'bnhn6cocu' } }))
+    expect(p.items[0].tool?.result).toBe(text)
+  })
+
 
   it('toolUseResult without stdout falls back to content', () => {
     const p = parse(tu('t1', 'Read', { file_path: '/a' }), tr('t1', 'raw', { toolUseResult: { file: {} } }))

@@ -203,10 +203,9 @@ export class TranscriptParser {
           : ''
     // Bash trae stdout y stderr por separado en toolUseResult; si no, el contenido del resultado.
     const tur = d.toolUseResult
-    const text =
-      tur && typeof tur === 'object' && typeof tur.stdout === 'string'
-        ? [tur.stdout, tur.stderr].filter((x: string) => x && x.trim()).join('\n')
-        : raw
+    // A command sent to the background has an empty stdout: its result is the content, which says where its output goes.
+    const out = tur && typeof tur === 'object' && typeof tur.stdout === 'string' ? [tur.stdout, tur.stderr].filter((x: string) => x && x.trim()).join('\n') : ''
+    const text = out || raw
     this.items[i] = { ...item, tool: { ...item.tool, result: clip(stripTags(text), RESULT_MAX), error: !!c.is_error, done: true } }
     this.touch(i)
   }

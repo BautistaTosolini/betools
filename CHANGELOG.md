@@ -8,6 +8,13 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-18
+
+### Fixed
+
+- Monitors: commands Claude Code runs in the background did not show up by themselves (their empty output hid where
+  their output goes), and background subagents never showed as finished.
+
 ## [0.30.0] - 2026-12-18
 
 ### Added
@@ -710,7 +717,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.30.1...HEAD
+[0.30.1]: https://github.com/BautistaTosolini/betools/compare/v0.30.0...v0.30.1
 [0.30.0]: https://github.com/BautistaTosolini/betools/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/BautistaTosolini/betools/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/BautistaTosolini/betools/compare/v0.27.0...v0.28.0

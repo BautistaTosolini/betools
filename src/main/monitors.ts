@@ -34,7 +34,8 @@ export function parseMonitors(text: string): Monitor[] {
 // tool that starts one says where its output goes, and a <task-notification> says when it ended. Each becomes a
 // monitor that follows that file. Finished ones stay a while; old ones in the conversation do not come back.
 const OUTPUT_RE = /(?:Output is being written to|output[_ ]?file)["']?\s*[:=]\s*["']?(\/[^\s"'<>]+)/i
-const ID_RE = /(?:with ID|task[_ -]?id|agent[_ ]?id)["']?\s*[:=]?\s*["']?([A-Za-z0-9_-]{4,})/i
+// The id comes after a colon or an equals sign: "agentId below" in a sentence is not one.
+const ID_RE = /(?:with ID|task[_ -]?id|agent[_ ]?id)["']?\s*[:=]\s*["']?([A-Za-z0-9_-]{4,})/i
 export const FINISHED_FOR_MS = 30 * 60_000
 // A task with no end in the conversation counts as running only while its output changed this recently: a session
 // closed in the middle leaves tasks that never got their notification.

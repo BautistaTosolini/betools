@@ -362,10 +362,11 @@ function interactive() {
       const toolId = 'toolu_' + randomUUID().replace(/-/g, '')
       if (kind === 'bg') {
         assistant([{ type: 'tool_use', id: toolId, name: 'Bash', input: { command: `./long-job.sh ${id}`, description: desc, run_in_background: true } }])
-        user([{ type: 'tool_result', tool_use_id: toolId, content: `Command running in background with ID: ${id}. Output is being written to: ${file}. You will be notified when it completes.` }])
+        // Like Claude Code: the result text says where the output goes, and toolUseResult has an empty stdout.
+        user([{ type: 'tool_result', tool_use_id: toolId, content: `Command running in background with ID: ${id}. Output is being written to: ${file}. You will be notified when it completes.` }], { toolUseResult: { stdout: '', stderr: '', interrupted: false, isImage: false, backgroundTaskId: id } })
       } else {
         assistant([{ type: 'tool_use', id: toolId, name: 'Agent', input: { description: desc, prompt: 'Check it', subagent_type: 'general-purpose', run_in_background: true } }])
-        user([{ type: 'tool_result', tool_use_id: toolId, content: [{ type: 'text', text: `Async agent launched successfully.\nagentId: ${id}\noutput_file: ${file}` }] }])
+        user([{ type: 'tool_result', tool_use_id: toolId, content: [{ type: 'text', text: `Async agent launched successfully. (This tool result is internal metadata, including the agentId below.)\nagentId: ${id} (internal ID)\nThe agent is working in the background.\noutput_file: ${file}\nDo NOT read this file.` }] }], { toolUseResult: { status: 'async_launched', agentId: id, description: desc, outputFile: file } })
       }
       assistant([{ type: 'text', text: `Started ${id} in the background.` }])
       history.push(`● Started ${id} in the background.`)

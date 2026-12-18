@@ -67,7 +67,8 @@ describe('backgroundTasks (automatic monitors)', () => {
   })
 
   it('finds background subagents and other tools by their output file and id, in text or JSON', () => {
-    const agent = tool('Agent', '{\n  "description": "Review the module",\n  "prompt": "…"\n}', 'Async agent launched successfully.\nagentId: a1b2c3d4 (use it to check on it)\noutput_file: /tmp/tasks/a1b2c3d4.output')
+    // As Claude Code writes it: "agentId" shows up in a sentence before the real one.
+    const agent = tool('Agent', '{\n  "description": "Review the module",\n  "prompt": "…"\n}', 'Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: a1b2c3d4 (internal ID - do not mention to user.)\nThe agent is working in the background.\noutput_file: /tmp/tasks/a1b2c3d4.output\nDo NOT Read or tail this file via the shell tool.')
     const json = tool('Monitor', '{"command": "tail -f app.log"}', '{"task_id": "mon-77aa", "output_file": "/tmp/tasks/mon-77aa.output"}')
     const got = backgroundTasks([agent, json], NOW, files())
     expect(got.map((m) => [m.name, m.auto?.taskId, m.command])).toEqual([
