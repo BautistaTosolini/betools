@@ -289,14 +289,88 @@ test.describe('Rendered: live work', () => {
     const tab = p.locator('.tabbar .tab', { hasText: 'Monitors' })
     await expect(tab).toContainText('1', { timeout: 5000 })
     await tab.click()
-    await expect(p.locator('.monitors-bar .seg button.on')).toHaveText('progress')
-    await expect(p.locator('.monitors-cmd')).toContainText('echo tick-$i')
+    const on = p.locator('.monitors-bar .line-tabs button.on')
+    await expect(on).toHaveText('progress')
+    await expect(on).toHaveAttribute('title', /echo tick-\$i/)
     await expect(p.locator('.monitors .terminal-wrap:visible .xterm-rows')).toContainText('monitor-finished', { timeout: 15_000 })
     await expect(p.locator('.monitors .exit-banner')).toContainText('The monitor ended (code 0)')
+    // Its tab says it finished.
+    await expect(on.locator('.mon-dot')).toHaveClass(/done/)
+    await expect(p.locator('.mon-state')).toHaveText('Finished')
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'monitors.png') })
     await p.locator('.monitors-bar button', { hasText: 'Remove' }).click()
     await expect(tab).toHaveCount(0)
     await expect(p.locator('.tabbar .tab.on')).toHaveText('Rendered')
+  })
+
+  test('a background command of Claude shows up in Monitors by itself, follows its output, and says when it finished', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    const tab = p.locator('.tabbar .tab', { hasText: 'Monitors' })
+    await expect(tab).toHaveCount(0)
+    await prompt(ctx, 'bg build01 Build the app')
+    await expect(tab).toContainText('1', { timeout: 8000 })
+    await tab.click()
+    const on = p.locator('.monitors-bar .line-tabs button.on')
+    await expect(on).toHaveText('Build the app')
+    await expect(on).toHaveAttribute('title', /Background task of Claude Code/)
+    await expect(on.locator('.mon-dot')).toHaveClass(/running/)
+    await expect(p.locator('.mon-state')).toHaveText('Running')
+    // The output grows while it runs, and the terminal follows it.
+    const term = p.locator('.monitors .terminal-wrap:visible .xterm-rows')
+    await expect(term).toContainText('build01 started', { timeout: 10_000 })
+    await expect(term).toContainText('build01 step 4', { timeout: 10_000 })
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'monitors-auto.png') })
+    await p.locator('.tabbar .tab', { hasText: /^Rendered$/ }).click()
+    await prompt(ctx, 'bgend build01 completed')
+    await tab.click()
+    await expect(p.locator('.mon-state')).toHaveText('Finished', { timeout: 8000 })
+    await expect(on.locator('.mon-dot')).toHaveClass(/done/)
+    await expect(term).toContainText('build01 completed', { timeout: 10_000 })
+  })
+
+  test('several background tasks at once, failed ones and subagents; Remove hides one for good, also after a restart', async () => {
+    ctx = await launch()
+    let p = ctx.page
+    const tab = () => p.locator('.tabbar .tab', { hasText: 'Monitors' })
+    const names = () => p.locator('.monitors-bar .line-tabs button')
+    await prompt(ctx, 'bg task0001 Run the tests')
+    await prompt(ctx, 'bgagent ag01 Review the module')
+    await prompt(ctx, 'bg task0002 Deploy to staging')
+    await expect(tab()).toContainText('3', { timeout: 8000 })
+    await tab().click()
+    await expect(names()).toHaveText(['Run the tests', 'Review the module', 'Deploy to staging'])
+    await p.locator('.tabbar .tab', { hasText: /^Rendered$/ }).click()
+    await prompt(ctx, 'bgend task0001 failed')
+    await tab().click()
+    await expect(names().filter({ hasText: 'Run the tests' }).locator('.mon-dot')).toHaveClass(/failed/, { timeout: 8000 })
+    await names().filter({ hasText: 'Review the module' }).click()
+    await expect(p.locator('.monitors .terminal-wrap:visible .xterm-rows')).toContainText('ag01 step', { timeout: 10_000 })
+    await p.locator('.monitors-bar button', { hasText: 'Remove' }).click()
+    await expect(names()).toHaveText(['Run the tests', 'Deploy to staging'])
+    // The removed one does not come back when the app reads the conversation again.
+    ctx = await restartApp(ctx)
+    p = ctx.page
+    await expect(tab()).toContainText('2', { timeout: 10_000 })
+    await tab().click()
+    await expect(names()).toHaveText(['Run the tests', 'Deploy to staging'])
+    await expect(names().filter({ hasText: 'Run the tests' }).locator('.mon-dot')).toHaveClass(/failed/)
+  })
+
+  test('a task that ended more than 30 minutes ago leaves; Claude\'s own monitors stay first', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    const tab = p.locator('.tabbar .tab', { hasText: 'Monitors' })
+    await prompt(ctx, 'monitor')
+    await prompt(ctx, 'bg oldjob01 Old job')
+    await expect(tab).toContainText('2', { timeout: 8000 })
+    await tab.click()
+    await expect(p.locator('.monitors-bar .line-tabs button')).toHaveText(['progress', 'Old job'])
+    await p.locator('.tabbar .tab', { hasText: /^Rendered$/ }).click()
+    await prompt(ctx, 'bgend oldjob01 completed 45')
+    await tab.click()
+    await expect(p.locator('.monitors-bar .line-tabs button')).toHaveText(['progress'], { timeout: 8000 })
+    await expect(tab).toContainText('1')
   })
 
   test('Esc interrupts Claude from Rendered', async () => {
@@ -651,6 +725,8 @@ test.describe('Images in Rendered', () => {
     // Elegir otra con el botón Image.
     await p.locator('.composer input[type=file]').setInputFiles({ name: 'diagram.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
     await expect(p.locator('.composer .thumb img')).toHaveCount(2)
+    // The preview really draws (a blob: URL the page policy must allow), it is not a broken image.
+    await expect.poll(() => p.locator('.composer .thumb img').first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true)
     // Se puede quitar una.
     await p.locator('.composer .thumb-remove').first().click()
     await expect(p.locator('.composer .thumb img')).toHaveCount(1)
@@ -924,7 +1000,7 @@ test.describe('Artifacts panel', () => {
       p = ctx.page
     }
     const row = p.locator('.artifact', { hasText: 'README.md' })
-    await expect(row.locator('.chg-pill')).toHaveText('Edited')
+    await expect(row.locator('.chg-pill')).toHaveAttribute('title', 'Edited')
     await expect(p.locator('.artifact-group-label').first()).toHaveText(/Today|Yesterday|Earlier/)
     const before = await row.boundingBox()
     await row.hover()
@@ -933,7 +1009,7 @@ test.describe('Artifacts panel', () => {
     expect(after!.height).toBe(before!.height)
     expect(after!.width).toBe(before!.width)
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'artifacts-hover.png') })
-    await p.locator('.artifacts .seg button', { hasText: 'All' }).click()
+    await p.locator('.artifacts .artifact-tabs button', { hasText: 'All' }).click()
     if (process.env.E2E_SHOTS) {
       await p.mouse.move(700, 600)
       await p.waitForTimeout(300)
@@ -1205,7 +1281,7 @@ test.describe('Keyboard and narrow columns', () => {
     expect(await p.locator('.file-row').count()).toBe(before)
   })
 
-  test('the message box and the usage bar fit in a narrow column', async () => {
+  test('the message box and the status bar fit in a narrow window', async () => {
     ctx = await launch()
     const p = ctx.page
     for (const width of [1500, 1000, 800]) {
@@ -1215,8 +1291,9 @@ test.describe('Keyboard and narrow columns', () => {
         const box = (q: string) => document.querySelector(q)!.getBoundingClientRect()
         const c = box('.composer')
         const send = box('.composer-actions .primary')
-        const parts = [...document.querySelectorAll('.usage-bar > *')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0)
-        return { sendIn: send.right <= c.right && send.left >= c.left, actions: box('.composer-actions').height, overlap: parts.some((b, i) => i > 0 && b.left < parts[i - 1].right), cut: parts.some((b) => b.right > c.right + 3) }
+        const bar = box('.statusbar')
+        const parts = [...document.querySelectorAll('.statusbar > *')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0)
+        return { sendIn: send.right <= c.right && send.left >= c.left, actions: box('.composer-actions').height, overlap: parts.some((b, i) => i > 0 && b.left < parts[i - 1].right), cut: parts.some((b) => b.right > bar.right + 1) }
       })
       expect(r, `${width}px`).toMatchObject({ sendIn: true, overlap: false, cut: false })
       // In the narrowest one the buttons take two lines.
@@ -1844,31 +1921,33 @@ test.describe('Theme', () => {
     expect(await p.locator('.activity-dot').evaluate((el) => getComputedStyle(el).animationName)).not.toBe('none')
   })
 
-  test('Settings turn parts of the usage bar off, hide it when all are off, and remember it', async () => {
+  test('Settings turn parts of the usage in the status bar off, and remember it; the bar itself stays', async () => {
     ctx = await launch()
     let p = ctx.page
-    const bar = () => p.locator('.usage-footer')
-    await expect(bar().locator('.usage-today')).toBeVisible()
-    await expect(bar().locator('.meter-label', { hasText: '5h' })).toBeVisible()
+    const bar = () => p.locator('.statusbar')
+    await expect(bar().locator('.sb-work')).toHaveText('0 working')
+    await expect(bar().locator('.sb-today')).toBeVisible()
+    await expect(bar().locator('.sb-label', { hasText: '5h' })).toBeVisible()
     await p.getByTestId('open-settings').click()
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'settings-dialog.png') })
     await p.getByTestId('setting-usageToday').uncheck()
-    await expect(bar().locator('.usage-today')).toHaveCount(0)
-    await expect(bar().locator('.meter-label', { hasText: '5h' })).toBeVisible()
+    await expect(bar().locator('.sb-today')).toHaveCount(0)
+    await expect(bar().locator('.sb-label', { hasText: '5h' })).toBeVisible()
     await p.getByTestId('setting-usageLimits').uncheck()
     await p.getByTestId('setting-usageSession').uncheck()
-    await expect(bar()).toHaveCount(0)
+    await expect(bar().locator('.sb-meter')).toHaveCount(0)
+    await expect(bar().locator('.sb-work')).toBeVisible()
     await expect.poll(() => JSON.parse(readFileSync(userData(ctx), 'utf8')).usageToday).toBe(false)
     await p.getByTestId('setting-usageLimits').check()
-    await expect(bar().locator('.meter-label', { hasText: '5h' })).toBeVisible()
+    await expect(bar().locator('.sb-label', { hasText: '5h' })).toBeVisible()
     await p.locator('.settings-dialog button', { hasText: 'Done' }).click()
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'settings-limits-only.png') })
     await expect(p.locator('.settings-dialog')).toHaveCount(0)
     ctx = await restartApp(ctx)
     p = ctx.page
-    await expect(bar().locator('.meter-label', { hasText: '5h' })).toBeVisible()
-    await expect(bar().locator('.usage-today')).toHaveCount(0)
-    await expect(bar().locator('.usage-model')).toHaveCount(0)
+    await expect(bar().locator('.sb-label', { hasText: '5h' })).toBeVisible()
+    await expect(bar().locator('.sb-today')).toHaveCount(0)
+    await expect(bar().locator('.sb-label', { hasText: 'Context' })).toHaveCount(0)
   })
 })
 

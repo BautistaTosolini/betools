@@ -42,10 +42,13 @@ Each session has three tabs:
 - **Rendered**: the formatted conversation, with text, reasoning, tools and their results, code blocks and the local images Claude puts in its replies (`![](path)`; click to see them large). You write, attach and answer from here.
 - **Terminal**: a shell in the session folder, with the session variables.
 - **CLI**: the Claude Code TUI as is, for anything else.
+- **Monitors** (only while there are some): live progress commands Claude registered for the session (a build or progress script, a watch, a `tail -f`). Each runs in its own terminal in the session folder, and its tab shows with a dot whether it still runs, finished or failed. Claude is told to register them in `$BETOOLS_MONITORS` instead of asking you to open a terminal. Claude Code's own background tasks (a command run in the background, a background subagent) show up there by themselves too, following their output until they end; finished ones leave after 30 minutes, and one you remove does not come back.
 
 **Variables** (the session variables) and **Commands** (saved commands) sit in the footer of the message box in Rendered, left of Image and Send, and as two icon-only buttons at the end of the tab bar in every other tab. The look can be switched in **Settings** (header button or the gear in the sessions panel) between **Industrial dark** (default) and **Industrial light**.
 
-Under the message box, a usage bar shows the model, context usage, the plan's 5-hour and weekly limits, and today's tokens; each part can be turned off in Settings.
+A session whose turn ended but that still waits for background subagents shows "N subagents running" in the list and counts as working, and it is not announced as done until they finish.
+
+A status bar along the bottom of the window shows how many sessions are working, the zoom, the selected session's context usage, the plan's 5-hour and weekly limits, and today's tokens; each usage part can be turned off in Settings.
 
 If you are not signed in to Claude, betools asks you to sign in before opening, and no session starts until then.
 

@@ -7,7 +7,7 @@ import { AUTH_VARS, ClaudeAuth } from './auth'
 import { choosePasswordStore, currentDesktop, readKeyring } from './keyring'
 import { PtyManager } from './pty-manager'
 import { SHELL_PREFIX, ShellManager } from './shell-manager'
-import { MONITOR_PREFIX, MonitorStore, monitorKey, parseMonitorKey } from './monitors'
+import { MONITOR_PREFIX, MonitorStore, backgroundTasks, monitorKey, parseMonitorKey } from './monitors'
 import { SessionStore } from './session-store'
 import { TranscriptWatcher } from './transcript-watcher'
 import { openArtifact, revealArtifact } from './artifact-opener'
@@ -931,7 +931,12 @@ app.whenReady().then(() => {
     // No "done" notice while subagents still run: the session is not free yet.
     if (next === 'waiting' || (next === 'done' && status.agents(id) === 0)) notify(id, next)
   }, (id, n) => send('session:agents', id, n))
-  monitors = new MonitorStore(join(app.getPath('userData'), 'monitors'), (id, list) => send('monitors:changed', id, list))
+  monitors = new MonitorStore(join(app.getPath('userData'), 'monitors'), (id, list) => {
+    send('monitors:changed', id, list)
+    // A monitor that left the list (removed, or a task finished long ago) stops.
+    const keep = new Set(list.map((m) => monitorKey(id, m.name)))
+    for (const k of shells.keys(monitorKey(id, ''))) if (!keep.has(k)) shells.kill(k)
+  })
   ptys = new PtyManager({
     monitorsFile: (id) => monitors.watch(id),
     onSpawn: (id) => {
@@ -967,6 +972,7 @@ app.whenReady().then(() => {
     (id) => send('session:meta', id, metaOf(id)),
     (id, start, items) => {
       send('conversation:changed', id, start, items)
+      monitors.setAuto(id, backgroundTasks(watcher.conversation(id)))
       // Solo interrupciones recientes: al cargar el transcript entero aparecen también las viejas.
       if (start > 0 && items.some((it) => it.kind === 'summary' && it.text === INTERRUPTED && Date.now() - Date.parse(it.at ?? '') < 60_000))
         status.interrupted(id)
@@ -978,6 +984,10 @@ app.whenReady().then(() => {
     syncResumeTitle(id)
   })
   for (const s of store.get().sessions) watchSession(s)
+  // Finished background tasks leave the Monitors tab after a while, even if nothing else happens.
+  setInterval(() => {
+    for (const s of store.get().sessions) monitors.setAuto(s.id, backgroundTasks(watcher.conversation(s.id)))
+  }, 60_000).unref()
 
   let started = false
   auth = new ClaudeAuth({

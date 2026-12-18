@@ -112,6 +112,11 @@ export class ShellManager {
     entry.proc.kill()
   }
 
+  // Keys running or starting that begin with a prefix.
+  keys(prefix: string): string[] {
+    return [...new Set([...this.entries.keys(), ...this.starting.keys()])].filter((k) => k.startsWith(prefix))
+  }
+
   killAll(): void {
     for (const k of [...this.entries.keys()]) this.kill(k)
   }

@@ -1321,7 +1321,8 @@ export function ConversationView({
               <Markdown text={b.item.text} />
             </details>
           ) : b.item.kind === 'notice' ? (
-            <div key={b.key} className={`msg notice ${b.item.level ?? 'info'}`}>
+            // A finished background task without a summary is only there for the Monitors tab.
+            !b.item.text ? null : <div key={b.key} className={`msg notice ${b.item.level ?? 'info'}`}>
               <span className="notice-icon">{NOTICE_ICON[b.item.level ?? 'info']}</span>
               <span>{b.item.text}</span>
             </div>

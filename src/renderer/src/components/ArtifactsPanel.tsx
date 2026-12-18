@@ -50,6 +50,16 @@ function artifactTag(a: Artifact): { kind: 'created' | 'modified' | 'deleted' | 
   return { kind: 'cmd', label: 'Cmd' }
 }
 
+// A file's type as a small tile: its extension on a tint of its color.
+function TypeTile({ ext }: { ext: string }) {
+  const color = BADGE_COLORS[ext.toLowerCase()] ?? '#8a8a94'
+  return (
+    <span className="type-tile" style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 30%, transparent)` }}>
+      {ext.slice(0, 4)}
+    </span>
+  )
+}
+
 export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Props) {
   const [artifacts, setArtifacts] = useState<Artifact[]>([])
   const [onlyDocs, setOnlyDocs] = useState(true)
@@ -118,15 +128,15 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
         <button className="icon-btn" title="Collapse panel" onClick={onCollapse}>
           <Icon name="right" />
         </button>
-        <div className="seg">
-          <button className={onlyDocs ? 'on' : ''} onClick={() => setOnlyDocs(true)}>
-            Documents {artifacts.filter((a) => a.isDocument).length}
-          </button>
-          <button className={!onlyDocs ? 'on' : ''} onClick={() => setOnlyDocs(false)}>
-            All {artifacts.length}
-          </button>
-        </div>
       </header>
+      <div className="line-tabs artifact-tabs" role="tablist" aria-label="Which files">
+        <button role="tab" aria-selected={onlyDocs} className={onlyDocs ? 'on' : ''} onClick={() => setOnlyDocs(true)}>
+          Documents <span className="n">{artifacts.filter((a) => a.isDocument).length}</span>
+        </button>
+        <button role="tab" aria-selected={!onlyDocs} className={!onlyDocs ? 'on' : ''} onClick={() => setOnlyDocs(false)}>
+          All <span className="n">{artifacts.length}</span>
+        </button>
+      </div>
       <ul className="artifact-list">
         {groups.map((g) => (
           <li key={g.label} className="artifact-group">
@@ -134,7 +144,6 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
             <ul>
               {g.items.map((a) => {
                 const ext = a.ext.replace('.', '') || '—'
-                const color = BADGE_COLORS[ext.toLowerCase()] ?? '#8a8a94'
                 const tag = artifactTag(a)
                 return (
                   <li
@@ -143,17 +152,12 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
                     onClick={() => a.exists && open(a)}
                     title={`${a.path}\n${a.sources.join(' + ')}${a.sources.includes('Bash') ? ' (detected in a command)' : ''}${a.exists ? '' : '\nThe file no longer exists'}`}
                   >
-                    <span className="badge" style={{ color, background: `color-mix(in srgb, ${color} 16%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 35%, transparent)` }}>
-                      {ext.slice(0, 4)}
-                    </span>
-                    <div className="artifact-text">
-                      <span className="artifact-name">{a.name}</span>
-                      <span className="artifact-meta">
-                        {[session && displayDir(a.path, session.cwd), ago(a.lastAt)].filter((x) => x && x !== '.').join(' · ')}
-                      </span>
-                    </div>
-                    <span className={`chg-pill k-${tag.kind}`}>{tag.label}</span>
-                    {/* Acciones encima de la fila (sin mover nada): antes aparecían ocupando lugar y la fila crecía. */}
+                    <TypeTile ext={ext} />
+                    <span className="artifact-name art-name">{a.name}</span>
+                    {session && displayDir(a.path, session.cwd) !== '.' && <span className="art-dir">{displayDir(a.path, session.cwd)}</span>}
+                    <span className="art-time">{ago(a.lastAt)}</span>
+                    <span className={`art-dot chg-pill k-${tag.kind}`} title={tag.label} aria-label={tag.label} />
+                        {/* Actions over the row (nothing moves): they used to take room and the row grew. */}
                     <div className="artifact-actions">
                       <button
                         className="icon-btn"

@@ -8,6 +8,31 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-18
+
+### Added
+
+- Monitors tab: Claude registers live progress commands (a build or progress script, a watch, a `tail -f`) in
+  `$BETOOLS_MONITORS` and betools runs each one in its own terminal in the session folder, instead of asking you to
+  open a terminal. Each tab shows with a dot whether its command still runs, finished or failed.
+- Claude Code's own background tasks (a command run in the background, a background subagent) show up in the Monitors
+  tab by themselves, following their output, and say when they finished or failed. Finished ones leave after 30
+  minutes; one you remove stays hidden.
+- Subagents: a session whose turn ended but that still waits for background subagents shows "N subagents running" and
+  counts as working, and "done" is not announced until they finish.
+
+### Changed
+
+- A status bar along the bottom of the window: how many sessions are working, the zoom, the context of the selected
+  session, the plan limits with their reset times, and today's tokens. It replaces the usage bar under the message box.
+- Artifacts: one clean row per file, with its type, its folder, when it changed and what Claude did as a colored dot.
+  Documents and All are now underlined tabs.
+
+### Fixed
+
+- Images attached to the message box showed as broken thumbnails: the page did not allow their preview.
+- Editing a document in Visual no longer draws a blue focus frame around the whole document.
+
 ## [0.29.0] - 2026-12-16
 
 ### Added
@@ -685,7 +710,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/BautistaTosolini/betools/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/BautistaTosolini/betools/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/BautistaTosolini/betools/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/BautistaTosolini/betools/compare/v0.26.0...v0.27.0

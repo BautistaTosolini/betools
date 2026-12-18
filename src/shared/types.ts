@@ -164,6 +164,8 @@ export interface ConversationItem {
   level?: 'info' | 'warn' | 'error' | 'done'
   // user: imágenes adjuntas, como data URL
   images?: string[]
+  // notice of a finished background task: its id, its state (completed, failed, killed…) and its output file.
+  task?: { id: string; status: string; output?: string }
 }
 
 // Llamada a una herramienta con su resultado (el ítem se actualiza cuando llega el resultado).
@@ -274,4 +276,7 @@ export interface FileChange {
 export interface Monitor {
   name: string
   command: string
+  // Found by betools in the conversation (a background task of Claude Code), not registered by Claude: it follows the
+  // task's output file, and its state comes from the conversation.
+  auto?: { taskId: string; state: 'running' | 'done' | 'failed' }
 }

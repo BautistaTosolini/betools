@@ -141,6 +141,19 @@ describe('user messages', () => {
     expect(p.items).toEqual([{ kind: 'notice', level: 'done', text: 'Build ok', at: TS }])
   })
 
+  it('task-notification keeps the id, state and output file of the task, for the Monitors tab', () => {
+    const n = (body: string) => user(`<task-notification>\n${body}\n</task-notification>`)
+    const p = parse(
+      n('<task-id>b7czobdwx</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<output-file>/tmp/tasks/b7czobdwx.output</output-file>\n<status>completed</status>\n<summary>Background command "Run tests" completed (exit code 0)</summary>'),
+      n('<task-id>a1b2c3d4</task-id>\n<status>failed</status>')
+    )
+    expect(p.items).toEqual([
+      { kind: 'notice', level: 'done', text: 'Background command "Run tests" completed (exit code 0)', at: TS, task: { id: 'b7czobdwx', status: 'completed', output: '/tmp/tasks/b7czobdwx.output' } },
+      // No summary: it is kept for its task but has no text to show.
+      { kind: 'notice', level: 'error', text: '', at: TS, task: { id: 'a1b2c3d4', status: 'failed' } }
+    ])
+  })
+
   it.each(['failed', 'error', 'killed', 'stopped'])('task-notification with status %s is an error', (status) => {
     const p = parse(user(`<task-notification><status>${status}</status><summary>Algo</summary></task-notification>`))
     expect(p.items[0]).toMatchObject({ kind: 'notice', level: 'error', text: 'Algo' })

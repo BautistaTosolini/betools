@@ -11,7 +11,7 @@ import { Kebab, type KebabItem } from './components/Kebab'
 import { SessionTools } from './components/SessionTools'
 import { Rail } from './components/Rail'
 import { GitPanel } from './components/GitPanel'
-import { UsageBar } from './components/UsageBar'
+import { StatusBar } from './components/StatusBar'
 import { SettingsDialog } from './components/SettingsDialog'
 import { useSettings } from './settings'
 import { ConversationView } from './components/ConversationView'
@@ -772,14 +772,6 @@ export function App() {
             )}
           </div>
           {/* Uso de Claude al pie de la columna de la sesión, debajo de la caja de mensaje. */}
-          {settings && (settings.usageSession || settings.usageLimits || settings.usageToday) && (
-            <footer className="usage-footer">
-              <UsageBar
-                sessionId={selectedId}
-                show={{ session: settings.usageSession, limits: settings.usageLimits, today: settings.usageToday }}
-              />
-            </footer>
-          )}
         </main>
         {rightOpen ? (
           <Resizer
@@ -832,6 +824,13 @@ export function App() {
           <Rail side="right" label={RIGHT_LABEL[rightTab]} onOpen={() => setRightOpen(true)} />
         )}
       </div>
+      {settings && (
+        <StatusBar
+          sessionId={selectedId}
+          working={Object.values(status).filter((x) => x === 'working').length}
+          show={{ session: settings.usageSession, limits: settings.usageLimits, today: settings.usageToday }}
+        />
+      )}
       {tabMenu && (() => {
         const list = docs[tabMenu.id] ?? []
         const cwd = sessions.find((x) => x.id === tabMenu.id)?.cwd ?? ''

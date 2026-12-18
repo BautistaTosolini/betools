@@ -152,14 +152,6 @@ input:focus, select:focus { outline: none; border-color: var(--link); box-shadow
 .placeholder { font-size: 13px; }
 
 /* Barra de consumo */
-.usage-bar { gap: 14px; font-size: 11.5px; }
-.usage-model { font-size: 11.5px; font-weight: 500; padding: 0 7px; line-height: 20px; border-color: var(--border); background: var(--card-2); }
-.meter { gap: 7px; }
-.meter-label { font-size: 10px; font-weight: 500; letter-spacing: 0.07em; color: var(--muted); }
-.meter-bar { width: 56px; height: 4px; border: none; background: var(--track); }
-.meter-pct { font-size: 11.5px; min-width: 28px; font-weight: 500; }
-.meter-sub { font-size: 10.5px; color: var(--faint); }
-.usage-today strong { font-weight: 600; }
 
 /* Artefactos */
 .artifacts .card-header { height: auto; padding: 10px 8px 10px 14px; row-gap: 8px; }
@@ -1037,14 +1029,6 @@ li:has(> .md-check), li:has(> p > .md-check) { list-style: none; margin-left: -1
 @container composer (max-width: 330px) { .composer-actions { flex-wrap: wrap; } }
 
 /* Usage bar: the less important goes first (reset times, then bars, then the model and today's tokens) */
-.usage-footer { container: usage / inline-size; }
-.usage-group, .usage-today { flex: none; }
-@container usage (max-width: 800px) { .meter-sub { display: none; } }
-@container usage (max-width: 640px) { .meter-bar { display: none; } }
-@container usage (max-width: 470px) { .usage-today { display: none; } }
-@container usage (max-width: 400px) { .usage-model { display: none; } }
-@container usage (max-width: 290px) { .usage-footer .usage-bar { justify-content: center; } .usage-group + .usage-group { display: none; } }
-@container usage (max-width: 180px) { .usage-bar { display: none; } }
 
 /* A place with nothing yet */
 .empty-state { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 8px; font-size: 12px; line-height: 1.5; color: var(--muted); cursor: default; }
@@ -1053,10 +1037,56 @@ li:has(> .md-check), li:has(> p > .md-check) { list-style: none; margin-left: -1
 .empty-state button { margin-top: 6px; }
 .empty-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
+/* Underlined tabs inside a panel (Monitors, Documents / All): the chosen one has a line under it. */
+.line-tabs { display: flex; align-self: stretch; gap: 2px; min-width: 0; }
+.line-tabs button { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 12px; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--muted); font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+.line-tabs button:hover { color: var(--text); }
+.line-tabs button.on { color: var(--text); border-bottom-color: var(--link); }
+.line-tabs .n { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+
 /* Monitors tab: a bar with each monitor, then its terminal below. */
 .monitors { position: absolute; inset: 0; display: flex; flex-direction: column; }
-.monitors-bar { flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--divider); }
-.monitors-bar .seg button { flex: none; height: 24px; line-height: 22px; padding: 0 10px; font-size: 12px; cursor: pointer; }
-.monitors-cmd { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.monitors-bar { flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px 0 8px; border-bottom: 1px solid var(--divider); }
+.mon-state { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.mon-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ok); }
+.mon-dot.running { background: var(--working); animation: pulse 1.1s ease-in-out infinite; }
+.mon-dot.failed { background: var(--danger, #ef6b62); }
 .monitors .terminal-wrap { position: relative; inset: auto; flex: 1; min-height: 0; }
 .tab-count { font-family: var(--mono); font-size: 10.5px; color: var(--muted); margin-left: 4px; }
+
+/* Status bar along the bottom of the window: sessions working, zoom and usage. */
+.statusbar { flex: none; display: flex; align-items: center; gap: 22px; height: 28px; padding: 0 16px; border-top: 1px solid var(--divider); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; container: status / inline-size; }
+.sb-fill { flex: 1; }
+.sb-work { display: flex; align-items: center; gap: 8px; }
+.sb-dot { width: 7px; height: 7px; background: var(--edge-hi, var(--border)); }
+.sb-work.on { color: var(--text); }
+.sb-work.on .sb-dot { background: var(--working); }
+.sb-meter { display: flex; align-items: center; gap: 7px; }
+.sb-bar { width: 44px; height: 3px; background: var(--edge-hi, var(--border)); overflow: hidden; }
+.sb-bar > span { display: block; height: 100%; background: var(--ok); }
+.sb-meter.warn .sb-bar > span { background: var(--working); }
+.sb-meter.crit .sb-bar > span { background: var(--danger, #ef6b62); }
+.sb-pct { color: var(--text); font-variant-numeric: tabular-nums; }
+.sb-sub { font-size: 11px; }
+.sb-today strong { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+@container status (max-width: 900px) { .sb-sub, .sb-zoom { display: none; } }
+@container status (max-width: 640px) { .sb-bar, .sb-today { display: none; } }
+
+/* Artifacts: one clean row per file, its type as a small tile, its folder dimmed, when, and what Claude did as a dot. */
+.artifact-list .artifact { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 8px; border-radius: 5px; cursor: pointer; position: relative; }
+.artifact-list .artifact:hover { background: var(--selected); }
+.type-tile { flex: none; width: 22px; height: 22px; display: grid; place-items: center; font-family: var(--mono); font-size: 8.5px; font-weight: 600; text-transform: uppercase; border-radius: 3px; }
+.art-name { flex: none; max-width: 55%; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.art-dir { flex: 1; min-width: 0; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.art-name + .art-time { margin-left: auto; }
+.art-time { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.art-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--muted); }
+.art-dot.k-created { background: var(--ok); }
+.art-dot.k-modified { background: var(--working); }
+.art-dot.k-deleted { background: var(--danger, #ef6b62); }
+.artifact.missing .art-name { text-decoration: line-through; color: var(--muted); }
+.artifact-tabs { flex: none; height: 34px; padding: 0 8px; border-bottom: 1px solid var(--divider); }
+/* Like the earlier usage bar: names in small gray capitals, reset times in faint mono. */
+.sb-label { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.sb-sub { font-family: var(--mono); font-size: 10.5px; color: var(--faint, var(--muted)); }
+.sb-pct, .sb-today strong { font-family: var(--mono); font-size: 11.5px; }

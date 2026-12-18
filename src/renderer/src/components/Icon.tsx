@@ -15,7 +15,8 @@ const PATHS = {
   settings: 'M2.5 5h5M11.5 5h2M2.5 11h2M8.5 11h5M9.5 3.2v3.6M6.5 9.2v3.6',
   edit: 'M3 13l.6-2.8L10.8 3l2.2 2.2-7.2 7.2z',
   external: 'M6.5 3.5h-3v9h9v-3M9.5 3H13v3.5M13 3L7.5 8.5',
-  copy: 'M6 6h7v7H6zM3 10V3h7'
+  copy: 'M6 6h7v7H6zM3 10V3h7',
+  folder: 'M2 4.5h4l1.5 1.5H14v6.5H2z'
 } as const
 export type IconName = keyof typeof PATHS
 

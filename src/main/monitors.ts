@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Monitor } from '../shared/types'
+import type { ConversationItem, Monitor } from '../shared/types'
 
 // A session's monitors: commands that show progress live (a progress script, a tail, a watch). Claude registers them
 // in the file $BETOOLS_MONITORS, one "name<TAB>command" line each, and betools runs them in the Monitors tab, in the
@@ -30,6 +30,65 @@ export function parseMonitors(text: string): Monitor[] {
   return [...out.values()]
 }
 
+// Background tasks of Claude Code (a command run in the background, a background subagent, a Monitor): the result of the
+// tool that starts one says where its output goes, and a <task-notification> says when it ended. Each becomes a
+// monitor that follows that file. Finished ones stay a while; old ones in the conversation do not come back.
+const OUTPUT_RE = /(?:Output is being written to|output[_ ]?file)["']?\s*[:=]\s*["']?(\/[^\s"'<>]+)/i
+const ID_RE = /(?:with ID|task[_ -]?id|agent[_ ]?id)["']?\s*[:=]?\s*["']?([A-Za-z0-9_-]{4,})/i
+export const FINISHED_FOR_MS = 30 * 60_000
+// A task with no end in the conversation counts as running only while its output changed this recently: a session
+// closed in the middle leaves tasks that never got their notification.
+export const STALE_AFTER_MS = 6 * 3600_000
+
+const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
+
+function taskName(tool: NonNullable<ConversationItem['tool']>): string {
+  const input = tool.input.trim()
+  try {
+    const j = JSON.parse(input)
+    const d = j?.description ?? j?.name ?? j?.command
+    if (typeof d === 'string' && d.trim()) return d.trim()
+  } catch {
+    // Bash: "# description\ncommand"
+  }
+  const first = input.split('\n')[0] ?? ''
+  return (first.startsWith('# ') ? first.slice(2) : first).trim() || tool.name
+}
+
+export function backgroundTasks(
+  items: ConversationItem[],
+  now = Date.now(),
+  mtime: (file: string) => number | null = (f) => {
+    try {
+      return statSync(f).mtimeMs
+    } catch {
+      return null
+    }
+  }
+): Monitor[] {
+  const ends = new Map<string, { status: string; at: number }>()
+  for (const it of items) if (it.kind === 'notice' && it.task) ends.set(it.task.id, { status: it.task.status, at: Date.parse(it.at) || now })
+  const out: Monitor[] = []
+  const names = new Set<string>()
+  for (const it of items) {
+    const t = it.tool
+    if (it.kind !== 'tool' || !t?.result) continue
+    const file = OUTPUT_RE.exec(t.result)?.[1]?.replace(/[.,;)]+$/, '')
+    const id = ID_RE.exec(t.result)?.[1]
+    if (!file || !id) continue
+    const end = ends.get(id)
+    const changed = mtime(file)
+    if (changed === null) continue
+    if (end ? now - end.at > FINISHED_FOR_MS : now - changed > STALE_AFTER_MS) continue
+    let name = taskName(t).slice(0, 60)
+    while (names.has(name)) name += ' ·'
+    names.add(name)
+    const state = !end ? 'running' : /fail|error|kill|stop/i.test(end.status) ? 'failed' : 'done'
+    out.push({ name, command: `tail -n +1 -F -- ${shellQuote(file)}`, auto: { taskId: id, state } })
+  }
+  return out
+}
+
 export const MONITORS_PROMPT =
   'betools (the app the user runs you in) shows live monitors in a "Monitors" tab of this session. When you make or find a ' +
   'command that shows progress live (a progress or build monitor script, a watch, a tail -f), do not ask the user to run it ' +
@@ -39,6 +98,9 @@ export const MONITORS_PROMPT =
 
 export class MonitorStore {
   private readonly watched = new Set<string>()
+  // Background tasks found in each session's conversation, and the ones the user removed (kept on disk).
+  private readonly auto = new Map<string, Monitor[]>()
+  private readonly dismissed = new Map<string, Set<string>>()
 
   constructor(
     private readonly dir: string,
@@ -51,12 +113,40 @@ export class MonitorStore {
     return join(this.dir, `${sessionId}.tsv`)
   }
 
-  list(sessionId: string): Monitor[] {
+  private registered(sessionId: string): Monitor[] {
     try {
       return parseMonitors(readFileSync(this.file(sessionId), 'utf8'))
     } catch {
       return []
     }
+  }
+
+  // What the tab shows: Claude's own monitors, then the background tasks found, minus the ones removed.
+  list(sessionId: string): Monitor[] {
+    const own = this.registered(sessionId)
+    const taken = new Set(own.map((m) => m.name))
+    const gone = this.gone(sessionId)
+    return [...own, ...(this.auto.get(sessionId) ?? []).filter((m) => !gone.has(m.auto!.taskId) && !taken.has(m.name))]
+  }
+
+  private gone(sessionId: string): Set<string> {
+    let g = this.dismissed.get(sessionId)
+    if (!g) {
+      try {
+        g = new Set(JSON.parse(readFileSync(join(this.dir, `${sessionId}.removed.json`), 'utf8')))
+      } catch {
+        g = new Set()
+      }
+      this.dismissed.set(sessionId, g)
+    }
+    return g
+  }
+
+  // The background tasks in the conversation changed: the tab is told only if what it shows changed.
+  setAuto(sessionId: string, tasks: Monitor[]): void {
+    const before = JSON.stringify(this.list(sessionId))
+    this.auto.set(sessionId, tasks)
+    if (JSON.stringify(this.list(sessionId)) !== before) this.onChange(sessionId, this.list(sessionId))
   }
 
   find(sessionId: string, name: string): Monitor | undefined {
@@ -75,12 +165,21 @@ export class MonitorStore {
   }
 
   remove(sessionId: string, name: string): void {
-    const keep = this.list(sessionId).filter((m) => m.name !== name)
-    writeFileSync(this.file(sessionId), keep.map((m) => `${m.name}\t${m.command}\n`).join(''))
-    this.onChange(sessionId, keep)
+    const found = this.list(sessionId).find((m) => m.name === name)
+    if (found?.auto) {
+      const g = this.gone(sessionId)
+      g.add(found.auto.taskId)
+      writeFileSync(join(this.dir, `${sessionId}.removed.json`), JSON.stringify([...g]))
+    } else {
+      const keep = this.registered(sessionId).filter((m) => m.name !== name)
+      writeFileSync(this.file(sessionId), keep.map((m) => `${m.name}\t${m.command}\n`).join(''))
+    }
+    this.onChange(sessionId, this.list(sessionId))
   }
 
   forget(sessionId: string): void {
     if (this.watched.delete(sessionId)) unwatchFile(this.file(sessionId))
+    this.auto.delete(sessionId)
+    this.dismissed.delete(sessionId)
   }
 }

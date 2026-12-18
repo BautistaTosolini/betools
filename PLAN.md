@@ -302,6 +302,25 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.30.0 — Monitors tab, subagents, status bar, Artifacts rows
+
+- `main/monitors.ts`: one `<session>.tsv` per session in userData/monitors, "name<TAB>command" lines (a repeated name
+  replaces the earlier one), watched with `watchFile`. Claude gets its path as `BETOOLS_MONITORS` and a paragraph in
+  `--append-system-prompt` (joined with the secrets one). Monitors are `mon:<session>:<name>` keys of `ShellManager`,
+  which runs `$SHELL -lc <command>` for them; the command is read again each time one starts.
+- Automatic monitors: `backgroundTasks(items)` finds tool results that name an output file and a task id ("Output is
+  being written to: …", `output_file`, `agentId`, `task_id`), and the `<task-notification>` notices (the parser now
+  keeps `task: { id, status, output }`) end them. Each is `tail -n +1 -F -- '<file>'`; shown while running (output
+  changed in the last 6 h) or for 30 min after its end. Removed ones go to `<session>.removed.json`. Recomputed on every
+  conversation change and each minute; a monitor that leaves the list has its shell killed.
+- `status-tracker.ts`: `SubagentStart`/`SubagentStop` hooks append `agent+`/`agent-`; `Stop` also appends
+  `agents <n>`, the subagent entries in its `background_tasks`, which corrects the count. The count goes out as
+  `session:agents`; the sidebar shows a session with subagents as working, and `notify` skips "done" while any run.
+- `StatusBar` (renamed from `UsageBar`) sits under the layout, full width; a container query drops reset times and
+  zoom, then bars and today's tokens, when it is narrow.
+- CSP `img-src` allows `blob:`: the message box previews attachments with object URLs.
+- The keyboard focus ring skips `[contenteditable]`: Tiptap gives the Visual editor a `tabindex`.
+
 ### v0.29.0 — Pull requests of every host in the Git tab
 
 - `main/pull-requests.ts`: `hostFor(web)` gives a reader per host (`byBranch`, `byNumber`); `undefined` means it could not

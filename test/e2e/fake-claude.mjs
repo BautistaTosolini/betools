@@ -301,6 +301,8 @@ function interactive() {
   // ---- turnos ----
   // Background subagents still running after the turn (the Stop hook reports them).
   let background = []
+  // Ids of the background tasks still writing their output.
+  const running = new Set()
   function endTurn() {
     mode = { kind: 'prompt' }
     busy = false
@@ -336,6 +338,47 @@ function interactive() {
       appendFileSync(process.env.BETOOLS_MONITORS, 'progress\tfor i in 1 2 3; do echo tick-$i; done; echo monitor-finished\n')
       assistant([{ type: 'text', text: 'The progress monitor is in the Monitors tab.' }])
       history.push('● The progress monitor is in the Monitors tab.')
+      return endTurn()
+    }
+    // A second monitor that keeps running.
+    if (cmd === 'monitor-watch') {
+      appendFileSync(process.env.BETOOLS_MONITORS, 'deploy watch\twhile :; do echo "rollout: 3/4 pods ready"; sleep 1; done\n')
+      assistant([{ type: 'text', text: 'Added a deploy watch.' }])
+      return endTurn()
+    }
+    // Background tasks as Claude Code leaves them in the transcript: the tool's result says where the output goes, the
+    // output grows while it runs, and a <task-notification> says how it ended.
+    //   bg <id> <description…>   starts one (Bash run_in_background) that writes "<id> step N" every 300 ms
+    //   bgagent <id> <description…>   the same, as a background subagent
+    //   bgend <id> <status> [minutes ago]   ends it with that status, its notification dated that long ago
+    const bg = /^(bg|bgagent) (\S+) (.+)$/.exec(cmd)
+    if (bg) {
+      const [, kind, id, desc] = bg
+      const file = join(homedir(), `${id}.output`)
+      appendFileSync(file, `${id} started\n`)
+      let n = 0
+      const timer = setInterval(() => (running.has(id) ? appendFileSync(file, `${id} step ${++n}\n`) : clearInterval(timer)), 300)
+      running.add(id)
+      const toolId = 'toolu_' + randomUUID().replace(/-/g, '')
+      if (kind === 'bg') {
+        assistant([{ type: 'tool_use', id: toolId, name: 'Bash', input: { command: `./long-job.sh ${id}`, description: desc, run_in_background: true } }])
+        user([{ type: 'tool_result', tool_use_id: toolId, content: `Command running in background with ID: ${id}. Output is being written to: ${file}. You will be notified when it completes.` }])
+      } else {
+        assistant([{ type: 'tool_use', id: toolId, name: 'Agent', input: { description: desc, prompt: 'Check it', subagent_type: 'general-purpose', run_in_background: true } }])
+        user([{ type: 'tool_result', tool_use_id: toolId, content: [{ type: 'text', text: `Async agent launched successfully.\nagentId: ${id}\noutput_file: ${file}` }] }])
+      }
+      assistant([{ type: 'text', text: `Started ${id} in the background.` }])
+      history.push(`● Started ${id} in the background.`)
+      return endTurn()
+    }
+    const bgEnd = /^bgend (\S+) (\S+)(?: (\d+))?$/.exec(cmd)
+    if (bgEnd) {
+      const [, id, status, ago] = bgEnd
+      running.delete(id)
+      appendFileSync(join(homedir(), `${id}.output`), `${id} ${status}\n`)
+      const when = new Date(Date.now() - Number(ago ?? 0) * 60_000).toISOString()
+      appendFileSync(transcript, JSON.stringify({ sessionId, cwd: process.cwd(), timestamp: when, type: 'user', message: { role: 'user', content: `<task-notification>\n<task-id>${id}</task-id>\n<output-file>${join(homedir(), id + '.output')}</output-file>\n<status>${status}</status>\n<summary>Background task ${id} ${status}</summary>\n</task-notification>` } }) + '\n')
+      assistant([{ type: 'text', text: `${id} ended: ${status}.` }])
       return endTurn()
     }
     if (cmd === 'agents-done') {

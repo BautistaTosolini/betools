@@ -294,7 +294,11 @@ export class TranscriptParser {
         if (t.startsWith('<task-notification>')) {
           const sum = /<summary>([\s\S]*?)<\/summary>/.exec(t)?.[1]?.trim()
           const status = /<status>([^<]*)<\/status>/.exec(t)?.[1]?.trim() ?? ''
-          if (sum) this.push_({ kind: 'notice', level: /fail|error|kill|stop/i.test(status) ? 'error' : 'done', text: sum, at })
+          const taskId = /<task-id>([^<]*)<\/task-id>/.exec(t)?.[1]?.trim()
+          const output = /<output-file>([^<]*)<\/output-file>/.exec(t)?.[1]?.trim()
+          const task = taskId ? { id: taskId, status, ...(output ? { output } : {}) } : undefined
+          if (sum || task)
+            this.push_({ kind: 'notice', level: /fail|error|kill|stop/i.test(status) ? 'error' : 'done', text: sum ?? '', at, ...(task ? { task } : {}) })
           continue
         }
         // Salidas de comandos locales, avisos internos y recordatorios del sistema: no son mensajes tuyos.
