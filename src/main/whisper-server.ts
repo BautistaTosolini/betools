@@ -30,6 +30,13 @@ export function multipart(fields: Record<string, string>, wav: Uint8Array): { bo
   return { body: Buffer.concat(parts), type: `multipart/form-data; boundary=${b}` }
 }
 
+export interface ServerResult {
+  text: string
+  // With language "auto": what was detected ("spanish") and how sure it is (0 to 1).
+  language?: string
+  probability?: number
+}
+
 export class WhisperServer {
   private child: ChildProcess | null = null
   private dir: string | null = null
@@ -90,19 +97,32 @@ export class WhisperServer {
   }
 
   // Loads the model ahead of the first pass (when recording starts), so the first words show up sooner.
+  // A first pass over half a second of silence too: on a GPU the first one also prepares its shaders, which took
+  // seconds off the first phrase.
   warm(model: string): void {
-    this.start(model)
-      .then(() => {
-        if (!this.idle) this.idle = setTimeout(() => this.stop(), IDLE_MS)
-      })
-      .catch(() => {})
+    if (this.ready && this.key.endsWith(`\n${model}`)) return
+    const silence = new Uint8Array(44 + 16000)
+    silence.set(Buffer.from('RIFF'), 0)
+    const v = new DataView(silence.buffer)
+    v.setUint32(4, 36 + 16000, true)
+    silence.set(Buffer.from('WAVEfmt '), 8)
+    v.setUint32(16, 16, true)
+    v.setUint16(20, 1, true)
+    v.setUint16(22, 1, true)
+    v.setUint32(24, 16000, true)
+    v.setUint32(28, 32000, true)
+    v.setUint16(32, 2, true)
+    v.setUint16(34, 16, true)
+    silence.set(Buffer.from('data'), 36)
+    v.setUint32(40, 16000, true)
+    this.transcribe(model, silence, { language: 'en' }).catch(() => {})
   }
 
   get running(): boolean {
     return !!this.child
   }
 
-  transcribe(model: string, wav: Uint8Array, opts: PassOptions): Promise<{ text: string; language?: string }> {
+  transcribe(model: string, wav: Uint8Array, opts: PassOptions): Promise<ServerResult> {
     const run = async () => {
       await this.start(model)
       if (this.idle) clearTimeout(this.idle)
@@ -117,7 +137,7 @@ export class WhisperServer {
     return p
   }
 
-  private post(wav: Uint8Array, opts: PassOptions): Promise<{ text: string; language?: string }> {
+  private post(wav: Uint8Array, opts: PassOptions): Promise<ServerResult> {
     const fields: Record<string, string> = {
       language: opts.language || 'auto',
       // verbose_json also says which language was detected (so that it is detected only once per dictation), but it
@@ -139,9 +159,9 @@ export class WhisperServer {
           res.on('data', (d: string) => (data += d))
           res.on('end', () => {
             try {
-              const j = JSON.parse(data) as { text?: string; language?: string; error?: string }
+              const j = JSON.parse(data) as { text?: string; language?: string; detected_language_probability?: number; error?: string }
               if (res.statusCode !== 200 || j.error) return reject(new Error(`whisper-server: ${j.error ?? res.statusCode}`))
-              resolve({ text: j.text ?? '', language: j.language })
+              resolve({ text: j.text ?? '', language: j.language, probability: j.detected_language_probability })
             } catch {
               reject(new Error(`whisper-server answered ${res.statusCode}`))
             }

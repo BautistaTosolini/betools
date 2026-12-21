@@ -321,6 +321,17 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   1.5–2.5 s after each pause, ~1.3 s after Stop. small: ~3.5–4 s per pass, too slow live. A smaller audio context
   (`-ac`) loops ("y además se encuentra…" repeated) and is not used. Parakeet (whisper.cpp's parakeet-cli) was
   faster on long clips but empty on 2 s ones and has no server.
+- "auto" keeps a language only from a final pass over ≥1.5 s with `detected_language_probability` ≥ 0.6, mapped from
+  the server's full name ("spanish") to the code: the first live pass of "El pro…" once came out as Arabic and held,
+  and before the mapping the name was dropped, so every pass detected again (slow; a short segment came out in
+  Japanese).
+- Vocabulary (Settings → Voice input → Words you use): up to 300 characters ahead of the context in `prompt`. It does
+  not leak into the text, but an English list nudged Spanish a little (an accent dropped), so it is empty by default.
+- Warm-up: when recording starts, the server starts and gets a pass over 0.5 s of silence (on Vulkan the first pass
+  also builds shaders). Text with no letters or digits (">>", "...") is dropped.
+- Vulkan (Radeon 740M, `-DGGML_VULKAN=ON`): base 0.45 s per pass (CPU 1.3), small 1.4 s with beam 5 (CPU 3.5).
+  Greedy small sometimes collapses on a clip that starts mid-word ("de la"); segments start at pauses, and the final
+  pass is beam 5.
 - Without `whisper-server`, live passes are skipped and each segment's final pass runs `whisper-cli`.
 - `looksLooped` drops passes with a 3-word sequence 3 times or more than 6 words a second.
 - e2e: Chromium's fake microphone from a generated 48 kHz file (1.2 s tone, 0.8 s silence; a 16 kHz file records

@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { cleanTranscript, looksLooped, timeoutFor, findModels, findWhisper, Transcriber, voiceStatus, VOICE_DIR } from '../../src/main/voice'
+import { cleanTranscript, languageCode, settledLanguage, looksLooped, timeoutFor, voicePrompt, findModels, findWhisper, Transcriber, voiceStatus, VOICE_DIR } from '../../src/main/voice'
 import { encodeWav, rms } from '../../src/renderer/src/audio/wav'
 import { repeats, Segmenter, Stabilizer } from '../../src/renderer/src/audio/dictation'
 
@@ -53,6 +53,8 @@ describe('transcript text', () => {
   it('joins the lines and drops non-speech marks', () => {
     expect(cleanTranscript('\n Hello there,\n how are you?\n')).toBe('Hello there, how are you?')
     expect(cleanTranscript(' [BLANK_AUDIO]\n')).toBe('')
+    expect(cleanTranscript(' >>\n')).toBe('')
+    expect(cleanTranscript(' ...\n')).toBe('')
     expect(cleanTranscript('[ Silence ]\n (music playing)\n Ok.\n')).toBe('Ok.')
     // Parentheses in what was said stay.
     expect(cleanTranscript(' run the tests (the slow ones) now\n')).toBe('run the tests (the slow ones) now')
@@ -236,7 +238,7 @@ http.createServer((req, res) => { let body = ''; req.setEncoding('latin1'); req.
   const field = (k) => (new RegExp('name="' + k + '"\\\\r\\\\n\\\\r\\\\n([^\\\\r]*)').exec(body) || [])[1]
   fs.appendFileSync(${JSON.stringify(join(dir, 'requests'))}, JSON.stringify({ n, language: field('language'), format: field('response_format'), beam: field('beam_size'), prompt: field('prompt'), wav: body.includes('RIFF') }) + '\\n')
   res.setHeader('Content-Type', 'application/json')
-  res.end(JSON.stringify({ text: ' pass ' + n + ' [BLANK_AUDIO]\\n', language: 'es' }))
+  res.end(JSON.stringify({ text: ' pass ' + n + ' [BLANK_AUDIO]\\n', language: 'spanish', detected_language_probability: 0.9 }))
 }) }).listen(sock)
 process.on('SIGTERM', () => process.exit(0))`
     )
@@ -251,17 +253,56 @@ process.on('SIGTERM', () => process.exit(0))`
     fakeServer(dir)
     const t = new Transcriber()
     const wav = encodeWav(new Float32Array(16000))
-    expect(await t.transcribe('s1', wav, { final: false })).toEqual({ text: 'pass 1', language: 'es' })
-    expect(await t.transcribe('s1', wav, { final: true, language: 'es', prompt: 'Hola.' })).toEqual({ text: 'pass 2', language: undefined })
+    const long = encodeWav(new Float32Array(32000))
+    // A live pass never settles the language; a final one over 2 s with a sure detection does ("spanish" → "es").
+    expect(await t.transcribe('s1', wav, { final: false })).toEqual({ text: 'pass 1', language: undefined })
+    expect(await t.transcribe('s1', long, { final: true })).toEqual({ text: 'pass 2', language: 'es' })
+    expect(await t.transcribe('s1', wav, { final: true, language: 'es', prompt: 'Hola.' })).toEqual({ text: 'pass 3', language: undefined })
     // Too short for a word: not sent.
     expect(await t.transcribe('s1', encodeWav(new Float32Array(1000)), { final: false })).toBeNull()
     const reqs = readFileSync(join(dir, 'requests'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
     expect(reqs).toEqual([
       { n: 1, language: 'auto', format: 'verbose_json', beam: '1', wav: true },
-      { n: 2, language: 'es', format: 'json', beam: '5', prompt: 'Hola.', wav: true }
+      { n: 2, language: 'auto', format: 'verbose_json', beam: '5', wav: true },
+      { n: 3, language: 'es', format: 'json', beam: '5', prompt: 'Hola.', wav: true }
     ])
     expect(t.server.running).toBe(true)
+    // Warming the running model does nothing; a new server gets one silent pass to prepare it.
+    t.warm()
+    expect(readFileSync(join(dir, 'requests'), 'utf8').trim().split('\n')).toHaveLength(3)
+    t.stopServer()
+    t.warm()
+    await expect.poll(() => readFileSync(join(dir, 'requests'), 'utf8').trim().split('\n').length, { timeout: 5000 }).toBe(4)
+    expect(JSON.parse(readFileSync(join(dir, 'requests'), 'utf8').trim().split('\n')[3])).toMatchObject({ language: 'en', beam: '1' })
     t.stopServer()
     expect(t.server.running).toBe(false)
+  })
+})
+
+describe('language and hints', () => {
+  it('turns the language whisper-server detected into the code requests take', () => {
+    // whisper-server says "spanish"; dropping it made every pass detect the language again (slow, and a short
+    // segment could come out in another language).
+    expect(languageCode('spanish')).toBe('es')
+    expect(languageCode('English')).toBe('en')
+    expect(languageCode('es')).toBe('es')
+    expect(languageCode('klingon')).toBeUndefined()
+    expect(languageCode(undefined)).toBeUndefined()
+  })
+
+  it('puts the words you use ahead of what was just said', () => {
+    expect(voicePrompt('', '')).toBeUndefined()
+    expect(voicePrompt('LLM,  SOC 2\n Terraform', 'Primero el plan.')).toBe('LLM, SOC 2 Terraform Primero el plan.')
+    expect(voicePrompt('x'.repeat(500), 'y'.repeat(500))).toHaveLength(300 + 1 + 200)
+  })
+})
+
+describe('settling the language of a dictation', () => {
+  it('keeps a detected language only from a sure final pass over enough speech', () => {
+    expect(settledLanguage({ language: 'spanish', probability: 0.9 }, 3, true)).toBe('es')
+    // The first live pass of "El pro…" once came out as Arabic.
+    expect(settledLanguage({ language: 'arabic', probability: 0.9 }, 0.8, false)).toBeUndefined()
+    expect(settledLanguage({ language: 'arabic', probability: 0.9 }, 1, true)).toBeUndefined()
+    expect(settledLanguage({ language: 'arabic', probability: 0.3 }, 4, true)).toBeUndefined()
   })
 })

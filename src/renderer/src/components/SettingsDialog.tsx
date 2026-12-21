@@ -101,6 +101,18 @@ function VoiceSettings({ s }: { s: Settings }) {
           </label>
         )}
       </div>
+      <label className="voice-vocab">
+        <span>Words you use</span>
+        <small>Names, acronyms and English terms, so they are spelled as you write them. Separate them with commas.</small>
+        <textarea
+          data-testid="voice-vocabulary"
+          rows={2}
+          maxLength={300}
+          placeholder="Claude Code, LLM, SOC 2, Kubernetes, Terraform, pull request, deploy"
+          defaultValue={s.voiceVocabulary}
+          onBlur={(e) => void updateSettings({ voiceVocabulary: e.target.value })}
+        />
+      </label>
     </section>
   )
 }

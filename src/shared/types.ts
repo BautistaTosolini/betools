@@ -95,6 +95,8 @@ export interface Settings {
   // Voice input: spoken language passed to whisper.cpp ('auto' detects it) and the model to use ('' = the best found).
   voiceLanguage: string
   voiceModel: string
+  // Words to spell as the user does (names, acronyms, English terms), given to Whisper as a hint.
+  voiceVocabulary: string
 }
 
 export interface VoiceStatus {

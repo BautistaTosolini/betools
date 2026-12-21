@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { Settings } from '../shared/types'
 
 const DEFAULTS: Settings = { closeToTray: true, autostart: false, notifications: true, eagerStart: false, remoteControl: true, theme: 'industrial',
-  usageSession: true, usageLimits: true, usageToday: true, voiceLanguage: 'auto', voiceModel: '' }
+  usageSession: true, usageLimits: true, usageToday: true, voiceLanguage: 'auto', voiceModel: '', voiceVocabulary: '' }
 const AUTOSTART_FILE = join(homedir(), '.config', 'autostart', 'betools.desktop')
 // Entrada de autoarranque del nombre anterior de la app.
 const LEGACY_AUTOSTART = join(homedir(), '.config', 'autostart', 'clawhip.desktop')

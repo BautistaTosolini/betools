@@ -101,7 +101,7 @@ http.createServer((req, res) => { let body = ''; req.setEncoding('latin1'); req.
   const isFinal = field('beam_size') === '5'
   const text = isFinal ? 'phrase ' + ++final + '.' : 'hearing ' + ++live
   fs.appendFileSync(${JSON.stringify(join(home, 'whisper-requests'))}, JSON.stringify({ final: isFinal, prompt: field('prompt') || '', language: field('language') }) + '\\n')
-  setTimeout(() => res.end(JSON.stringify({ text: ' ' + text, language: 'es' })), 150)
+  setTimeout(() => res.end(JSON.stringify({ text: ' ' + text, language: 'spanish', detected_language_probability: 0.9 })), 150)
 }) }).listen(sock)
 process.on('SIGTERM', () => process.exit(0))`
     )
@@ -1313,10 +1313,16 @@ test.describe('Voice input', () => {
     await expect(voiceBtn(p)).toContainText('Voice')
     await expect(p.getByTestId('voice-live')).toHaveCount(0)
     expect(events(ctx).some((e) => e.ev === 'prompt')).toBe(false)
-    const reqs = readFileSync(join(ctx.home, 'whisper-requests'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
-    // Language detected on the first pass ("auto"), then reused; each phrase gets the text before it as context.
+    const all = readFileSync(join(ctx.home, 'whisper-requests'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    // The first request warms the server up with silence.
+    expect(all[0]).toMatchObject({ language: 'en', final: false })
+    const reqs = all.slice(1)
+    // "auto" until the first phrase's final pass settles the language, then reused; each phrase gets the text before
+    // it as context.
     expect(reqs[0].language).toBe('auto')
-    expect(reqs.slice(2).every((r) => r.language === 'es')).toBe(true)
+    const settled = reqs.findIndex((r) => r.final) + 1
+    expect(reqs.slice(settled).length).toBeGreaterThan(0)
+    expect(reqs.slice(settled).every((r) => r.language === 'es')).toBe(true)
     const finals = reqs.filter((r) => r.final)
     expect(finals[1].prompt).toBe('phrase 1.')
   })
@@ -1360,6 +1366,9 @@ test.describe('Voice input', () => {
     await expect(status).toContainText('.local/share/betools/whisper')
     await p.getByTestId('voice-language').selectOption('es')
     await expect.poll(() => JSON.parse(readFileSync(join(ctx.home, '..', 'userdata', 'settings.json'), 'utf8')).voiceLanguage).toBe('es')
+    await p.getByTestId('voice-vocabulary').fill('LLM, SOC 2')
+    await p.getByTestId('voice-language').focus()
+    await expect.poll(() => JSON.parse(readFileSync(join(ctx.home, '..', 'userdata', 'settings.json'), 'utf8')).voiceVocabulary).toBe('LLM, SOC 2')
   })
 })
 

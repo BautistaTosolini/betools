@@ -61,13 +61,15 @@ export function voiceStatus(chosen = '', dir = VOICE_DIR()): VoiceStatus {
 // whisper.cpp prints one line per segment; with no timestamps they are just text. Non-speech marks
 // ("[BLANK_AUDIO]", "(music)", "[ Silence ]") are dropped.
 export function cleanTranscript(out: string): string {
-  return out
+  const text = out
     .split('\n')
     .map((l) => l.replace(/\[[^\]]*\]|\((?:[^)]*\b(?:music|silence|applause|laughter|noise|inaudible)\b[^)]*)\)/gi, '').trim())
     .filter(Boolean)
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()
+  // Marks alone (">>", "...", "-") are what it writes for breath or noise.
+  return /[\p{L}\p{N}]/u.test(text) ? text : ''
 }
 
 // Whisper sometimes loops on a phrase, or writes more than anyone can say in the time. Such a pass is dropped.
@@ -82,6 +84,33 @@ export function looksLooped(text: string, seconds: number): boolean {
     seen.set(g, n)
   }
   return false
+}
+
+// whisper-server names the detected language in full ("spanish"); requests take the code.
+const CODES: Record<string, string> = {
+  english: 'en', spanish: 'es', portuguese: 'pt', french: 'fr', german: 'de', italian: 'it', dutch: 'nl', catalan: 'ca',
+  galician: 'gl', basque: 'eu', polish: 'pl', russian: 'ru', ukrainian: 'uk', turkish: 'tr', japanese: 'ja', chinese: 'zh',
+  korean: 'ko', arabic: 'ar', hindi: 'hi', swedish: 'sv', norwegian: 'no', danish: 'da', finnish: 'fi', czech: 'cs',
+  romanian: 'ro', hungarian: 'hu', greek: 'el', hebrew: 'he'
+}
+export function languageCode(name: string | undefined): string | undefined {
+  if (!name) return undefined
+  const n = name.toLowerCase().trim()
+  return /^[a-z]{2,3}$/.test(n) ? n : CODES[n]
+}
+
+// The language to keep for the rest of a dictation. Only from a final pass over enough speech and a sure detection:
+// the first live pass hears half a word, and once took Spanish for Arabic, which then held for every segment.
+export function settledLanguage(r: { language?: string; probability?: number }, seconds: number, final: boolean): string | undefined {
+  if (!final || seconds < 1.5 || (r.probability ?? 0) < 0.6) return undefined
+  return languageCode(r.language)
+}
+
+// Words Whisper should spell as you do (product names, acronyms, English terms), sent ahead of the context.
+export function voicePrompt(vocabulary: string, said?: string): string | undefined {
+  const words = vocabulary.replace(/\s+/g, ' ').trim().slice(0, 300)
+  const p = [words, (said ?? '').slice(-200)].filter(Boolean).join(' ')
+  return p || undefined
 }
 
 export interface VoiceResult {
@@ -121,7 +150,7 @@ export class Transcriber {
       const r = await this.server.transcribe(join(st.dir, `ggml-${st.model}.bin`), wav, opts)
       const text = cleanTranscript(r.text)
       if (looksLooped(text, seconds)) return opts.final ? { text: '' } : null
-      return { text, language: (opts.language || 'auto') === 'auto' ? r.language : undefined }
+      return { text, language: (opts.language || 'auto') === 'auto' ? settledLanguage(r, seconds, !!opts.final) : undefined }
     }
     if (!opts.final) return null
     const text = await this.cli(key, st, wav, opts)

@@ -70,10 +70,15 @@ mkdir -p ~/.local/share/betools/whisper && cp build/bin/whisper-cli build/bin/wh
 bash models/download-ggml-model.sh base && cp models/ggml-base.bin ~/.local/share/betools/whisper/
 ```
 
-**Settings → Voice input** shows whether it is ready, the spoken language (detected by default) and, with more than
-one model, which to use. On a laptop CPU, `base` keeps up with speech (the words show up a second or two behind) and
-`small` is more accurate but too slow to follow you live. Choosing the language instead of detecting it makes the first
-phrase faster. A recording stops by itself after 5 minutes.
+**Settings → Voice input** shows whether it is ready, the spoken language (detected by default), which model to use
+when there are several, and words you use (names, acronyms, English terms) so that they are spelled your way. On a
+laptop CPU, `base` keeps up with speech (the words show up a second or two behind) and `small` is more accurate but too
+slow to follow you live. Choosing the language instead of detecting it makes the first phrase faster. A recording
+stops by itself after 5 minutes.
+
+With a GPU, build whisper.cpp with Vulkan (`-DGGML_VULKAN=ON`; on Debian/Ubuntu it needs
+`sudo apt install libvulkan-dev glslc spirv-headers`): on an integrated Radeon 740M a pass of `small` went from 3.5 s
+to 1.4 s, so it follows you live, and `base` from 1.3 s to 0.45 s.
 
 ### Search with Ctrl+F
 

@@ -30,7 +30,7 @@ import { ChangeTracker, FileWatcher, findFiles, gitInfo, headContent, listDir } 
 import { dirsOf, GitWatcher, sessionRepos } from './git-panel'
 import { PR_VARS, pullRequests, type PrEnv } from './pull-requests'
 import { contextMenuTemplate } from './context-menu'
-import { Transcriber, voiceStatus } from './voice'
+import { Transcriber, voicePrompt, voiceStatus } from './voice'
 import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Session, SessionMeta, SessionStatus, Settings } from '../shared/types'
 
 // Dos instancias reanudarían las mismas sesiones y escribirían el mismo transcript.
@@ -777,7 +777,7 @@ function registerIpc(): void {
       model: s.voiceModel,
       language: detected ?? s.voiceLanguage,
       final: opts?.final !== false,
-      prompt: typeof opts?.prompt === 'string' ? opts.prompt.slice(-400) : undefined
+      prompt: voicePrompt(s.voiceVocabulary ?? '', typeof opts?.prompt === 'string' ? opts.prompt : undefined)
     })
   })
   ipcMain.handle('voice:warm', () => voice.warm(settings.get().voiceModel))
