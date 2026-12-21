@@ -309,10 +309,10 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   with an RMS under 0.004 are not sent: Whisper invents text for silence. A run counter drops late results after a
   cancel, a session change or an unmount.
 - `main/voice.ts`: `whisper-cli` (or `whisper-cpp`) from `~/.local/share/betools/whisper/` or PATH, models
-  `ggml-*.bin` from that folder (small first). Runs `-l <lang|auto> -nt -np -t <cores-2, max 8> -ac <n>`: the audio
-  context scales with the clip (50 frames/s + 256, 512 to 1500), several times faster than the full 30 s window for
-  dictation. One run per session key; a new request or `voice:cancel` kills the previous one, and there is a 120 s
-  timeout. The temporary WAV is deleted; transcripts are never logged. The web build has no `transcribe`, so the button
+  `ggml-*.bin` from that folder (small first). Runs `-l <lang|auto> -nt -np -t <cores-2, max 8>`. A smaller audio
+  context (`-ac`) was about 1 s faster on a 10 s clip but got the first word wrong in Spanish tests, so it is not used;
+  `-l es` instead of `auto` saved about 40%. One run per session key; a new request or `voice:cancel` kills the
+  previous one, and the timeout is 60 s plus 2 s per second of audio. Recordings stop by themselves at 5 minutes. The temporary WAV is deleted; transcripts are never logged. The web build has no `transcribe`, so the button
   and the Settings section are hidden there.
 - The Esc capture handler of the composer drops a recording first, so it does not interrupt Claude. Ctrl+Shift+Space
   is an in-window shortcut (not `globalShortcut`), only while Rendered is visible.

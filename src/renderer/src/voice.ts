@@ -6,6 +6,8 @@ const api = window.clawhip
 // Clips shorter than this, or quieter, are not sent: Whisper tends to invent words for silence.
 const MIN_SECONDS = 0.4
 const MIN_RMS = 0.004
+// A recording stops by itself after this long.
+export const MAX_SECONDS = 300
 
 export const voiceAvailable = typeof api.transcribe === 'function'
 
@@ -131,9 +133,13 @@ export function useVoice(key: string, onText: (text: string) => void, onError: (
   useEffect(() => {
     if (state !== 'recording') return
     const t0 = Date.now()
-    const t = setInterval(() => setSeconds(Math.floor((Date.now() - t0) / 1000)), 250)
+    const t = setInterval(() => {
+      const sec = Math.floor((Date.now() - t0) / 1000)
+      setSeconds(sec)
+      if (sec >= MAX_SECONDS) stop()
+    }, 250)
     return () => clearInterval(t)
-  }, [state])
+  }, [state, stop])
 
   // A different session, or the composer going away, drops the recording: the text belongs to where it started.
   useEffect(() => () => cancel(), [cancel])

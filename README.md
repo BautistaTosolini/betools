@@ -63,14 +63,15 @@ sent anywhere. To set it up, build whisper.cpp and put `whisper-cli` on your PAT
 
 ```bash
 git clone https://github.com/ggml-org/whisper.cpp && cd whisper.cpp
-cmake -B build -DBUILD_SHARED_LIBS=OFF && cmake --build build -j --config Release --target whisper-cli
+cmake -B build -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release && cmake --build build -j --config Release --target whisper-cli
 mkdir -p ~/.local/share/betools/whisper && cp build/bin/whisper-cli ~/.local/share/betools/whisper/
 bash models/download-ggml-model.sh small && cp models/ggml-small.bin ~/.local/share/betools/whisper/
 ```
 
 **Settings → Voice input** shows whether it is ready, the spoken language (detected by default) and, with more than
-one model, which to use. On a CPU, `small` takes a few seconds per sentence and handles languages other than English
-well; `base` is faster and less accurate.
+one model, which to use. On a CPU, `small` takes a few seconds per sentence and `base` about half that, with a few more
+mistakes. Choosing the language instead of detecting it saves a pass and is noticeably faster. A recording stops by
+itself after 5 minutes.
 
 ### Search with Ctrl+F
 

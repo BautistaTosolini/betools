@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { audioContext, cleanTranscript, findModels, findWhisper, Transcriber, voiceStatus, VOICE_DIR } from '../../src/main/voice'
+import { cleanTranscript, timeoutFor, findModels, findWhisper, Transcriber, voiceStatus, VOICE_DIR } from '../../src/main/voice'
 import { encodeWav, rms } from '../../src/renderer/src/wav'
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'voice-test-'))
@@ -57,11 +57,11 @@ describe('transcript text', () => {
     expect(cleanTranscript(' run the tests (the slow ones) now\n')).toBe('run the tests (the slow ones) now')
   })
 
-  it('shrinks the audio context for short clips, within bounds', () => {
+  it('gives long clips more time', () => {
     const wav = (s: number) => 44 + s * 16000 * 2
-    expect(audioContext(wav(1))).toBe(512)
-    expect(audioContext(wav(10))).toBe(756)
-    expect(audioContext(wav(60))).toBe(1500)
+    expect(timeoutFor(wav(0))).toBe(60_000)
+    expect(timeoutFor(wav(10))).toBe(80_000)
+    expect(timeoutFor(wav(300))).toBe(660_000)
   })
 })
 
@@ -101,7 +101,7 @@ describe('Transcriber', () => {
     expect(text).toBe('Hello world.')
     const args = readFileSync(join(dir, 'args'), 'utf8').trim().split('\n')
     expect(args.slice(0, 2)).toEqual(['-m', join(dir, 'ggml-small.bin')])
-    expect(args).toEqual(expect.arrayContaining(['-l', 'es', '-nt', '-np', '-ac', '512']))
+    expect(args).toEqual(expect.arrayContaining(['-l', 'es', '-nt', '-np']))
     expect(readFileSync(join(dir, 'seen.wav')).equals(Buffer.from(wav))).toBe(true)
     // The temporary audio is gone.
     expect(existsSync(args[args.indexOf('-f') + 1])).toBe(false)

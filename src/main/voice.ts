@@ -11,7 +11,6 @@ const BIN_NAMES = ['whisper-cli', 'whisper-cpp']
 // When more than one model is there and none was chosen, the first of these that is present is used. On a CPU,
 // small is a fair balance for languages other than English; the large ones take a minute per sentence.
 const PREFERENCE = ['small', 'base', 'medium', 'large-v3-turbo-q5_0', 'large-v3-turbo', 'tiny']
-const TIMEOUT_MS = 120_000
 
 function executable(p: string): boolean {
   try {
@@ -64,11 +63,10 @@ export function cleanTranscript(out: string): string {
     .trim()
 }
 
-// Whisper encodes 30 s windows (1500 frames) even for a short clip; a smaller audio context for short dictation is
-// several times faster. 50 frames a second of 16 kHz 16-bit audio, plus a margin.
-export function audioContext(wavBytes: number): number {
+// Time allowed for a clip: whisper.cpp on a CPU takes a few seconds per 30 s window.
+export function timeoutFor(wavBytes: number): number {
   const seconds = Math.max(0, wavBytes - 44) / 2 / 16000
-  return Math.min(1500, Math.max(512, Math.ceil(seconds * 50) + 256))
+  return 60_000 + Math.ceil(seconds) * 2_000
 }
 
 export class Transcriber {
@@ -84,8 +82,7 @@ export class Transcriber {
     const file = join(tmp, 'audio.wav')
     writeFileSync(file, wav)
     const threads = Math.max(1, Math.min(8, cpus().length - 2))
-    const args = ['-m', join(st.dir, `ggml-${st.model}.bin`), '-f', file, '-l', opts.language || 'auto', '-nt', '-np', '-t', String(threads),
-      '-ac', String(audioContext(wav.length))]
+    const args = ['-m', join(st.dir, `ggml-${st.model}.bin`), '-f', file, '-l', opts.language || 'auto', '-nt', '-np', '-t', String(threads)]
     return new Promise((resolve, reject) => {
       const child = spawn(st.bin!, args, { stdio: ['ignore', 'pipe', 'pipe'] })
       this.running.set(key, child)
@@ -93,7 +90,7 @@ export class Transcriber {
       let err = ''
       child.stdout.on('data', (d: Buffer) => (out += d.toString()))
       child.stderr.on('data', (d: Buffer) => (err += d.toString()))
-      const timer = setTimeout(() => child.kill('SIGKILL'), TIMEOUT_MS)
+      const timer = setTimeout(() => child.kill('SIGKILL'), timeoutFor(wav.length))
       const done = () => {
         clearTimeout(timer)
         if (this.running.get(key) === child) this.running.delete(key)

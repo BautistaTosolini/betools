@@ -1043,6 +1043,7 @@ app.on('will-quit', () => {
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
   process.on(sig, () => {
     quitting = true
+    voice.cancelAll()
     ptys?.killAll()
     shells?.killAll()
     app.quit()
