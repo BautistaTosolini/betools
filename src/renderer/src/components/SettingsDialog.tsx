@@ -47,30 +47,35 @@ function VoiceSettings({ s }: { s: Settings }) {
     <section className="voice-settings">
       <h3>Voice input</h3>
       <p className="muted small">
-        Dictate with the Voice button or Ctrl+Shift+Space: the text goes in the box for you to review. It is transcribed on this computer with
-        whisper.cpp; the audio is not sent anywhere.
+        Dictate with the Voice button or Ctrl+Shift+Space: the words show up while you speak and each phrase goes in the box at the next pause,
+        for you to review. It is transcribed on this computer with whisper.cpp; the audio is not sent anywhere.
       </p>
       {st.ready ? (
         <p className="small voice-ready" data-testid="voice-status" title={`${st.bin}\nModels in ${st.dir}`}>
-          Ready: {st.bin?.split('/').pop()} with the <b>{st.model}</b> model.
+          Ready: {st.live ? 'whisper-server' : st.bin?.split('/').pop()} with the <b>{st.model}</b> model.
+          {!st.live && ' Text shows up at each pause; with whisper-server in the same folder it shows up while you speak.'}
         </p>
       ) : (
         <div className="small voice-setup" data-testid="voice-status">
-          <p>{!st.bin ? 'whisper.cpp was not found.' : 'No Whisper model was found.'} To set it up:</p>
+          <p>{!st.bin && !st.live ? 'whisper.cpp was not found.' : 'No Whisper model was found.'} To set it up:</p>
           <ol>
-            {!st.bin && (
+            {!st.bin && !st.live && (
               <li>
-                Build whisper.cpp (github.com/ggml-org/whisper.cpp) and put <code>whisper-cli</code> on your PATH or in <code>{st.dir}</code>.
+                Build whisper.cpp (github.com/ggml-org/whisper.cpp) and put <code>whisper-server</code> and <code>whisper-cli</code> on your PATH or in{' '}
+                <code>{st.dir}</code>.
               </li>
             )}
             {!st.models.length && (
               <li>
-                Download a model, for example <code>ggml-small.bin</code> from huggingface.co/ggerganov/whisper.cpp, into <code>{st.dir}</code>.
+                Download a model, for example <code>ggml-base.bin</code> from huggingface.co/ggerganov/whisper.cpp, into <code>{st.dir}</code>.
               </li>
             )}
             <li>Open Settings again to check.</li>
           </ol>
         </div>
+      )}
+      {s.voiceLanguage === 'auto' && (
+        <p className="muted small">Choose your language if you always speak the same one: detecting it makes the first phrase slower.</p>
       )}
       <div className="voice-row">
         <label>

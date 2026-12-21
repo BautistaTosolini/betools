@@ -104,6 +104,8 @@ export interface VoiceStatus {
   models: string[]
   model: string | null
   dir: string
+  // whisper-server is there too: the text shows up while you speak.
+  live: boolean
 }
 
 export interface DiscoveredSession {

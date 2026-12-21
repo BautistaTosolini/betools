@@ -12,10 +12,10 @@ no tag or release.
 
 ### Added
 
-- Voice input: Voice in the message box, or Ctrl+Shift+Space, records from the microphone and puts the transcript at
-  the cursor for you to review and send. It runs whisper.cpp on your computer (the audio is not sent anywhere);
-  Settings → Voice input shows whether it is set up, with the steps if not, and lets you choose the language and the
-  model.
+- Voice input: Voice in the message box, or Ctrl+Shift+Space, records from the microphone. The words show up while you
+  speak and each phrase goes in the box at the cursor when you pause, for you to review and send. It runs whisper.cpp
+  on your computer (the audio is not sent anywhere); Settings → Voice input shows whether it is set up, with the steps
+  if not, and lets you choose the language and the model.
 - Artifacts: a search box finds documents (or, in All, any file) by name or folder, word by word. Enter opens the first
   one that matches and Esc clears it.
 

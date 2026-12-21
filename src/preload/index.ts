@@ -58,7 +58,9 @@ const api = {
   onStatus: (cb: (id: string, status: SessionStatus) => void) => on('session:status', cb),
   // Subagents still running in the session.
   voiceStatus: (): Promise<VoiceStatus> => ipcRenderer.invoke('voice:status'),
-  transcribe: (key: string, wav: Uint8Array): Promise<string> => ipcRenderer.invoke('voice:transcribe', key, wav),
+  transcribe: (key: string, wav: Uint8Array, opts?: { final?: boolean; prompt?: string; language?: string }): Promise<{ text: string; language?: string } | null> =>
+    ipcRenderer.invoke('voice:transcribe', key, wav, opts),
+  warmVoice: (): Promise<void> => ipcRenderer.invoke('voice:warm'),
   cancelTranscribe: (key: string): Promise<void> => ipcRenderer.invoke('voice:cancel', key),
   listMonitors: (id: string): Promise<Monitor[]> => ipcRenderer.invoke('monitors:list', id),
   removeMonitor: (id: string, name: string): Promise<void> => ipcRenderer.invoke('monitors:remove', id, name),

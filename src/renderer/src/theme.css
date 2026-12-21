@@ -1109,3 +1109,7 @@ li:has(> .md-check), li:has(> p > .md-check) { list-style: none; margin-left: -1
 .voice-settings .voice-setup p { margin: 0; }
 .voice-row { display: flex; gap: 20px; flex-wrap: wrap; }
 .settings-dialog .voice-row label { flex-direction: row; align-items: center; gap: 10px; font-weight: 400; font-size: 12.5px; color: var(--text); }
+/* Live dictation: settled words in the normal color, the ones that may still change faded. */
+.voice-live { margin: 6px 12px 0; padding: 6px 10px; border-left: 2px solid var(--danger); background: color-mix(in srgb, var(--danger) 6%, transparent); font-size: 13px; line-height: 1.45; max-height: 96px; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 0 0.3em; }
+.voice-live .voice-tail { opacity: 0.5; font-style: italic; }
+.voice-live .voice-hint { color: var(--text-2); font-style: italic; }

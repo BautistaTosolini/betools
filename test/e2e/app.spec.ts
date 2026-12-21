@@ -63,6 +63,8 @@ interface LaunchOpts {
   // A fake whisper-cli (shell script body) and a model, for voice input. The microphone is always Chromium's fake
   // one (a beep), never a real one.
   whisper?: string
+  // A fake whisper-server instead (live dictation): live passes answer "hearing N", final ones "phrase N".
+  whisperServer?: boolean
 }
 
 const plainVars = (vars: Record<string, string>) =>
@@ -85,6 +87,25 @@ async function launch(opts: LaunchOpts = {}): Promise<Ctx> {
     mkdirSync(w, { recursive: true })
     writeFileSync(join(w, 'ggml-small.bin'), '')
     writeFileSync(join(w, 'whisper-cli'), `#!/bin/sh\n${opts.whisper}\n`, { mode: 0o755 })
+  }
+  if (opts.whisperServer) {
+    const w = join(home, '.local', 'share', 'betools', 'whisper')
+    mkdirSync(w, { recursive: true })
+    writeFileSync(join(w, 'ggml-base.bin'), '')
+    writeFileSync(
+      join(w, 'fake-server.cjs'),
+      `const http = require('http'); const fs = require('fs'); const a = process.argv; const sock = a[a.indexOf('--host') + 1]
+let live = 0, final = 0
+http.createServer((req, res) => { let body = ''; req.setEncoding('latin1'); req.on('data', (d) => (body += d)); req.on('end', () => {
+  const field = (k) => (new RegExp('name="' + k + '"\\r\\n\\r\\n([^\\r]*)').exec(body) || [])[1]
+  const isFinal = field('beam_size') === '5'
+  const text = isFinal ? 'phrase ' + ++final + '.' : 'hearing ' + ++live
+  fs.appendFileSync(${JSON.stringify(join(home, 'whisper-requests'))}, JSON.stringify({ final: isFinal, prompt: field('prompt') || '', language: field('language') }) + '\\n')
+  setTimeout(() => res.end(JSON.stringify({ text: ' ' + text, language: 'es' })), 150)
+}) }).listen(sock)
+process.on('SIGTERM', () => process.exit(0))`
+    )
+    writeFileSync(join(w, 'whisper-server'), `#!/bin/sh\nexec "${process.execPath}" "${join(w, 'fake-server.cjs')}" "$@"\n`, { mode: 0o755 })
   }
   const id = randomUUID()
   const now = new Date().toISOString()
@@ -114,9 +135,35 @@ async function launch(opts: LaunchOpts = {}): Promise<Ctx> {
   return start({ home, cwd, id, log, ud })
 }
 
+// The fake microphone: Chromium loops this file. 1.2 s of a tone (speech for the app) and 0.8 s of silence, so that
+// dictation sees phrases and pauses. Chromium only plays it right at 48 kHz.
+let voiceFile = ''
+function fakeVoice(): string {
+  if (voiceFile) return voiceFile
+  const rate = 48000
+  const n = rate * 2
+  const buf = Buffer.alloc(44 + n * 2)
+  buf.write('RIFF', 0)
+  buf.writeUInt32LE(36 + n * 2, 4)
+  buf.write('WAVEfmt ', 8)
+  buf.writeUInt32LE(16, 16)
+  buf.writeUInt16LE(1, 20)
+  buf.writeUInt16LE(1, 22)
+  buf.writeUInt32LE(rate, 24)
+  buf.writeUInt32LE(rate * 2, 28)
+  buf.writeUInt16LE(2, 32)
+  buf.writeUInt16LE(16, 34)
+  buf.write('data', 36)
+  buf.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) buf.writeInt16LE(i < rate * 1.2 ? Math.round(8000 * Math.sin((2 * Math.PI * 300 * i) / rate)) : 0, 44 + i * 2)
+  voiceFile = join(mkdtempSync(join(tmpdir(), 'betools-voice-')), 'voice.wav')
+  writeFileSync(voiceFile, buf)
+  return voiceFile
+}
+
 async function start(c: { home: string; cwd: string; id: string; log: string; ud: string }): Promise<Ctx> {
   const app = await electron.launch({
-    args: [ROOT, `--user-data-dir=${c.ud}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+    args: [ROOT, `--user-data-dir=${c.ud}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${fakeVoice()}`],
     cwd: ROOT,
     env: { ...process.env, HOME: c.home, CLAWHIP_CLAUDE_BIN: FAKE, FAKE_LOG: c.log, ELECTRON_ENABLE_LOGGING: '0' } as Record<string, string>
   })
@@ -1249,6 +1296,43 @@ test.describe('Voice input', () => {
     await p.keyboard.press('Control+Shift+Space')
     await expect(composer(p)).toHaveValue('dictated text')
     expect(typed(ctx).slice(before)).toBe('')
+  })
+
+  test('with whisper-server the words show up while you speak, and each phrase goes in the box when you pause', async () => {
+    ctx = await launch({ whisperServer: true })
+    const p = ctx.page
+    await expect.poll(() => events(ctx).some((e) => e.ev === 'hook' && e.event === 'SessionStart')).toBe(true)
+    await voiceBtn(p).click()
+    await expect(voiceBtn(p)).toHaveClass(/recording/)
+    // Live text while speaking, before any phrase is in the box.
+    await expect(p.getByTestId('voice-live')).toContainText(/hearing \d+/)
+    // The fake microphone pauses every 2 s: phrases arrive one by one while still recording.
+    await expect(composer(p)).toHaveValue(/^phrase 1\. phrase 2\./, { timeout: 15_000 })
+    await expect(voiceBtn(p)).toHaveClass(/recording/)
+    await voiceBtn(p).click()
+    await expect(voiceBtn(p)).toContainText('Voice')
+    await expect(p.getByTestId('voice-live')).toHaveCount(0)
+    expect(events(ctx).some((e) => e.ev === 'prompt')).toBe(false)
+    const reqs = readFileSync(join(ctx.home, 'whisper-requests'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
+    // Language detected on the first pass ("auto"), then reused; each phrase gets the text before it as context.
+    expect(reqs[0].language).toBe('auto')
+    expect(reqs.slice(2).every((r) => r.language === 'es')).toBe(true)
+    const finals = reqs.filter((r) => r.final)
+    expect(finals[1].prompt).toBe('phrase 1.')
+  })
+
+  test('Enter while dictating stops it and keeps the text, without sending', async () => {
+    ctx = await launch({ whisperServer: true })
+    const p = ctx.page
+    await expect.poll(() => events(ctx).some((e) => e.ev === 'hook' && e.event === 'SessionStart')).toBe(true)
+    await composer(p).click()
+    await p.keyboard.press('Control+Shift+Space')
+    await expect(voiceBtn(p)).toHaveClass(/recording/)
+    await expect(p.getByTestId('voice-live')).toContainText(/hearing/)
+    await composer(p).press('Enter')
+    await expect(voiceBtn(p)).toContainText('Voice')
+    await expect(composer(p)).toHaveValue(/phrase \d\./)
+    expect(events(ctx).some((e) => e.ev === 'prompt')).toBe(false)
   })
 
   test('an error from whisper.cpp is shown above the box', async () => {

@@ -55,23 +55,25 @@ If you are not signed in to Claude, betools asks you to sign in before opening, 
 ### Voice input
 
 Dictate instead of typing: **Voice** in the footer of the message box, or `Ctrl+Shift+Space`, starts recording, and the
-same again stops it. The text goes into the box at the cursor for you to review and send; Esc drops the recording.
+same again (or Enter) stops it. The words show up above the box while you speak (faded while they may still change),
+and each phrase goes into the box at the cursor when you pause, for you to review and send. Esc drops the recording.
 It is transcribed on your computer with [whisper.cpp](https://github.com/ggml-org/whisper.cpp), so the audio is not
-sent anywhere. To set it up, build whisper.cpp and put `whisper-cli` on your PATH or in
-`~/.local/share/betools/whisper/`, and download a model (for example `ggml-small.bin` from
+sent anywhere. To set it up, build whisper.cpp and put `whisper-server` (live text) and `whisper-cli` on your PATH or
+in `~/.local/share/betools/whisper/`, and download a model (for example `ggml-base.bin` from
 [ggerganov/whisper.cpp on Hugging Face](https://huggingface.co/ggerganov/whisper.cpp)) into that folder:
 
 ```bash
 git clone https://github.com/ggml-org/whisper.cpp && cd whisper.cpp
-cmake -B build -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release && cmake --build build -j --config Release --target whisper-cli
-mkdir -p ~/.local/share/betools/whisper && cp build/bin/whisper-cli ~/.local/share/betools/whisper/
-bash models/download-ggml-model.sh small && cp models/ggml-small.bin ~/.local/share/betools/whisper/
+cmake -B build -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j --config Release --target whisper-cli whisper-server
+mkdir -p ~/.local/share/betools/whisper && cp build/bin/whisper-cli build/bin/whisper-server ~/.local/share/betools/whisper/
+bash models/download-ggml-model.sh base && cp models/ggml-base.bin ~/.local/share/betools/whisper/
 ```
 
 **Settings → Voice input** shows whether it is ready, the spoken language (detected by default) and, with more than
-one model, which to use. On a CPU, `small` takes a few seconds per sentence and `base` about half that, with a few more
-mistakes. Choosing the language instead of detecting it saves a pass and is noticeably faster. A recording stops by
-itself after 5 minutes.
+one model, which to use. On a laptop CPU, `base` keeps up with speech (the words show up a second or two behind) and
+`small` is more accurate but too slow to follow you live. Choosing the language instead of detecting it makes the first
+phrase faster. A recording stops by itself after 5 minutes.
 
 ### Search with Ctrl+F
 

@@ -898,6 +898,18 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
         </div>
       )}
       {images.length > 0 && <Thumbs urls={images.map((im) => im.url)} onRemove={removeImage} />}
+      {voice.state !== 'idle' && (
+        <div className="voice-live" aria-live="polite" data-testid="voice-live">
+          {voice.live.stable || voice.live.tail ? (
+            <>
+              {voice.live.stable && <span className="voice-stable">{voice.live.stable}</span>}
+              {voice.live.tail && <span className="voice-tail">{voice.live.tail}</span>}
+            </>
+          ) : (
+            <span className="voice-hint">{voice.state === 'recording' ? 'Listening… the text shows up here while you speak.' : 'Finishing…'}</span>
+          )}
+        </div>
+      )}
       <textarea
         ref={ref}
         aria-label="Message to Claude"
@@ -949,6 +961,12 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
               e.preventDefault()
               api.input(id, k)
             }
+            return
+          }
+          // Enter while dictating ends the recording (the rest goes in the box); it never sends half a sentence.
+          if (e.key === 'Enter' && !e.shiftKey && !e.altKey && voice.state === 'recording') {
+            e.preventDefault()
+            voice.stop()
             return
           }
           // Shift+Tab cambia el modo de permisos, como en la CLI.

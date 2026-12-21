@@ -304,20 +304,27 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
 
 ### v0.30.1 — Voice input, Artifacts search
 
-- `renderer/voice.ts`: `getUserMedia` → `MediaRecorder` (webm/opus) → `decodeAudioData` → `OfflineAudioContext` at
-  16 kHz mono → `wav.ts` 16-bit WAV. No AudioWorklet (it would need a CSP change) and no ffmpeg. Clips under 0.4 s or
-  with an RMS under 0.004 are not sent: Whisper invents text for silence. A run counter drops late results after a
-  cancel, a session change or an unmount.
-- `main/voice.ts`: `whisper-cli` (or `whisper-cpp`) from `~/.local/share/betools/whisper/` or PATH, models
-  `ggml-*.bin` from that folder (small first). Runs `-l <lang|auto> -nt -np -t <cores-2, max 8>`. A smaller audio
-  context (`-ac`) was about 1 s faster on a 10 s clip but got the first word wrong in Spanish tests, so it is not used;
-  `-l es` instead of `auto` saved about 40%. One run per session key; a new request or `voice:cancel` kills the
-  previous one, and the timeout is 60 s plus 2 s per second of audio. Recordings stop by themselves at 5 minutes. The temporary WAV is deleted; transcripts are never logged. The web build has no `transcribe`, so the button
-  and the Settings section are hidden there.
-- The Esc capture handler of the composer drops a recording first, so it does not interrupt Claude. Ctrl+Shift+Space
-  is an in-window shortcut (not `globalShortcut`), only while Rendered is visible.
-- e2e: Chromium's fake microphone (`--use-fake-device-for-media-stream`, a beep) and a fake `whisper-cli` in the test
-  home. `--use-file-for-fake-audio-capture` needs a 48 kHz file; a 16 kHz one records silence.
+- Capture: `getUserMedia` into an `AudioContext` at 16 kHz (Chromium resamples) and an AudioWorklet
+  (`audio/pcm-worklet.ts`, bundled with `?worker&url`, so no CSP change) that posts 100 ms blocks.
+- `audio/dictation.ts`: `Segmenter` cuts segments at 0.6 s pauses (20 ms frames, energy over an adaptive noise floor,
+  minimum 0.25 s of speech, 0.3 s pre-roll, 20 s maximum), so each segment starts at a word boundary and silence is
+  never sent. `Stabilizer` shows a word as settled once two live passes agree up to it (case, punctuation and accents
+  aside). `repeats` drops a final text already at the end of what was said (Whisper copies its prompt on unclear
+  segments).
+- `main/whisper-server.ts`: one `whisper-server` per model on a Unix socket in a private temporary folder; warmed when
+  recording starts, stopped after 10 min idle, on quit and on signals. Requests are serialized (it serves one at a
+  time). Live passes are greedy (`beam_size` 1) every ≥0.5 s while none is in flight; the final pass of a segment uses
+  beam 5 and the text said before (last 200 chars) as `prompt`. Threads: one per physical core (6 beat 8 and 10).
+- Language: with "auto", the first pass asks for `verbose_json` to learn the detected language and later passes send
+  it; detecting on every pass made each one about three times slower. `json` otherwise (`verbose_json` is slow too).
+- Measured on a Ryzen 5 7540U CPU, base, Spanish LibriVox readers fed in real time: live pass ~1.1–1.5 s, final text
+  1.5–2.5 s after each pause, ~1.3 s after Stop. small: ~3.5–4 s per pass, too slow live. A smaller audio context
+  (`-ac`) loops ("y además se encuentra…" repeated) and is not used. Parakeet (whisper.cpp's parakeet-cli) was
+  faster on long clips but empty on 2 s ones and has no server.
+- Without `whisper-server`, live passes are skipped and each segment's final pass runs `whisper-cli`.
+- `looksLooped` drops passes with a 3-word sequence 3 times or more than 6 words a second.
+- e2e: Chromium's fake microphone from a generated 48 kHz file (1.2 s tone, 0.8 s silence; a 16 kHz file records
+  silence) and a fake `whisper-server` (Node, on the socket) or `whisper-cli` in the test home.
 
 ### v0.30.0 — Monitors tab, subagents, status bar, Artifacts rows
 

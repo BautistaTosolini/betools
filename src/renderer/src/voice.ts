@@ -1,128 +1,205 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { encodeWav, rms, RATE } from './wav'
+import workletUrl from './audio/pcm-worklet.ts?worker&url'
+import { repeats, Segmenter, Stabilizer } from './audio/dictation'
+import { encodeWav, RATE } from './audio/wav'
 
 const api = window.clawhip
 
-// Clips shorter than this, or quieter, are not sent: Whisper tends to invent words for silence.
-const MIN_SECONDS = 0.4
-const MIN_RMS = 0.004
 // A recording stops by itself after this long.
 export const MAX_SECONDS = 300
+// Live passes are at most this often (and never two at once): each one takes about a second on a CPU.
+const LIVE_EVERY_MS = 500
 
 export const voiceAvailable = typeof api.transcribe === 'function'
 
-// Recorded audio (webm/opus) to 16 kHz mono samples.
-async function toSamples(blob: Blob): Promise<Float32Array> {
-  const ctx = new AudioContext()
-  try {
-    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer())
-    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * RATE)), RATE)
-    const src = off.createBufferSource()
-    src.buffer = decoded
-    src.connect(off.destination)
-    src.start()
-    return (await off.startRendering()).getChannelData(0)
-  } finally {
-    void ctx.close()
-  }
+export type VoiceState = 'idle' | 'recording' | 'transcribing'
+export interface LiveText {
+  stable: string
+  tail: string
 }
 
-export type VoiceState = 'idle' | 'recording' | 'transcribing'
+const errorText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
-// Records from the microphone and hands the transcript to `onText`. `key` (the session) is sent with each request,
-// so that cancelling stops only this one. Errors and "nothing heard" go to `onError`.
+interface Run {
+  id: number
+  ctx: AudioContext
+  stream: MediaStream
+  node: AudioWorkletNode
+  seg: Segmenter
+  stab: Stabilizer
+  // Final passes run one after another, in the order the segments ended.
+  finals: Promise<void>
+  // Text already put in the box during this recording: the context (prompt) for the next segments.
+  said: string
+  heard: boolean
+  live: boolean
+  inFlight: boolean
+  lastLive: number
+  // Segment number: a live result for a segment that has ended since is dropped.
+  segNo: number
+  // Language detected on the first segment, when the setting is to detect it.
+  lang?: string
+  // Live text of segments that ended and wait for their final pass, shown until it arrives.
+  waiting: Map<number, string>
+  current: LiveText
+}
+
+// Dictation: while you speak, each segment (up to a pause) is transcribed again every half second and shown as live
+// text; when the segment ends it gets a final, more careful pass, and that text goes to `onText` (the message box).
+// `key` (the session) goes with each request.
 export function useVoice(key: string, onText: (text: string) => void, onError: (msg: string) => void) {
   const [state, setState] = useState<VoiceState>('idle')
   const [seconds, setSeconds] = useState(0)
-  const rec = useRef<{ recorder: MediaRecorder; stream: MediaStream; chunks: Blob[]; cancelled: boolean } | null>(null)
-  // Bumped on cancel and on unmount, so that a transcript arriving late is dropped.
-  const run = useRef(0)
+  const [live, setLive] = useState<LiveText>({ stable: '', tail: '' })
+  const runRef = useRef<Run | null>(null)
+  // Bumped on cancel and on unmount, so that results arriving late are dropped.
+  const gen = useRef(0)
   const starting = useRef(false)
   const cb = useRef({ onText, onError })
   cb.current = { onText, onError }
   const stateRef = useRef(state)
   stateRef.current = state
 
-  const release = () => {
-    rec.current?.stream.getTracks().forEach((t) => t.stop())
-    rec.current = null
+  const showLive = (r: Run) => {
+    const before = [...r.waiting.values()].join(' ')
+    setLive({ stable: [before, r.current.stable].filter(Boolean).join(' '), tail: r.current.tail })
+  }
+
+  const release = (r: Run) => {
+    r.node.port.onmessage = null
+    r.node.disconnect()
+    r.stream.getTracks().forEach((t) => t.stop())
+    void r.ctx.close().catch(() => {})
+  }
+
+  const livePass = (r: Run) => {
+    if (!r.live || r.inFlight || !r.seg.hasSpeech || Date.now() - r.lastLive < LIVE_EVERY_MS) return
+    r.inFlight = true
+    r.lastLive = Date.now()
+    const no = r.segNo
+    api
+      .transcribe(key, encodeWav(r.seg.audio()), { final: false, prompt: r.said.slice(-200), language: r.lang })
+      .then((res) => {
+        if (gen.current !== r.id || res === null) return
+        r.lang ??= res.language
+        if (no !== r.segNo) return
+        r.current = r.stab.update(res.text)
+        showLive(r)
+      })
+      .catch(() => {})
+      .finally(() => (r.inFlight = false))
+  }
+
+  const endSegment = (r: Run) => {
+    const audio = r.seg.take()
+    const no = r.segNo++
+    const shown = [r.current.stable, r.current.tail].filter(Boolean).join(' ')
+    r.stab.reset()
+    r.current = { stable: '', tail: '' }
+    if (!audio) return showLive(r)
+    r.heard = true
+    if (shown) r.waiting.set(no, shown)
+    showLive(r)
+    r.finals = r.finals.then(async () => {
+      if (gen.current !== r.id) return
+      try {
+        const res = await api.transcribe(key, encodeWav(audio), { final: true, prompt: r.said.slice(-200), language: r.lang })
+        if (gen.current !== r.id || !res) return
+        r.lang ??= res.language
+        const text = res.text
+        if (text && !repeats(r.said, text)) {
+          r.said = `${r.said} ${text}`.trim()
+          cb.current.onText(text)
+        }
+      } catch (e) {
+        if (gen.current === r.id) cb.current.onError(errorText(e))
+      } finally {
+        r.waiting.delete(no)
+        if (gen.current === r.id) showLive(r)
+      }
+    })
+  }
+
+  const begin = async (id: number) => {
+    const status = await api.voiceStatus()
+    if (gen.current !== id) return
+    if (!status.ready) {
+      cb.current.onError(
+        status.bin || status.live ? 'Voice input needs a Whisper model: see Settings → Voice input.' : 'Voice input needs whisper.cpp: see Settings → Voice input.'
+      )
+      return
+    }
+    if (status.live) void api.warmVoice()
+    let stream: MediaStream
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    } catch (e) {
+      if (gen.current === id) cb.current.onError(`Could not open the microphone: ${errorText(e)}`)
+      return
+    }
+    let ctx: AudioContext | null = null
+    try {
+      // The context runs at 16 kHz: Chromium resamples the microphone, and the samples are what Whisper reads.
+      ctx = new AudioContext({ sampleRate: RATE })
+      await ctx.audioWorklet.addModule(workletUrl)
+      if (gen.current !== id) throw new Error('cancelled')
+      const node = new AudioWorkletNode(ctx, 'pcm-tap')
+      ctx.createMediaStreamSource(stream).connect(node)
+      const r: Run = {
+        id, ctx, stream, node, seg: new Segmenter(), stab: new Stabilizer(), finals: Promise.resolve(), said: '', heard: false,
+        live: status.live, inFlight: false, lastLive: 0, segNo: 0, waiting: new Map(), current: { stable: '', tail: '' }
+      }
+      runRef.current = r
+      node.port.onmessage = (e: MessageEvent<Float32Array>) => {
+        if (gen.current !== id) return
+        if (r.seg.push(e.data)) endSegment(r)
+        else livePass(r)
+      }
+    } catch (e) {
+      stream.getTracks().forEach((t) => t.stop())
+      void ctx?.close().catch(() => {})
+      if (gen.current === id && (e as Error).message !== 'cancelled') cb.current.onError(`Could not record: ${errorText(e)}`)
+      return
+    }
+    setLive({ stable: '', tail: '' })
+    setSeconds(0)
+    setState('recording')
   }
 
   const start = useCallback(async () => {
     if (stateRef.current !== 'idle' || starting.current) return
     starting.current = true
-    const mine = ++run.current
+    const id = ++gen.current
     try {
-      await begin(mine)
+      await begin(id)
     } finally {
       starting.current = false
     }
   }, [key])
 
-  const begin = async (mine: number) => {
-    const status = await api.voiceStatus()
-    if (run.current !== mine) return
-    if (!status.ready) {
-      cb.current.onError(
-        status.bin ? 'Voice input needs a Whisper model: see Settings → Voice input.' : 'Voice input needs whisper.cpp: see Settings → Voice input.'
-      )
-      return
-    }
-    let stream: MediaStream
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
-    } catch (e) {
-      if (run.current === mine) cb.current.onError(`Could not open the microphone: ${(e as Error).message}`)
-      return
-    }
-    // Cancelled (or another session selected) while the microphone was opening.
-    if (run.current !== mine) {
-      stream.getTracks().forEach((t) => t.stop())
-      return
-    }
-    const recorder = new MediaRecorder(stream)
-    const r = { recorder, stream, chunks: [] as Blob[], cancelled: false }
-    rec.current = r
-    recorder.ondataavailable = (e) => e.data.size && r.chunks.push(e.data)
-    recorder.onstop = async () => {
-      r.stream.getTracks().forEach((t) => t.stop())
-      if (r.cancelled || run.current !== mine) return
-      setState('transcribing')
-      try {
-        const samples = await toSamples(new Blob(r.chunks, { type: recorder.mimeType }))
-        if (samples.length < MIN_SECONDS * RATE || rms(samples) < MIN_RMS) {
-          if (run.current === mine) cb.current.onError('Nothing was heard. Check the microphone and try again.')
-          return
-        }
-        const text = await api.transcribe(key, encodeWav(samples))
-        if (run.current !== mine) return
-        if (text) cb.current.onText(text)
-        else cb.current.onError('Nothing was understood. Try again, closer to the microphone.')
-      } catch (e) {
-        if (run.current === mine) cb.current.onError(String((e as Error).message).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
-      } finally {
-        if (run.current === mine) setState('idle')
-      }
-    }
-    recorder.start()
-    setSeconds(0)
-    setState('recording')
-  }
-
   const stop = useCallback(() => {
-    if (stateRef.current === 'recording' && rec.current?.recorder.state === 'recording') rec.current.recorder.stop()
-  }, [])
+    const r = runRef.current
+    if (stateRef.current !== 'recording' || !r) return
+    release(r)
+    endSegment(r)
+    setState('transcribing')
+    void r.finals.then(() => {
+      if (gen.current !== r.id) return
+      runRef.current = null
+      if (!r.heard) cb.current.onError('Nothing was heard. Check the microphone and try again.')
+      setLive({ stable: '', tail: '' })
+      setState('idle')
+    })
+  }, [key])
 
   const cancel = useCallback(() => {
-    run.current++
-    if (rec.current) {
-      rec.current.cancelled = true
-      if (rec.current.recorder.state !== 'inactive') rec.current.recorder.stop()
-      release()
-    }
-    if (stateRef.current === 'transcribing') void api.cancelTranscribe(key)
+    gen.current++
+    const r = runRef.current
+    runRef.current = null
+    if (r) release(r)
+    setLive({ stable: '', tail: '' })
     setState('idle')
-  }, [key])
+  }, [])
 
   const toggle = useCallback(() => {
     if (stateRef.current === 'idle') void start()
@@ -144,5 +221,5 @@ export function useVoice(key: string, onText: (text: string) => void, onError: (
   // A different session, or the composer going away, drops the recording: the text belongs to where it started.
   useEffect(() => () => cancel(), [cancel])
 
-  return { state, seconds, toggle, cancel }
+  return { state, seconds, live, toggle, stop, cancel }
 }

@@ -768,10 +768,19 @@ function registerIpc(): void {
   ipcMain.handle('settings:update', (_e, patch: Partial<Settings>) => settings.update(patch))
   ipcMain.handle('voice:status', () => voiceStatus(settings.get().voiceModel))
   // The transcript is returned only to the window: it is never logged.
-  ipcMain.handle('voice:transcribe', (_e, key: string, wav: Uint8Array) => {
+  ipcMain.handle('voice:transcribe', (_e, key: string, wav: Uint8Array, opts?: { final?: boolean; prompt?: string; language?: string }) => {
     const s = settings.get()
-    return voice.transcribe(String(key), wav, { model: s.voiceModel, language: s.voiceLanguage })
+    // The window passes the language detected on the first segment, so that later ones skip detection (it makes
+    // each pass about three times slower).
+    const detected = s.voiceLanguage === 'auto' && typeof opts?.language === 'string' && /^[a-z]{2,3}$/.test(opts.language) ? opts.language : null
+    return voice.transcribe(String(key), wav, {
+      model: s.voiceModel,
+      language: detected ?? s.voiceLanguage,
+      final: opts?.final !== false,
+      prompt: typeof opts?.prompt === 'string' ? opts.prompt.slice(-400) : undefined
+    })
   })
+  ipcMain.handle('voice:warm', () => voice.warm(settings.get().voiceModel))
   ipcMain.handle('voice:cancel', (_e, key: string) => voice.cancel(String(key)))
 
   ipcMain.handle('slash:list', (_e, sessionId: string, quick?: boolean) => {
@@ -1034,6 +1043,7 @@ app.on('before-quit', () => {
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
   voice.cancelAll()
+  voice.stopServer()
   ptys?.killAll()
   shells?.killAll()
 })
@@ -1044,6 +1054,7 @@ for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
   process.on(sig, () => {
     quitting = true
     voice.cancelAll()
+    voice.stopServer()
     ptys?.killAll()
     shells?.killAll()
     app.quit()
