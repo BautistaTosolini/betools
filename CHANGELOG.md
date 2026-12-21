@@ -17,6 +17,9 @@ no tag or release.
 
 ### Fixed
 
+- Permissions with a command too long for Claude's screen: the end of the command showed as loose lines with "│" bars
+  and the question and options were pushed out of view. It is a command block again, with a note that the CLI tab has
+  all of it.
 - Monitors: commands Claude Code runs in the background did not show up by themselves (their empty output hid where
   their output goes), and background subagents never showed as finished.
 

@@ -3,20 +3,25 @@
 // Partes del encabezado de un diálogo. En un permiso (Claude Code 2.1.33x) el comando va entre dos líneas "╌╌╌",
 // cada línea con "│ " adelante (también las que la terminal parte por largas): se junta en un solo bloque. La primera
 // línea de un permiso es el tipo ("Bash command") y "Tip: …" es un consejo, no parte de la pregunta.
-export type HeaderPart = { kind: 'code' | 'text' | 'bullet' | 'title' | 'tip' | 'block'; text: string }
+// cut: a block whose start does not fit on the screen (Claude Code shows "↑ N more lines"): only its end is here.
+export type HeaderPart = { kind: 'code' | 'text' | 'bullet' | 'title' | 'tip' | 'block'; text: string; cut?: boolean }
 const DASHED = /^\s*╌{8,}\s*$/
 export function headerParts(lines: string[]) {
   const tabs: string[] = []
   const rest: HeaderPart[] = []
-  const hasBlock = lines.filter((l) => DASHED.test(l)).length >= 2
-  let inBlock = false
+  const dashes = lines.filter((l) => DASHED.test(l)).length
+  // A command too long for the screen loses its top, the opening "╌╌╌" line with it: only the closing one is left, and
+  // the "│" lines above it are the end of the command.
+  const cutTop = dashes === 1 && lines.some((l) => /^\s*│/.test(l))
+  const hasBlock = dashes >= 2 || cutTop
+  let inBlock = cutTop
   let block: string[] = []
   // Pregunta larga de AskUserQuestion (Claude Code 2.1.335): la parte en varias líneas, cada una con "│ " adelante.
   // Es un solo párrafo: se junta en una parte para que la pregunta entera sea el título.
   let quoted = false
   for (const raw of lines) {
-    if (!inBlock && /^│(\s|$)/.test(raw)) {
-      const t = raw.replace(/^│\s?/, '').trim()
+    if (!inBlock && /^\s*│(\s|$)/.test(raw)) {
+      const t = raw.replace(/^\s*│\s?/, '').trim()
       const prev = rest[rest.length - 1]
       if (t && quoted && prev?.kind === 'text') prev.text += ' ' + t
       else if (t) rest.push({ kind: 'text', text: t })
@@ -26,7 +31,7 @@ export function headerParts(lines: string[]) {
     quoted = false
     if (DASHED.test(raw)) {
       if (inBlock) {
-        rest.push({ kind: 'block', text: block.join('\n') })
+        rest.push({ kind: 'block', text: block.join('\n'), ...(cutTop && !rest.length ? { cut: true } : {}) })
         block = []
       }
       inBlock = !inBlock

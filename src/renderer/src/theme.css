@@ -1091,3 +1091,4 @@ li:has(> .md-check), li:has(> p > .md-check) { list-style: none; margin-left: -1
 .sb-sub { font-family: var(--mono); font-size: 10.5px; color: var(--faint, var(--muted)); }
 .sb-pct, .sb-today strong { font-family: var(--mono); font-size: 11.5px; }
 .artifact-search { flex: none; padding: 8px 12px 2px; }
+.menu-command-cut { margin: 0; padding: 6px 14px 0; font-size: 11.5px; color: var(--muted); }

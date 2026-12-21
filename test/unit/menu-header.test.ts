@@ -57,3 +57,46 @@ describe('tabs of Claude Code 2.1.348', () => {
   it('several questions, with the answered ones marked', () =>
     expect(headerParts(['Ask  Main fruit ✔   Size   Submit', '', 'Which size?']).tabs).toEqual(['☒ Main fruit', '☐ Size', '☐ Submit']))
 })
+
+describe('a permission whose command does not fit on the screen', () => {
+  // Claude Code cuts the top of a long command: its opening "╌╌╌" line and its title go, "↑ N more lines" shows below.
+  const screen = [
+    '❯ write the report',
+    '─'.repeat(110),
+    '│ | Daily window (N) | 7 days |',
+    '│ | Latency | 1 day |',
+    '│',
+    '│ Why:',
+    '│ - **The 7-day window covers 99.7 % of the changes** of the main collection.',
+    '│ E',
+    '│ cd /tmp/scratch && python render.py docs/report.md report.pdf && rm -f out/*; pdftoppm -r 60 -png',
+    '│  report.pdf out/x',
+    '╌'.repeat(110),
+    "│ Dangerous rm operation on 'out/*': Claude Code can't follow the directory changes in this command",
+    '',
+    ' Do you want to proceed?',
+    ' ❯ 1. Yes',
+    '   2. No',
+    '↑ 31 more lines',
+    'tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'
+  ]
+
+  it('keeps the options and shows the end of the command as one block, marked as cut, then the warning and the question', async () => {
+    const { parseMenu } = await import('../../src/renderer/src/menu-parser')
+    const menu = parseMenu(screen)!
+    expect(menu.options.map((o) => o.label)).toEqual(['Yes', 'No'])
+    const { rest, qi } = headerParts(menu.header)
+    expect(rest.map((r) => r.kind)).toEqual(['block', 'text', 'text'])
+    expect(rest[0].cut).toBe(true)
+    expect(rest[0].text.split('\n')[0]).toBe('| Daily window (N) | 7 days |')
+    expect(rest[0].text).toContain('rm -f out/*')
+    expect(rest[0].text).not.toMatch(/^│/m)
+    expect(rest[1].text).toMatch(/^Dangerous rm operation/)
+    expect(rest[qi].text).toBe('Do you want to proceed?')
+  })
+
+  it('a whole command (both "╌╌╌" lines on screen) is not marked as cut', () => {
+    const { rest } = headerParts(['Bash command', '╌'.repeat(40), '│ ls -la', '╌'.repeat(40), 'Do you want to proceed?'])
+    expect(rest.map((r) => [r.kind, r.cut])).toEqual([['title', undefined], ['block', undefined], ['text', undefined]])
+  })
+})

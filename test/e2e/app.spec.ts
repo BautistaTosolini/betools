@@ -373,6 +373,25 @@ test.describe('Rendered: live work', () => {
     await expect(tab).toContainText('1')
   })
 
+  test('a permission whose long command does not fit shows the end of it as a block, with the question and options in view', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'askcut')
+    const panel = p.locator('.menu-panel')
+    await expect(panel.locator('.menu-question')).toHaveText('Do you want to proceed?')
+    await expect(panel.locator('.menu-command')).toHaveCount(1)
+    await expect(panel.locator('.menu-command-cut')).toContainText('the CLI tab has all of it')
+    await expect(panel.locator('.menu-command pre')).toContainText('rm -f out/*')
+    await expect(panel.locator('.menu-command pre')).not.toContainText('│')
+    await expect(panel.locator('.menu-label')).toContainText('Dangerous rm operation')
+    // The options are on screen, not below a long column of text.
+    const yes = panel.locator('.menu-option', { hasText: 'Yes' })
+    await expect(yes).toBeInViewport()
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'permission-cut.png') })
+    await yes.click()
+    await expect.poll(() => events(ctx).some((e) => e.ev === 'menu' && e.id === 'askcut' && e.choice === 'Yes')).toBe(true)
+  })
+
   test('Esc interrupts Claude from Rendered', async () => {
     ctx = await launch()
     await prompt(ctx, 'work')

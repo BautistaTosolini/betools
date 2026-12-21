@@ -372,7 +372,7 @@ function FormPanel({ id, menu, form }: { id: string; menu: Menu; form: Form }) {
 
 // Comando de un permiso: bloque de código con colores (Bash), su lenguaje y un botón para copiarlo. Si es largo, se
 // desplaza dentro del bloque.
-function CommandBlock({ text, lang }: { text: string; lang: string }) {
+function CommandBlock({ text, lang, cut }: { text: string; lang: string; cut?: boolean }) {
   const [copied, setCopied] = useState(false)
   const lines = highlightLang(text, lang)
   return (
@@ -390,6 +390,7 @@ function CommandBlock({ text, lang }: { text: string; lang: string }) {
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
+      {cut && <p className="menu-command-cut">Only the end of this command fits on Claude's screen: the CLI tab has all of it.</p>}
       <pre>
         <code>
           {lines
@@ -449,7 +450,7 @@ function ChoicePanel({ id, menu, onText }: { id: string; menu: Menu; onText(): v
             <span className="menu-tip-label">Tip</span> {r.text}
           </p>
         ) : r.kind === 'block' ? (
-          <CommandBlock key={i} text={r.text} lang={/bash|shell|command/i.test(title?.text ?? '') ? 'bash' : ''} />
+          <CommandBlock key={i} text={r.text} lang={/bash|shell|command/i.test(title?.text ?? '') || r.cut ? 'bash' : ''} cut={r.cut} />
         ) : r.kind === 'bullet' ? (
           <p key={i} className={`menu-bullet ${r.text.startsWith('→') ? 'answer' : ''}`}>{r.text}</p>
         ) : r.kind === 'code' ? (

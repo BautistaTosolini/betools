@@ -134,7 +134,7 @@ function interactive() {
         rule(),
         ...header.map((h) => `  ${h}`),
         ...options.map((o, i) => (numbered ? `  ${i === cursor ? '❯' : ' '} ${i + 1}. ${o}` : `  ${i === cursor ? '❯' : ' '} ${o}`)),
-        '',
+        ...(mode.above ? [`  ↑ ${mode.above} more lines`] : ['']),
         `  ${hint}`
       ])
     }
@@ -422,6 +422,29 @@ function interactive() {
         ],
         options: ['Yes', 'Yes, and allow /tmp/acme-demo access and python3 - commands', 'Yes, and switch to auto mode · auto mode handles these prompts for you', 'No'],
         hint: 'Esc to cancel · Tab to amend', amend: null
+      }
+      return render()
+    }
+    // A command too long for the screen: Claude Code cuts its top (title and opening "╌╌╌" line) and says how many
+    // lines are above.
+    if (cmd === 'askcut') {
+      hook('Notification', JSON.stringify({ notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }))
+      mode = {
+        kind: 'menu', id: 'askcut', numbered: true, cursor: 0, above: 31,
+        header: [
+          '│ | Daily window (N) | 7 days |',
+          '│ | Latency | 1 day |',
+          '│',
+          '│ Why: the 7-day window covers 99.7 % of the changes.',
+          '│ cd /tmp/acme-demo && python3 render.py report.md report.pdf',
+          '│   && rm -f out/*; pdftoppm -r 60 -png report.pdf out/x',
+          '╌'.repeat(70),
+          "│ Dangerous rm operation on 'out/*': Claude Code can't follow the directory changes in this command",
+          '',
+          'Do you want to proceed?'
+        ],
+        options: ['Yes', 'No'],
+        hint: 'tab to amend · ctrl+x r to report unwanted prompt · esc to cancel', amend: null
       }
       return render()
     }
