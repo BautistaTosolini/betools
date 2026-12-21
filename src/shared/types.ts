@@ -92,6 +92,18 @@ export interface Settings {
   usageSession: boolean
   usageLimits: boolean
   usageToday: boolean
+  // Voice input: spoken language passed to whisper.cpp ('auto' detects it) and the model to use ('' = the best found).
+  voiceLanguage: string
+  voiceModel: string
+}
+
+export interface VoiceStatus {
+  ready: boolean
+  bin: string | null
+  // Model names found ("small", "large-v3-turbo-q5_0"), best first, and the one that will be used.
+  models: string[]
+  model: string | null
+  dir: string
 }
 
 export interface DiscoveredSession {

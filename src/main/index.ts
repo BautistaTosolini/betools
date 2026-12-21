@@ -30,6 +30,7 @@ import { ChangeTracker, FileWatcher, findFiles, gitInfo, headContent, listDir } 
 import { dirsOf, GitWatcher, sessionRepos } from './git-panel'
 import { PR_VARS, pullRequests, type PrEnv } from './pull-requests'
 import { contextMenuTemplate } from './context-menu'
+import { Transcriber, voiceStatus } from './voice'
 import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Session, SessionMeta, SessionStatus, Settings } from '../shared/types'
 
 // Dos instancias reanudarían las mismas sesiones y escribirían el mismo transcript.
@@ -60,6 +61,7 @@ let titles: TabTitles
 let secrets: LocalSecrets
 let lines: StatusLineWatcher
 let daily: DailyTokenCounter
+const voice = new Transcriber()
 
 // "claude-opus-5-5" → "Opus 5.5"; "claude-sonnet-4-5-20250929" → "Sonnet 4.5". Solo para cuando
 // todavía no hay status line (sesión sin lanzar): ahí Claude Code da el nombre visible.
@@ -764,6 +766,13 @@ function registerIpc(): void {
   })
   ipcMain.handle('settings:get', () => settings.get())
   ipcMain.handle('settings:update', (_e, patch: Partial<Settings>) => settings.update(patch))
+  ipcMain.handle('voice:status', () => voiceStatus(settings.get().voiceModel))
+  // The transcript is returned only to the window: it is never logged.
+  ipcMain.handle('voice:transcribe', (_e, key: string, wav: Uint8Array) => {
+    const s = settings.get()
+    return voice.transcribe(String(key), wav, { model: s.voiceModel, language: s.voiceLanguage })
+  })
+  ipcMain.handle('voice:cancel', (_e, key: string) => voice.cancel(String(key)))
 
   ipcMain.handle('slash:list', (_e, sessionId: string, quick?: boolean) => {
     const session = store.find(sessionId)
@@ -1024,6 +1033,7 @@ app.on('before-quit', () => {
 // y se retoman con --resume en el próximo arranque.
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
+  voice.cancelAll()
   ptys?.killAll()
   shells?.killAll()
 })

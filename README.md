@@ -52,6 +52,26 @@ A status bar along the bottom of the window shows how many sessions are working,
 
 If you are not signed in to Claude, betools asks you to sign in before opening, and no session starts until then.
 
+### Voice input
+
+Dictate instead of typing: **Voice** in the footer of the message box, or `Ctrl+Shift+Space`, starts recording, and the
+same again stops it. The text goes into the box at the cursor for you to review and send; Esc drops the recording.
+It is transcribed on your computer with [whisper.cpp](https://github.com/ggml-org/whisper.cpp), so the audio is not
+sent anywhere. To set it up, build whisper.cpp and put `whisper-cli` on your PATH or in
+`~/.local/share/betools/whisper/`, and download a model (for example `ggml-small.bin` from
+[ggerganov/whisper.cpp on Hugging Face](https://huggingface.co/ggerganov/whisper.cpp)) into that folder:
+
+```bash
+git clone https://github.com/ggml-org/whisper.cpp && cd whisper.cpp
+cmake -B build -DBUILD_SHARED_LIBS=OFF && cmake --build build -j --config Release --target whisper-cli
+mkdir -p ~/.local/share/betools/whisper && cp build/bin/whisper-cli ~/.local/share/betools/whisper/
+bash models/download-ggml-model.sh small && cp models/ggml-small.bin ~/.local/share/betools/whisper/
+```
+
+**Settings → Voice input** shows whether it is ready, the spoken language (detected by default) and, with more than
+one model, which to use. On a CPU, `small` takes a few seconds per sentence and handles languages other than English
+well; `base` is faster and less accurate.
+
 ### Search with Ctrl+F
 
 `Ctrl+F` searches the Rendered conversation and `.md` files, both when reading and when editing them (in Visual and Source). Enter goes to the next match, Shift+Enter to the previous one, and Esc closes. It does not search Claude's tool commands or results, and in Rendered it searches the loaded messages (for older ones, use "Show earlier messages"). In the Terminal and CLI tabs, `Ctrl+F` still goes to the process.

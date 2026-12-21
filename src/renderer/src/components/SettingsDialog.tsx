@@ -1,4 +1,6 @@
-import type { Settings, Theme } from '../../../shared/types'
+import { useEffect, useState } from 'react'
+import type { Settings, Theme, VoiceStatus } from '../../../shared/types'
+import { voiceAvailable } from '../voice'
 import { applyTheme } from '../theme'
 import { updateSettings, useSettings } from '../settings'
 import { Modal } from './Modal'
@@ -16,6 +18,17 @@ const USAGE: { key: Flag; label: string; hint: string }[] = [
   { key: 'usageToday', label: 'Tokens today', hint: 'Tokens used today across all Claude Code sessions' }
 ]
 
+// Languages Whisper handles well; 'auto' lets it detect the language of each clip.
+const LANGUAGES: [string, string][] = [
+  ['auto', 'Detect automatically'],
+  ['en', 'English'],
+  ['es', 'Spanish'],
+  ['pt', 'Portuguese'],
+  ['fr', 'French'],
+  ['de', 'German'],
+  ['it', 'Italian']
+]
+
 const GENERAL: { key: Flag; label: string; hint: string }[] = [
   { key: 'autostart', label: 'Open at login', hint: 'Starts hidden in the tray' },
   { key: 'closeToTray', label: 'Close to tray', hint: 'The X hides the window; sessions keep running' },
@@ -23,6 +36,69 @@ const GENERAL: { key: Flag; label: string; hint: string }[] = [
   { key: 'eagerStart', label: 'Start all on launch', hint: 'Otherwise each one starts when selected' },
   { key: 'remoteControl', label: 'Remote Control', hint: 'Every session, new or resumed, can be used from claude.ai and the phone. Applies on (re)start' }
 ]
+
+function VoiceSettings({ s }: { s: Settings }) {
+  const [st, setSt] = useState<VoiceStatus | null>(null)
+  useEffect(() => {
+    void window.clawhip.voiceStatus().then(setSt)
+  }, [s.voiceModel])
+  if (!st) return null
+  return (
+    <section className="voice-settings">
+      <h3>Voice input</h3>
+      <p className="muted small">
+        Dictate with the Voice button or Ctrl+Shift+Space: the text goes in the box for you to review. It is transcribed on this computer with
+        whisper.cpp; the audio is not sent anywhere.
+      </p>
+      {st.ready ? (
+        <p className="small voice-ready" data-testid="voice-status" title={`${st.bin}\nModels in ${st.dir}`}>
+          Ready: {st.bin?.split('/').pop()} with the <b>{st.model}</b> model.
+        </p>
+      ) : (
+        <div className="small voice-setup" data-testid="voice-status">
+          <p>{!st.bin ? 'whisper.cpp was not found.' : 'No Whisper model was found.'} To set it up:</p>
+          <ol>
+            {!st.bin && (
+              <li>
+                Build whisper.cpp (github.com/ggml-org/whisper.cpp) and put <code>whisper-cli</code> on your PATH or in <code>{st.dir}</code>.
+              </li>
+            )}
+            {!st.models.length && (
+              <li>
+                Download a model, for example <code>ggml-small.bin</code> from huggingface.co/ggerganov/whisper.cpp, into <code>{st.dir}</code>.
+              </li>
+            )}
+            <li>Open Settings again to check.</li>
+          </ol>
+        </div>
+      )}
+      <div className="voice-row">
+        <label>
+          <span>Language</span>
+          <select data-testid="voice-language" value={s.voiceLanguage} onChange={(e) => void updateSettings({ voiceLanguage: e.target.value })}>
+            {LANGUAGES.map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {st.models.length > 1 && (
+          <label>
+            <span>Model</span>
+            <select data-testid="voice-model" value={st.model ?? ''} onChange={(e) => void updateSettings({ voiceModel: e.target.value })}>
+              {st.models.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+    </section>
+  )
+}
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const s = useSettings()
@@ -69,6 +145,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <p className="muted small">Shown under the message box. Turn everything off to hide it.</p>
           {toggles(USAGE)}
         </section>
+        {voiceAvailable && <VoiceSettings s={s} />}
         <section>
           <h3>General</h3>
           {toggles(GENERAL)}

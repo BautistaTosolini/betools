@@ -13,6 +13,8 @@ import { FindBar } from './FindBar'
 import { useFindKey } from '../find-key'
 import { useZoom } from '../zoom'
 import { useDraft } from '../drafts'
+import { useVoice, voiceAvailable } from '../voice'
+import { Icon } from './Icon'
 import { readActivity, readCliInput, readLive, readQueued, type Activity, type CliInput, type Live } from '../term-registry'
 
 const api = window.clawhip
@@ -677,6 +679,47 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
   useEffect(() => setFlash(null), [!!menu, !!panel])
   const lastEsc = useRef(0)
 
+  // Voice input: the transcript goes in at the cursor, with a space on each side if needed, for review before
+  // sending.
+  const caretRef = useRef(caret)
+  caretRef.current = caret
+  const voice = useVoice(
+    id,
+    (t) => {
+      const cur = textRef.current
+      const at = Math.min(caretRef.current, cur.length)
+      const before = cur.slice(0, at)
+      const after = cur.slice(at)
+      const head = before + (before && !/\s$/.test(before) ? ' ' : '') + t
+      setText(head + (after && !/^\s/.test(after) ? ' ' : '') + after)
+      setCaret(head.length)
+      pendingCaret.current = head.length
+      setFlash(null)
+    },
+    (msg) => setFlash(msg)
+  )
+  const voiceRef = useRef(voice)
+  voiceRef.current = voice
+  // Leaving Rendered (another session or tab) ends the recording; what was said is still transcribed into this
+  // session's box.
+  useEffect(() => {
+    if (!visible && voiceRef.current.state === 'recording') voiceRef.current.toggle()
+  }, [visible])
+  // Ctrl+Shift+Space starts and stops the recording from anywhere in Rendered.
+  useEffect(() => {
+    if (!voiceAvailable || !visible) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || !e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey || e.repeat) return
+      if (document.querySelector('[role="dialog"], .modal')) return
+      e.preventDefault()
+      e.stopPropagation()
+      if (voiceRef.current.state === 'idle' && (offRef.current || panelRef.current)) return
+      voiceRef.current.toggle()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [visible])
+
   // Con un diálogo de Claude abierto, las teclas de navegación siguen llegando aunque el foco haya salido de la caja
   // (un clic en la pregunta, en una opción o en el comando lo deja en el panel o en ninguna parte). Se manejan
   // igual que en la caja y el foco vuelve a ella, así las siguientes van por el camino de siempre.
@@ -714,6 +757,13 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
   }, [visible, menu, panel, id])
   const working = status === 'working'
   const off = status === 'stopped' || status === 'exited'
+  const offRef = useRef(off)
+  offRef.current = off
+  const panelRef = useRef(!!panel)
+  panelRef.current = !!panel
+  useEffect(() => {
+    if ((off || panel) && voiceRef.current.state === 'recording') voiceRef.current.cancel()
+  }, [off, !!panel])
 
   // Alto automático hasta 10 líneas.
   useLayoutEffect(() => {
@@ -738,6 +788,13 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current
       if (!k.visible || e.ctrlKey || e.altKey || e.metaKey) return
+      // Esc while dictating drops the recording (or the transcription) and nothing else: Claude keeps working.
+      if (e.key === 'Escape' && voiceRef.current.state !== 'idle') {
+        e.preventDefault()
+        e.stopPropagation()
+        voiceRef.current.cancel()
+        return
+      }
       const t = e.target as HTMLElement | null
       const inChat = !t || t === document.body || t === ref.current || !!t.closest?.('.conversation-wrap')
       const blocked = !inChat || !!document.querySelector('[role="dialog"], .modal, .dialog, .kebab .menu')
@@ -969,7 +1026,7 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
                 ? [['choose', '1-9'], ['move', '↑', '↓'], ['confirm', 'Enter'], ['cancel', 'Esc']]
                 : working
                   ? [['send', 'Enter'], ['stop', 'Esc'], ['send now', 'Ctrl+', 'Enter'], ['new line', 'Shift+', 'Enter'], ['mode', 'Shift+', 'Tab']]
-                  : [['send', 'Enter'], ['new line', 'Shift+', 'Enter'], ['mode', 'Shift+', 'Tab'], ['rewind', 'Esc', 'Esc']]
+                  : [['send', 'Enter'], ['new line', 'Shift+', 'Enter'], ['mode', 'Shift+', 'Tab'], ['rewind', 'Esc', 'Esc'], ...(voiceAvailable ? [['voice', 'Ctrl+', 'Shift+', 'Space']] : [])]
           ).map(([label, ...keys]) => (
             <span key={label} className="hint">
               {keys.map((k, n) => (
@@ -991,6 +1048,40 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
             e.currentTarget.value = ''
           }}
         />
+        {voiceAvailable && (
+          <button
+            className={`btn-sm ghost voice-btn ${voice.state}`}
+            aria-pressed={voice.state === 'recording'}
+            aria-label={voice.state === 'recording' ? 'Stop recording' : voice.state === 'transcribing' ? 'Cancel the transcription' : 'Voice input'}
+            title={
+              voice.state === 'recording'
+                ? 'Stop and transcribe (Ctrl+Shift+Space). Esc drops it'
+                : voice.state === 'transcribing'
+                  ? 'Transcribing on this computer. Click or Esc to cancel'
+                  : 'Dictate: the text goes in the box for you to review (Ctrl+Shift+Space)'
+            }
+            disabled={voice.state === 'idle' && (off || !!panel)}
+            onClick={voice.toggle}
+          >
+            {voice.state === 'recording' ? (
+              <>
+                <span className="voice-dot" aria-hidden="true" />
+                {`${Math.floor(voice.seconds / 60)}:${String(voice.seconds % 60).padStart(2, '0')}`}
+                <span className="voice-label">Stop</span>
+              </>
+            ) : voice.state === 'transcribing' ? (
+              <>
+                <span className="voice-spin" aria-hidden="true" />
+                <span className="voice-label">Transcribing…</span>
+              </>
+            ) : (
+              <>
+                <Icon name="mic" />
+                <span className="voice-label">Voice</span>
+              </>
+            )}
+          </button>
+        )}
         <button className="btn-sm ghost" title="Attach images (or paste / drop them in the box)" disabled={off || !!panel} onClick={() => fileRef.current?.click()}>
           Image
         </button>

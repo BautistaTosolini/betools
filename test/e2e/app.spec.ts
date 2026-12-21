@@ -60,6 +60,9 @@ interface LaunchOpts {
   // Comandos guardados de la carpeta (la crea si no hay folderEnv) y globales.
   folderCommands?: { id: string; name: string; command: string }[]
   globalCommands?: { id: string; name: string; command: string }[]
+  // A fake whisper-cli (shell script body) and a model, for voice input. The microphone is always Chromium's fake
+  // one (a beep), never a real one.
+  whisper?: string
 }
 
 const plainVars = (vars: Record<string, string>) =>
@@ -77,6 +80,12 @@ async function launch(opts: LaunchOpts = {}): Promise<Ctx> {
   for (const [name, text] of Object.entries(opts.files ?? {})) writeFileSync(join(cwd, name), text)
   writeFileSync(log, '')
   if (opts.signedOut) writeFileSync(join(home, '.fake-signed-out'), '')
+  if (opts.whisper) {
+    const w = join(home, '.local', 'share', 'betools', 'whisper')
+    mkdirSync(w, { recursive: true })
+    writeFileSync(join(w, 'ggml-small.bin'), '')
+    writeFileSync(join(w, 'whisper-cli'), `#!/bin/sh\n${opts.whisper}\n`, { mode: 0o755 })
+  }
   const id = randomUUID()
   const now = new Date().toISOString()
   const folders =
@@ -107,7 +116,7 @@ async function launch(opts: LaunchOpts = {}): Promise<Ctx> {
 
 async function start(c: { home: string; cwd: string; id: string; log: string; ud: string }): Promise<Ctx> {
   const app = await electron.launch({
-    args: [ROOT, `--user-data-dir=${c.ud}`],
+    args: [ROOT, `--user-data-dir=${c.ud}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
     cwd: ROOT,
     env: { ...process.env, HOME: c.home, CLAWHIP_CLAUDE_BIN: FAKE, FAKE_LOG: c.log, ELECTRON_ENABLE_LOGGING: '0' } as Record<string, string>
   })
@@ -1184,6 +1193,89 @@ test.describe('Send now (skip the queue)', () => {
     await p.keyboard.press('Shift+Enter')
     await p.keyboard.press('Control+Enter')
     await expect.poll(() => typed(ctx).slice(before)).toBe('\n\x18\x13')
+  })
+})
+
+test.describe('Voice input', () => {
+  const voiceBtn = (p: Page) => p.locator('.composer .voice-btn')
+  const typed = (c: Ctx) =>
+    events(c)
+      .filter((e) => e.ev === 'input')
+      .map((e) => e.data as string)
+      .join('')
+
+  test('the Voice button records, transcribes on this computer and puts the text at the cursor without sending it', async () => {
+    // The fake whisper-cli keeps its arguments and prints a transcript with a non-speech mark.
+    ctx = await launch({ whisper: 'printf "%s\\n" "$@" > "$HOME/whisper-args"; printf " run the unit tests\\n [BLANK_AUDIO]\\n"' })
+    const p = ctx.page
+    await expect.poll(() => events(ctx).some((e) => e.ev === 'hook' && e.event === 'SessionStart')).toBe(true)
+    await composer(p).fill('Please and then commit')
+    // Cursor after "Please".
+    await composer(p).press('Home')
+    for (let i = 0; i < 6; i++) await composer(p).press('ArrowRight')
+    const before = typed(ctx).length
+    await voiceBtn(p).click()
+    await expect(voiceBtn(p)).toHaveClass(/recording/)
+    await expect(voiceBtn(p)).toContainText(/0:0\dStop/)
+    await p.waitForTimeout(1200)
+    await voiceBtn(p).click()
+    await expect(composer(p)).toHaveValue('Please run the unit tests and then commit')
+    await expect(voiceBtn(p)).toContainText('Voice')
+    // Nothing went to Claude.
+    expect(typed(ctx).slice(before)).toBe('')
+    expect(events(ctx).some((e) => e.ev === 'prompt')).toBe(false)
+    const args = readFileSync(join(ctx.home, 'whisper-args'), 'utf8').trim().split('\n')
+    expect(args).toEqual(expect.arrayContaining(['-l', 'auto', '-nt', '-np']))
+    expect(args[args.indexOf('-m') + 1]).toMatch(/ggml-small\.bin$/)
+  })
+
+  test('Ctrl+Shift+Space starts and stops it; Esc drops a recording without stopping Claude', async () => {
+    ctx = await launch({ whisper: 'echo " dictated text"' })
+    const p = ctx.page
+    await prompt(ctx, 'work')
+    await expect(p.locator('.sidebar .session .status.working')).toBeVisible()
+    await p.keyboard.press('Control+Shift+Space')
+    await expect(voiceBtn(p)).toHaveClass(/recording/)
+    const before = typed(ctx).length
+    await p.keyboard.press('Escape')
+    await expect(voiceBtn(p)).toContainText('Voice')
+    await p.waitForTimeout(500)
+    // The Esc did not reach Claude, and nothing was transcribed.
+    expect(typed(ctx).slice(before)).toBe('')
+    await expect(composer(p)).toHaveValue('')
+    await p.keyboard.press('Control+Shift+Space')
+    await expect(voiceBtn(p)).toHaveClass(/recording/)
+    await p.waitForTimeout(800)
+    await p.keyboard.press('Control+Shift+Space')
+    await expect(composer(p)).toHaveValue('dictated text')
+    expect(typed(ctx).slice(before)).toBe('')
+  })
+
+  test('an error from whisper.cpp is shown above the box', async () => {
+    ctx = await launch({ whisper: 'echo "error: failed to load the model" >&2; exit 2' })
+    const p = ctx.page
+    await expect.poll(() => events(ctx).some((e) => e.ev === 'hook' && e.event === 'SessionStart')).toBe(true)
+    await voiceBtn(p).click()
+    await expect(voiceBtn(p)).toHaveClass(/recording/)
+    await p.waitForTimeout(800)
+    await voiceBtn(p).click()
+    await expect(p.locator('.composer-flash')).toContainText('failed (code 2): error: failed to load the model')
+    await expect(voiceBtn(p)).toContainText('Voice')
+  })
+
+  test('without whisper.cpp the button says where to set it up, and Settings shows the steps and the language', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await expect.poll(() => events(ctx).some((e) => e.ev === 'hook' && e.event === 'SessionStart')).toBe(true)
+    await voiceBtn(p).click()
+    await expect(p.locator('.composer-flash')).toContainText('Voice input needs whisper.cpp: see Settings → Voice input.')
+    await expect(voiceBtn(p)).not.toHaveClass(/recording/)
+    await p.getByTestId('open-settings').click()
+    const status = p.getByTestId('voice-status')
+    await expect(status).toContainText('whisper.cpp was not found')
+    await expect(status).toContainText('.local/share/betools/whisper')
+    await p.getByTestId('voice-language').selectOption('es')
+    await expect.poll(() => JSON.parse(readFileSync(join(ctx.home, '..', 'userdata', 'settings.json'), 'utf8')).voiceLanguage).toBe('es')
   })
 })
 
