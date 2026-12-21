@@ -986,6 +986,54 @@ test.describe('Files panel: what Claude is doing', () => {
 })
 
 test.describe('Artifacts panel', () => {
+  test('the search box finds documents by name or folder, word by word; Enter opens the first, Esc clears', async () => {
+    const work = join(mkdtempSync(join(tmpdir(), 'betools-art-')), 'project')
+    const files = ['docs/runbook.md', 'docs/platform/architecture.md', 'docs/platform/data-model.md', 'notes/weekly.md', 'src/server.ts', 'src/routes/health.ts']
+    const at = '2026-12-10T10:00:00Z'
+    for (const f of files) mkdirSync(join(work, f, '..'), { recursive: true })
+    ctx = await launch({
+      cwd: work,
+      files: Object.fromEntries(files.map((f) => [f, `# ${f}\n`])),
+      transcript: (id) => [
+        { type: 'user', cwd: work, sessionId: id, timestamp: at, message: { role: 'user', content: 'Write the docs' } },
+        ...files.flatMap((f, i) => [
+          { type: 'assistant', cwd: work, sessionId: id, timestamp: at, message: { id: `m${i}`, role: 'assistant', content: [{ type: 'tool_use', id: `w${i}`, name: 'Write', input: { file_path: join(work, f), content: 'x' } }] } },
+          { type: 'user', cwd: work, sessionId: id, timestamp: at, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `w${i}`, content: 'ok' }] } }
+        ])
+      ]
+    })
+    const p = ctx.page
+    const names = () => p.locator('.artifact .artifact-name')
+    const search = p.getByLabel('Search documents')
+    await expect(names()).toHaveCount(4)
+    // By name.
+    await search.fill('arch')
+    await expect(names()).toHaveText(['architecture.md'])
+    // By folder, and two words that have to be both there (any case).
+    await search.fill('PLATFORM')
+    await expect(names()).toHaveCount(2)
+    await search.fill('platform model')
+    await expect(names()).toHaveText(['data-model.md'])
+    // Nothing matches: it says so and offers to clear.
+    await search.fill('zzz')
+    await expect(p.locator('.artifacts .empty-state')).toContainText('Nothing matches')
+    await p.locator('.artifacts button', { hasText: 'Clear the search' }).click()
+    await expect(names()).toHaveCount(4)
+    // In All it searches every file.
+    await p.locator('.artifacts .artifact-tabs button', { hasText: 'All' }).click()
+    const all = p.getByLabel('Search files')
+    await all.fill('health')
+    await expect(names()).toHaveText(['health.ts'])
+    // Esc clears; Enter opens the first that matches.
+    await all.press('Escape')
+    await expect(all).toHaveValue('')
+    await p.locator('.artifacts .artifact-tabs button', { hasText: 'Documents' }).click()
+    await p.getByLabel('Search documents').fill('runbook')
+    await p.getByLabel('Search documents').press('Enter')
+    await expect(p.locator('.tabbar .doc-tab', { hasText: 'runbook.md' })).toHaveClass(/on/)
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'artifacts-search.png') })
+  })
+
   test('rows keep their size on hover (actions float), say what Claude did, and group by day', async () => {
     ctx = await launch({ files: { 'README.md': '# Readme\n' } })
     let p = ctx.page

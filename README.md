@@ -130,7 +130,7 @@ Monaco, the editor behind VS Code:
 ### Artifacts and Markdown editor
 
 - The right panel has two tabs:
-  - **Artifacts** lists the files Claude created or edited in the session.
+  - **Artifacts** lists the files Claude created or edited in the session, with a search box that finds them by name or folder.
   - **Files** shows the session folder as a tree, with the git branch and the changes of each file and folder,
     and a search by name. Files that are not Markdown open in an editor tab (Monaco, the editor behind VS Code)
     with syntax colors: edit and save with Ctrl+S, follow changes Claude makes on disk, and compare with git

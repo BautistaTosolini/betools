@@ -63,12 +63,15 @@ function TypeTile({ ext }: { ext: string }) {
 export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Props) {
   const [artifacts, setArtifacts] = useState<Artifact[]>([])
   const [onlyDocs, setOnlyDocs] = useState(true)
+  // Search: every word has to be in the file's name or its path (relative to the session's folder), in any case.
+  const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [, setTick] = useState(0)
 
   useEffect(() => {
     setArtifacts([])
     setError(null)
+    setQuery('')
     if (!session) return
     const id = session.id
     // Al seleccionar la sesión (o volver a la ventana) se pide la lista de nuevo para refrescar
@@ -89,9 +92,17 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
     return () => clearInterval(t)
   }, [])
 
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const matches = (a: Artifact) => {
+    const where = `${a.name} ${session ? displayDir(a.path, session.cwd) : a.path}`.toLowerCase()
+    return words.every((w) => where.includes(w))
+  }
   const visible = useMemo(
-    () => (onlyDocs ? artifacts.filter((a) => a.isDocument) : artifacts).slice().sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt)),
-    [artifacts, onlyDocs]
+    () =>
+      (onlyDocs ? artifacts.filter((a) => a.isDocument) : artifacts)
+        .filter(matches)
+        .sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt)),
+    [artifacts, onlyDocs, query, session?.cwd]
   )
   // Agrupados por el día del último cambio: Today, Yesterday, Earlier.
   const groups = useMemo(() => {
@@ -137,6 +148,26 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
           All <span className="n">{artifacts.length}</span>
         </button>
       </div>
+      {artifacts.length > 0 && (
+        <div className="artifact-search">
+          <input
+            className="files-search"
+            placeholder={onlyDocs ? 'Search documents…' : 'Search files…'}
+            aria-label={onlyDocs ? 'Search documents' : 'Search files'}
+            value={query}
+            spellCheck={false}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && query) {
+                e.stopPropagation()
+                setQuery('')
+              }
+              // Enter opens the first one that matches.
+              if (e.key === 'Enter' && visible[0]?.exists) open(visible[0])
+            }}
+          />
+        </div>
+      )}
       <ul className="artifact-list">
         {groups.map((g) => (
           <li key={g.label} className="artifact-group">
@@ -189,7 +220,18 @@ export function ArtifactsPanel({ session, switcher, onCollapse, onOpenDoc }: Pro
         ))}
         {session && visible.length === 0 && (
           <li>
-            {artifacts.length === 0 ? (
+            {words.length > 0 ? (
+              <Empty
+                title="Nothing matches"
+                action={
+                  <button className="btn-sm" onClick={() => setQuery('')}>
+                    Clear the search
+                  </button>
+                }
+              >
+                No {onlyDocs ? 'document' : 'file'} of this session has “{query.trim()}” in its name or folder.
+              </Empty>
+            ) : artifacts.length === 0 ? (
               <Empty title="No files yet">What Claude writes or edits in this session shows up here.</Empty>
             ) : (
               <Empty

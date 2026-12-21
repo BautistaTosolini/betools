@@ -8,7 +8,12 @@ no tag or release.
 
 ## [Unreleased]
 
-## [0.30.1] - 2026-12-18
+## [0.30.1] - 2026-12-21
+
+### Added
+
+- Artifacts: a search box finds documents (or, in All, any file) by name or folder, word by word. Enter opens the first
+  one that matches and Esc clears it.
 
 ### Fixed
 
