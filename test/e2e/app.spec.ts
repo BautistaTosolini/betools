@@ -62,6 +62,8 @@ interface LaunchOpts {
   globalCommands?: { id: string; name: string; command: string }[]
   // Electron's --password-store: "basic" keeps the test off the system keyring (encrypted values are then refused).
   passwordStore?: string
+  // Name of the test session (default "e2e").
+  sessionName?: string
 }
 
 const plainVars = (vars: Record<string, string>) =>
@@ -85,7 +87,7 @@ async function launch(opts: LaunchOpts = {}): Promise<Ctx> {
     opts.folderEnv || opts.folderCommands
       ? [{ id: 'f1', name: 'Client', color: '#5b8def', path: cwd, env: plainVars(opts.folderEnv ?? {}), commands: opts.folderCommands ?? [] }]
       : []
-  const session = { id, name: 'e2e', cwd, createdAt: now, lastActiveAt: now, ...(opts.sessionEnv ? { env: plainVars(opts.sessionEnv) } : {}) }
+  const session = { id, name: opts.sessionName ?? 'e2e', cwd, createdAt: now, lastActiveAt: now, ...(opts.sessionEnv ? { env: plainVars(opts.sessionEnv) } : {}) }
   const sessions = [session]
   if (opts.sidebar) {
     session.name = 'one'
@@ -401,6 +403,24 @@ test.describe('Rendered: live work', () => {
     await ctx.page.keyboard.press('Escape')
     await expect.poll(() => events(ctx).some((e) => e.ev === 'input' && e.data === '\x1b')).toBe(true)
     await expect(ctx.page.locator('.msg.summary', { hasText: 'Interrupted by user' })).toBeVisible()
+  })
+  test('Esc with Find open closes Find first, wherever the focus is; the next Esc interrupts Claude', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    const escSent = () => events(ctx).some((e) => e.ev === 'input' && e.data === '\x1b')
+    await prompt(ctx, 'work')
+    await expect(p.locator('.activity-label')).toHaveText('Pondering…')
+    await p.keyboard.press('Control+f')
+    await p.keyboard.type('work')
+    await expect(p.locator('.find-bar')).toBeVisible()
+    // The focus moves to the message box: Esc there still closes Find and does not reach Claude.
+    await composer(p).click()
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.find-bar')).toHaveCount(0)
+    await p.waitForTimeout(300)
+    expect(escSent()).toBe(false)
+    await p.keyboard.press('Escape')
+    await expect.poll(escSent).toBe(true)
   })
   test('Esc with the Commands menu or the Variables dialog open closes it and does not interrupt Claude', async () => {
     ctx = await launch({ folderCommands: [{ id: 'c1', name: 'Login', command: 'aws sso login' }] })
@@ -2209,6 +2229,27 @@ test.describe('Environment variables', () => {
     await confirmUi(p, 'already has E2E_DUP')
     await expect(p.locator('.env-list:not(.inherited) .empty-state')).toBeVisible()
     expect(stored(ctx).folders[0].env).toMatchObject([{ name: 'E2E_DUP', source: { value: 'session-value' } }])
+  })
+
+  test('the folder dialog keeps the value readable with long session names in Move to…', async () => {
+    const host = 'demo-prd-cluster.cluster-abc123def456.us-east-2.rds.amazonaws.com'
+    ctx = await launch({ folderEnv: { E2E_HOST: host, E2E_SHORT: 'x' }, sessionName: 'a session with a rather long descriptive name for the migration' })
+    const p = ctx.page
+    await p.locator('.sidebar .kebab-btn[title="Folder actions"]').click({ force: true })
+    await p.locator('.menu-item', { hasText: 'Environment variables…' }).click()
+    const row = p.locator('.env-list:not(.inherited) li', { hasText: 'E2E_HOST' })
+    await expect(row.locator('.env-value')).toHaveText(host)
+    // The value gets the room, not the selector: at most two lines, and the storage label on one line.
+    const value = (await row.locator('.env-value').boundingBox())!
+    const src = (await row.locator('.env-src').boundingBox())!
+    const short = (await p.locator('.env-list:not(.inherited) li', { hasText: 'E2E_SHORT' }).locator('.env-src').boundingBox())!
+    expect(value.width).toBeGreaterThan(250)
+    expect(src.height).toBeCloseTo(short.height, 0)
+    expect((await row.locator('select.env-move').boundingBox())!.width).toBeLessThan(170)
+    if (process.env.E2E_SHOTS) await p.locator('.modal').screenshot({ path: join(process.env.E2E_SHOTS, 'env-folder-long.png') })
+    const modal = (await p.locator('.modal').boundingBox())!
+    const actions = (await row.locator('.env-actions').boundingBox())!
+    expect(actions.x + actions.width).toBeLessThanOrEqual(modal.x + modal.width)
   })
 
   test('the folder dialog moves a variable to one of its sessions', async () => {

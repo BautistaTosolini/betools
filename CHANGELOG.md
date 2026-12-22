@@ -8,6 +8,13 @@ no tag or release.
 
 ## [Unreleased]
 
+### Fixed
+
+- Find (Ctrl+F) in Rendered: Esc with the focus outside the find bar (on the conversation or the message box) went to
+  Claude and interrupted it, with the bar still open. Now the first Esc closes Find and the next one reaches Claude.
+- Variables of a folder: with long session names in Move to…, the selector took the row's width and the value showed
+  as a narrow column of a few letters per line. The selector keeps the width of its label and the value gets the room.
+
 ## [0.31.0] - 2026-12-22
 
 ### Added

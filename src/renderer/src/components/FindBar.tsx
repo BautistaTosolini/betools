@@ -120,6 +120,22 @@ export function FindBar({
       t.setSelectionRange(at, at + s.query.length)
     }
   }
+  const closeRef = useRef(close)
+  closeRef.current = close
+  // Esc closes the bar first, wherever the focus is (the conversation, the message box): only the next Esc reaches
+  // Claude. On the document, in the capture phase, so it runs before the message box's own keys; dialogs and menus
+  // that handle Esc on the window still go first.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return
+      if ((e.target as HTMLElement | null)?.closest?.('.find-bar')) return // the input handles it
+      e.preventDefault()
+      e.stopPropagation()
+      closeRef.current()
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [])
 
   return (
     <div className="find-bar" role="search">

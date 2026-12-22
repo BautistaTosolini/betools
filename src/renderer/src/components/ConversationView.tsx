@@ -728,8 +728,8 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
       }
       if (e.key !== 'Escape' || e.shiftKey || e.repeat) return
       if (k.slash || !(k.working || k.menu)) return
-      // Esc en el buscador lo cierra (no detiene a Claude).
-      if (t?.closest?.('.find-bar')) return
+      // With the find bar open, Esc closes it (FindBar handles it), wherever the focus is; it does not stop Claude.
+      if (document.querySelector('.find-bar')) return
       if (blocked) return
       e.preventDefault()
       e.stopPropagation()
