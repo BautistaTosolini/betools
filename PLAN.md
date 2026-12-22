@@ -302,40 +302,7 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
-### v0.30.1 — Voice input, Artifacts search
-
-- Capture: `getUserMedia` into an `AudioContext` at 16 kHz (Chromium resamples) and an AudioWorklet
-  (`audio/pcm-worklet.ts`, bundled with `?worker&url`, so no CSP change) that posts 100 ms blocks.
-- `audio/dictation.ts`: `Segmenter` cuts segments at 0.6 s pauses (20 ms frames, energy over an adaptive noise floor,
-  minimum 0.25 s of speech, 0.3 s pre-roll, 20 s maximum), so each segment starts at a word boundary and silence is
-  never sent. `Stabilizer` shows a word as settled once two live passes agree up to it (case, punctuation and accents
-  aside). `repeats` drops a final text already at the end of what was said (Whisper copies its prompt on unclear
-  segments).
-- `main/whisper-server.ts`: one `whisper-server` per model on a Unix socket in a private temporary folder; warmed when
-  recording starts, stopped after 10 min idle, on quit and on signals. Requests are serialized (it serves one at a
-  time). Live passes are greedy (`beam_size` 1) every ≥0.5 s while none is in flight; the final pass of a segment uses
-  beam 5 and the text said before (last 200 chars) as `prompt`. Threads: one per physical core (6 beat 8 and 10).
-- Language: with "auto", the first pass asks for `verbose_json` to learn the detected language and later passes send
-  it; detecting on every pass made each one about three times slower. `json` otherwise (`verbose_json` is slow too).
-- Measured on a Ryzen 5 7540U CPU, base, Spanish LibriVox readers fed in real time: live pass ~1.1–1.5 s, final text
-  1.5–2.5 s after each pause, ~1.3 s after Stop. small: ~3.5–4 s per pass, too slow live. A smaller audio context
-  (`-ac`) loops ("y además se encuentra…" repeated) and is not used. Parakeet (whisper.cpp's parakeet-cli) was
-  faster on long clips but empty on 2 s ones and has no server.
-- "auto" keeps a language only from a final pass over ≥1.5 s with `detected_language_probability` ≥ 0.6, mapped from
-  the server's full name ("spanish") to the code: the first live pass of "El pro…" once came out as Arabic and held,
-  and before the mapping the name was dropped, so every pass detected again (slow; a short segment came out in
-  Japanese).
-- Vocabulary (Settings → Voice input → Words you use): up to 300 characters ahead of the context in `prompt`. It does
-  not leak into the text, but an English list nudged Spanish a little (an accent dropped), so it is empty by default.
-- Warm-up: when recording starts, the server starts and gets a pass over 0.5 s of silence (on Vulkan the first pass
-  also builds shaders). Text with no letters or digits (">>", "...") is dropped.
-- Vulkan (Radeon 740M, `-DGGML_VULKAN=ON`): base 0.45 s per pass (CPU 1.3), small 1.4 s with beam 5 (CPU 3.5).
-  Greedy small sometimes collapses on a clip that starts mid-word ("de la"); segments start at pauses, and the final
-  pass is beam 5.
-- Without `whisper-server`, live passes are skipped and each segment's final pass runs `whisper-cli`.
-- `looksLooped` drops passes with a 3-word sequence 3 times or more than 6 words a second.
-- e2e: Chromium's fake microphone from a generated 48 kHz file (1.2 s tone, 0.8 s silence; a 16 kHz file records
-  silence) and a fake `whisper-server` (Node, on the socket) or `whisper-cli` in the test home.
+### v0.31.0 — Document comments, Paste export block, Artifacts search
 
 - Paste export block (`shared/env-paste.ts`, shared by the desktop and web editors): a small shell tokenizer, not a
   shell. Handles `export`/`declare -x`/`setenv`, single, double and `$'…'` quotes, backslash escapes, line

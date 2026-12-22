@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron'
-import type { Monitor, VoiceStatus, Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, AuthState, LoginStep, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo, GitRepo, PrLink, PrView, FileChange } from '../shared/types'
+import type { Monitor, Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, AuthState, LoginStep, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo, GitRepo, PrLink, PrView, FileChange } from '../shared/types'
 
 function on<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
   const listener = (_e: IpcRendererEvent, ...args: unknown[]) => cb(...(args as T))
@@ -57,11 +57,6 @@ const api = {
   onExit: (cb: (id: string, code: number) => void) => on('pty:exit', cb),
   onStatus: (cb: (id: string, status: SessionStatus) => void) => on('session:status', cb),
   // Subagents still running in the session.
-  voiceStatus: (): Promise<VoiceStatus> => ipcRenderer.invoke('voice:status'),
-  transcribe: (key: string, wav: Uint8Array, opts?: { final?: boolean; prompt?: string; language?: string }): Promise<{ text: string; language?: string } | null> =>
-    ipcRenderer.invoke('voice:transcribe', key, wav, opts),
-  warmVoice: (): Promise<void> => ipcRenderer.invoke('voice:warm'),
-  cancelTranscribe: (key: string): Promise<void> => ipcRenderer.invoke('voice:cancel', key),
   listMonitors: (id: string): Promise<Monitor[]> => ipcRenderer.invoke('monitors:list', id),
   removeMonitor: (id: string, name: string): Promise<void> => ipcRenderer.invoke('monitors:remove', id, name),
   onMonitors: (cb: (id: string, list: Monitor[]) => void) => on('monitors:changed', cb),

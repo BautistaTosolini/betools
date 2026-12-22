@@ -30,7 +30,6 @@ import { ChangeTracker, FileWatcher, findFiles, gitInfo, headContent, listDir } 
 import { dirsOf, GitWatcher, sessionRepos } from './git-panel'
 import { PR_VARS, pullRequests, type PrEnv } from './pull-requests'
 import { contextMenuTemplate } from './context-menu'
-import { Transcriber, voicePrompt, voiceStatus } from './voice'
 import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Session, SessionMeta, SessionStatus, Settings } from '../shared/types'
 
 // Dos instancias reanudarían las mismas sesiones y escribirían el mismo transcript.
@@ -61,7 +60,6 @@ let titles: TabTitles
 let secrets: LocalSecrets
 let lines: StatusLineWatcher
 let daily: DailyTokenCounter
-const voice = new Transcriber()
 
 // "claude-opus-5-5" → "Opus 5.5"; "claude-sonnet-4-5-20250929" → "Sonnet 4.5". Solo para cuando
 // todavía no hay status line (sesión sin lanzar): ahí Claude Code da el nombre visible.
@@ -766,22 +764,6 @@ function registerIpc(): void {
   })
   ipcMain.handle('settings:get', () => settings.get())
   ipcMain.handle('settings:update', (_e, patch: Partial<Settings>) => settings.update(patch))
-  ipcMain.handle('voice:status', () => voiceStatus(settings.get().voiceModel))
-  // The transcript is returned only to the window: it is never logged.
-  ipcMain.handle('voice:transcribe', (_e, key: string, wav: Uint8Array, opts?: { final?: boolean; prompt?: string; language?: string }) => {
-    const s = settings.get()
-    // The window passes the language detected on the first segment, so that later ones skip detection (it makes
-    // each pass about three times slower).
-    const detected = s.voiceLanguage === 'auto' && typeof opts?.language === 'string' && /^[a-z]{2,3}$/.test(opts.language) ? opts.language : null
-    return voice.transcribe(String(key), wav, {
-      model: s.voiceModel,
-      language: detected ?? s.voiceLanguage,
-      final: opts?.final !== false,
-      prompt: voicePrompt(s.voiceVocabulary ?? '', typeof opts?.prompt === 'string' ? opts.prompt : undefined)
-    })
-  })
-  ipcMain.handle('voice:warm', () => voice.warm(settings.get().voiceModel))
-  ipcMain.handle('voice:cancel', (_e, key: string) => voice.cancel(String(key)))
 
   ipcMain.handle('slash:list', (_e, sessionId: string, quick?: boolean) => {
     const session = store.find(sessionId)
@@ -1042,8 +1024,6 @@ app.on('before-quit', () => {
 // y se retoman con --resume en el próximo arranque.
 app.on('window-all-closed', () => app.quit())
 app.on('will-quit', () => {
-  voice.cancelAll()
-  voice.stopServer()
   ptys?.killAll()
   shells?.killAll()
 })
@@ -1053,8 +1033,6 @@ app.on('will-quit', () => {
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
   process.on(sig, () => {
     quitting = true
-    voice.cancelAll()
-    voice.stopServer()
     ptys?.killAll()
     shells?.killAll()
     app.quit()

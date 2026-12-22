@@ -52,34 +52,6 @@ A status bar along the bottom of the window shows how many sessions are working,
 
 If you are not signed in to Claude, betools asks you to sign in before opening, and no session starts until then.
 
-### Voice input
-
-Dictate instead of typing: **Voice** in the footer of the message box, or `Ctrl+Shift+Space`, starts recording, and the
-same again (or Enter) stops it. The words show up above the box while you speak (faded while they may still change),
-and each phrase goes into the box at the cursor when you pause, for you to review and send. Esc drops the recording.
-It is transcribed on your computer with [whisper.cpp](https://github.com/ggml-org/whisper.cpp), so the audio is not
-sent anywhere. To set it up, build whisper.cpp and put `whisper-server` (live text) and `whisper-cli` on your PATH or
-in `~/.local/share/betools/whisper/`, and download a model (for example `ggml-base.bin` from
-[ggerganov/whisper.cpp on Hugging Face](https://huggingface.co/ggerganov/whisper.cpp)) into that folder:
-
-```bash
-git clone https://github.com/ggml-org/whisper.cpp && cd whisper.cpp
-cmake -B build -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j --config Release --target whisper-cli whisper-server
-mkdir -p ~/.local/share/betools/whisper && cp build/bin/whisper-cli build/bin/whisper-server ~/.local/share/betools/whisper/
-bash models/download-ggml-model.sh base && cp models/ggml-base.bin ~/.local/share/betools/whisper/
-```
-
-**Settings → Voice input** shows whether it is ready, the spoken language (detected by default), which model to use
-when there are several, and words you use (names, acronyms, English terms) so that they are spelled your way. On a
-laptop CPU, `base` keeps up with speech (the words show up a second or two behind) and `small` is more accurate but too
-slow to follow you live. Choosing the language instead of detecting it makes the first phrase faster. A recording
-stops by itself after 5 minutes.
-
-With a GPU, build whisper.cpp with Vulkan (`-DGGML_VULKAN=ON`; on Debian/Ubuntu it needs
-`sudo apt install libvulkan-dev glslc spirv-headers`): on an integrated Radeon 740M a pass of `small` went from 3.5 s
-to 1.4 s, so it follows you live, and `base` from 1.3 s to 0.45 s.
-
 ### Search with Ctrl+F
 
 `Ctrl+F` searches the Rendered conversation and `.md` files, both when reading and when editing them (in Visual and Source). Enter goes to the next match, Shift+Enter to the previous one, and Esc closes. It does not search Claude's tool commands or results, and in Rendered it searches the loaded messages (for older ones, use "Show earlier messages"). In the Terminal and CLI tabs, `Ctrl+F` still goes to the process.
