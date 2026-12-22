@@ -302,6 +302,19 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.31.1 — Fixes: Find Esc, folder variables, notifications, server tools
+
+- Find: `FindBar` catches Esc in the document capture phase from anywhere while it is open; the global Esc handler
+  that interrupts Claude skips while a `.find-bar` exists. Dialogs and menus still close first.
+- Folder variables: the Move to… select has a fixed width (8.5em) and the value column is `minmax(10em, 1fr)`, so long
+  session names no longer squeeze the value.
+- Notifications: `main/notices.ts` (`NoticeBoard`) keeps one Electron `Notification` per session and closes it on
+  `markSeen` (tab select, window focus with the session selected, notification click), on any status change and when
+  the session is closed.
+- Server tools (`advisor`, `web_search`…): a `*_tool_result` block in the assistant message completes the tool; a
+  `server_tool_use` still without a result is ended when a line of another response arrives. Responses with a server
+  tool are written to the transcript by Claude Code only when the response ends, so Rendered shows their text then.
+
 ### v0.31.0 — Document comments, Paste export block, Artifacts search
 
 - Paste export block (`shared/env-paste.ts`, shared by the desktop and web editors): a small shell tokenizer, not a

@@ -8,6 +8,8 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-22
+
 ### Fixed
 
 - Find (Ctrl+F) in Rendered: Esc with the focus outside the find bar (on the conversation or the message box) went to
@@ -743,7 +745,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.31.1...HEAD
+[0.31.1]: https://github.com/BautistaTosolini/betools/compare/v0.31.0...v0.31.1
 [0.31.0]: https://github.com/BautistaTosolini/betools/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/BautistaTosolini/betools/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/BautistaTosolini/betools/compare/v0.28.0...v0.29.0
