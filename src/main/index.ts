@@ -14,6 +14,7 @@ import { openArtifact, revealArtifact } from './artifact-opener'
 import { readImageFile } from './images'
 import { isImagePath } from '../shared/file-kinds'
 import { StatusTracker } from './status-tracker'
+import { NoticeBoard } from './notices'
 import { SettingsStore } from './settings'
 import { discoverSessions } from './discover'
 import { migrateLegacyData } from './migrate'
@@ -73,6 +74,8 @@ function prettyModel(id: string | null): string | null {
 // Reinicio automático al cambiar variables. Si la sesión está trabajando o esperando una respuesta tuya
 // (permiso, pregunta, selección), se espera a que termine. Debounce para que agregar varias variables
 // seguidas reinicie una sola vez.
+// OS notification per session, closed again when it no longer applies.
+const notices = new NoticeBoard()
 const pendingRestart = new Set<string>()
 const restartTimers = new Map<string, NodeJS.Timeout>()
 
@@ -364,7 +367,7 @@ function createWindow(): void {
   win.on('focus', () => {
     auth.checkSoon(10_000)
     const id = store.get().selectedId
-    if (id) status.seen(id)
+    if (id) markSeen(id)
   })
 
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
@@ -413,9 +416,15 @@ function createTray(): void {
   }
 }
 
+// The session was looked at: "done" becomes "idle" and its OS notification goes away.
+function markSeen(id: string): void {
+  status.seen(id)
+  notices.dismiss(id)
+}
+
 function selectFromOutside(id: string): void {
   store.select(id)
-  status.seen(id)
+  markSeen(id)
   send('ui:select', id)
   showWindow()
 }
@@ -429,6 +438,7 @@ function notify(id: string, next: SessionStatus): void {
   const body = next === 'waiting' ? 'Needs your input' : 'Done'
   const n = new Notification({ title: labelOf(session), body, icon: ICON, urgency: next === 'waiting' ? 'critical' : 'normal' })
   n.on('click', () => selectFromOutside(id))
+  notices.show(id, n)
   n.show()
 }
 
@@ -699,6 +709,7 @@ function registerIpc(): void {
     seenCustom.delete(id)
     titles.unwatch(id)
     status.forget(id)
+    notices.dismiss(id)
     lines.forget(id)
     for (const m of monitors.list(id)) shells.kill(monitorKey(id, m.name))
     monitors.forget(id)
@@ -714,7 +725,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('sessions:select', (_e, id: string) => {
     store.select(id)
-    status.seen(id)
+    markSeen(id)
   })
 
   ipcMain.handle('usage:get', () => ({
@@ -923,6 +934,8 @@ app.whenReady().then(() => {
   status = new StatusTracker(join(app.getPath('userData'), 'status'), (id, next) => {
     send('session:status', id, next)
     updateTray()
+    // Any status change makes the previous notice stale (the input was answered, a new turn started).
+    notices.dismiss(id)
     // Reinicio pendiente por cambio de variables: se hace cuando Claude termina el turno.
     if (pendingRestart.has(id)) {
       if (next === 'exited') setPending(id, false)

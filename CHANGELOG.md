@@ -14,6 +14,9 @@ no tag or release.
   Claude and interrupted it, with the bar still open. Now the first Esc closes Find and the next one reaches Claude.
 - Variables of a folder: with long session names in Move to…, the selector took the row's width and the value showed
   as a narrow column of a few letters per line. The selector keeps the width of its label and the value gets the room.
+- Notifications: "Needs your input" and "Done" stayed on the desktop (and in its notification history) after you
+  opened that session in betools. betools now closes a session's notification when you look at the session, when its
+  status changes (the input was answered, a new turn started) or when the session is closed.
 
 ## [0.31.0] - 2026-12-22
 
