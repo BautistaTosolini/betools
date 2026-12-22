@@ -49,8 +49,22 @@ function codeBlock(text: string, lang: string): string {
   return `<pre class="code-block"${label ? ` data-lang="${esc(label)}"` : ''}><code>${body}</code></pre>\n`
 }
 
-function toHtml(markdown: string): string {
-  const raw = md.parse(lenientLists(markdown), { async: false }) as string
+function toHtml(markdown: string, lines = false): string {
+  if (!lines) return DOMPurify.sanitize(md.parse(lenientLists(markdown), { async: false }) as string)
+  // Each top-level block gets data-line="from-to" (1-based source lines), so a selection can be traced back to the
+  // file. lenientLists only re-indents, so line numbers stay those of the file.
+  const tokens = md.lexer(lenientLists(markdown))
+  let line = 1
+  let raw = ''
+  for (const t of tokens) {
+    const breaks = (t.raw.match(/\n/g) ?? []).length
+    if (t.type !== 'space') {
+      const last = line + (t.raw.replace(/\n+$/, '').match(/\n/g) ?? []).length
+      const one = Object.assign([t], { links: tokens.links }) as unknown as typeof tokens
+      raw += (md.parser(one) as string).replace(/^(\s*<[a-zA-Z][\w-]*)/, `$1 data-line="${line}-${last}"`)
+    }
+    line += breaks
+  }
   return DOMPurify.sanitize(raw)
 }
 
@@ -145,9 +159,10 @@ function mountPreviews(root: HTMLElement): void {
 
 // El texto se muestra completo apenas llega: una animación de aparición repetía la cascada de la CLI después de
 // que la respuesta ya había terminado, y la hacía llegar más tarde.
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+// lines: mark each block with its source lines (document view, for comments).
+export const Markdown = memo(function Markdown({ text, lines = false }: { text: string; lines?: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
-  const html = useMemo(() => toHtml(text), [text])
+  const html = useMemo(() => toHtml(text, lines), [text, lines])
   useLayoutEffect(() => {
     if (ref.current) {
       mountPreviews(ref.current)

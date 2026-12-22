@@ -742,6 +742,9 @@ export function App() {
                     cwd={selected.cwd}
                     visible={tabOf(selected.id) === `doc:${p}`}
                     onOpenDoc={(np) => openDoc(selected.id, np)}
+                    sessionId={selected.id}
+                    status={status[selected.id] ?? 'stopped'}
+                    onGoToSession={() => showTab(selected.id, 'rendered')}
                   />
                 ) : isImagePath(p) ? (
                   <ImageViewer key={selected.id + p} path={p} cwd={selected.cwd} visible={tabOf(selected.id) === `doc:${p}`} />

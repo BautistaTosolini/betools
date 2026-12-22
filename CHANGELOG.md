@@ -16,6 +16,9 @@ no tag or release.
   speak and each phrase goes in the box at the cursor when you pause, for you to review and send. It runs whisper.cpp
   on your computer (the audio is not sent anywhere); Settings → Voice input shows whether it is set up, with the steps
   if not, and lets you choose the language and the model.
+- Documents: comment on a selection of a `.md` (Comment, or Ctrl+Alt+M) and send the comments to the session in one
+  message, with each quote and its lines, for corrections or questions. Comments are highlighted, kept per file in
+  betools (the file is not touched) and marked when their text changes.
 - Variables: Paste export block imports `export NAME=value` lines at once, encrypted by default. Values are masked and
   never listed; nothing is expanded or run; reserved names and lines that are not assignments are skipped, and
   replacing an existing variable asks first.

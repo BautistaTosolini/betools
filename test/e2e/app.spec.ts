@@ -2417,6 +2417,117 @@ test.describe('Environment variables', () => {
   })
 })
 
+test.describe('Markdown viewer: comments', () => {
+  const DOC = '# Plan\n\nThe **migration** runs on Friday and\ntakes [two hours](https://acme.example/x).\n\n- Back up the database\n- Switch the DNS\n'
+  // Selects the visible text `t` of the document (it may cross inline elements) as a mouse drag would.
+  const select = (p: Page, t: string) =>
+    p.evaluate((t) => {
+      const root = document.querySelector('.doc-wrap article .md')!
+      const nodes: Text[] = []
+      let all = ''
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) nodes.push(n)
+      const starts = nodes.map((n) => ((all += n.data), all.length - n.data.length))
+      const i = all.indexOf(t)
+      if (i < 0) throw new Error(`not found: ${t}`)
+      const at = (pos: number) => {
+        let k = 0
+        while (k + 1 < nodes.length && starts[k + 1] <= pos) k++
+        return k
+      }
+      const a = at(i)
+      const b = at(i + t.length - 1)
+      const r = document.createRange()
+      r.setStart(nodes[a], i - starts[a])
+      r.setEnd(nodes[b], i + t.length - starts[b])
+      const sel = getSelection()!
+      sel.removeAllRanges()
+      sel.addRange(r)
+      root.closest('.doc-scroll')!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+    }, t)
+  const highlights = (p: Page) =>
+    p.evaluate(() => {
+      const reg = (CSS as unknown as { highlights: Map<string, Set<Range>> }).highlights
+      return Object.fromEntries([...reg].map(([k, v]) => [k, [...v].map((r) => r.toString())]))
+    })
+
+  test('comments on selections are highlighted, kept, and sent to the session together with their lines', async () => {
+    ctx = await launch({ files: { 'README.md': DOC } })
+    const p = ctx.page
+    const file = join(ctx.cwd, 'README.md')
+    await p.locator('.artifact-name', { hasText: 'README.md' }).click()
+    await expect(p.locator('.doc h1')).toHaveText('Plan')
+
+    // Selection across bold text: Comment under it, then the box (Ctrl+Enter adds).
+    await select(p, 'migration runs')
+    await p.locator('.doc-comment-btn').click()
+    await p.locator('.doc-comment-box textarea').fill('Is it Friday or Saturday?')
+    await p.locator('.doc-comment-box textarea').press('Control+Enter')
+    const items = p.getByTestId('doc-comment')
+    await expect(items).toHaveCount(1)
+    await expect(items.first()).toContainText('Line 3')
+    await expect(items.first()).toContainText('migration runs')
+    await expect.poll(async () => (await highlights(p))['doc-comment']).toEqual(['migration runs'])
+
+    // Ctrl+Alt+M opens the box straight away; Esc in it closes it and does not reach Claude.
+    await select(p, 'Switch the DNS')
+    await p.keyboard.press('Control+Alt+m')
+    await p.locator('.doc-comment-box textarea').fill('draft')
+    await p.locator('.doc-comment-box textarea').press('Escape')
+    await expect(p.locator('.doc-comment-box')).toHaveCount(0)
+    await select(p, 'Switch the DNS')
+    await p.keyboard.press('Control+Alt+m')
+    await p.locator('.doc-comment-box textarea').fill('Say which provider.')
+    await p.locator('.doc-comment-box button.primary', { hasText: 'Comment' }).click()
+    await expect(items).toHaveCount(2)
+    await expect(items.nth(1)).toContainText('Line 7')
+    await expect(p.locator('.doc-bar button', { hasText: 'Comments (2)' })).toBeVisible()
+    // Edit one before sending.
+    await items.nth(1).locator('button', { hasText: 'Edit' }).click()
+    await items.nth(1).locator('textarea').fill('Say which DNS provider.')
+    await items.nth(1).locator('textarea').press('Control+Enter')
+    await expect(items.nth(1)).toContainText('Say which DNS provider.')
+
+    if (process.env.E2E_SHOTS) {
+      await select(p, 'Back up the database')
+      await p.locator('.doc-comment-btn').click()
+      await p.locator('.doc-comment-box textarea').fill('Which backup?')
+      await p.screenshot({ path: join(process.env.E2E_SHOTS, 'doc-comments.png') })
+      await p.locator('.doc-comment-box textarea').press('Escape')
+    }
+    // Kept per file in betools (not in the .md).
+    expect(readFileSync(file, 'utf8')).toBe(DOC)
+    const kept = await p.evaluate((f) => JSON.parse(localStorage.getItem(`docComments:${f}`) ?? '[]').length, file)
+    expect(kept).toBe(2)
+
+    // One message with both, their lines and quotes.
+    await p.locator('.doc-comments-send button', { hasText: 'Send 2 comments to the session' }).click()
+    await expect
+      .poll(() => events(ctx).find((e) => e.ev === 'prompt' && e.text.includes('2 comments on README.md'))?.text, { timeout: 10_000 })
+      .toContain('1. Line 3: "migration runs"\n   Is it Friday or Saturday?\n\n2. Line 7: "Switch the DNS"\n   Say which DNS provider.')
+    await expect(p.locator('.doc-comments-note')).toContainText('Sent 2 comments')
+    await expect(p.locator('.doc-comment.sent')).toHaveCount(2)
+    await expect(p.locator('.doc-bar button', { hasText: /^Comments$/ })).toBeVisible()
+    await expect.poll(async () => (await highlights(p))['doc-comment-sent']?.length).toBe(2)
+
+    // A comment whose text Claude then removes from the file stays, marked.
+    await select(p, 'Back up the database')
+    await p.locator('.doc-comment-btn').click()
+    await p.locator('.doc-comment-box textarea').fill('Which backup?')
+    await p.locator('.doc-comment-box textarea').press('Control+Enter')
+    writeFileSync(file, DOC.replace('- Back up the database\n', ''))
+    await expect(p.locator('.doc-comment:not(.sent)')).toContainText('text changed')
+
+    // Editing the file hides comments; Done brings them back.
+    await p.locator('.doc-bar button', { hasText: /^Edit$/ }).click()
+    await expect(p.locator('.doc-comments')).toHaveCount(0)
+    await p.locator('.doc-bar button', { hasText: /^Done$/ }).click()
+    await expect(p.locator('.doc-comments')).toBeVisible()
+    await p.locator('.doc-comments-head button', { hasText: 'Clear' }).click()
+    await expect(items).toHaveCount(1)
+  })
+})
+
 test.describe('Markdown viewer: editing', () => {
   test('Source mode: edits with live preview, saves with Ctrl+S and never overwrites a change made on disk', async () => {
     ctx = await launch({ files: { 'README.md': '# Hola\n\nuno\n' } })

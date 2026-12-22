@@ -172,6 +172,7 @@ Monaco, the editor behind VS Code:
   - **Source**: the source on the left and a live preview on the right.
 - Both modes support `Ctrl+B` (bold), `Ctrl+I` (italic), `Ctrl+E` (code), `Ctrl+Shift+X` (strikethrough), `Ctrl+K` (link, with the selected or copied URL) and `Ctrl+S` (save). The same shortcut removes the formatting.
 - If Claude changes the file while you edit it, betools does not overwrite it: it warns you and lets you choose which version to keep.
+- **Comments**: select text in a document and click **Comment** (or press `Ctrl+Alt+M`) to leave a correction or a question on it. Comments are highlighted and listed in a panel on the right, and **Send N comments to the session** sends them all in one message, each with its quote and its lines in the file, for Claude to fix the file or answer. A single one can be sent right away. They are kept per file in betools (the `.md` is not touched), stay after a restart, and are marked if their text is no longer in the file. Sending waits while Claude is asking you something.
 
 ![Visual editing of a Markdown file](docs/screenshots/markdown-visual.png)
 

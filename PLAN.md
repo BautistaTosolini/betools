@@ -348,6 +348,15 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   skipped when encrypting (an encrypted value cannot be empty). The text area uses `-webkit-text-security: disc` until
   "Show values".
 
+- Document comments (`doc-comments.ts`, `DocComments.tsx`): in reading mode `Markdown` gets `lines`, which lexes
+  with marked and renders each top-level token alone with `data-line="from-to"` on its first tag (lenientLists keeps
+  line count). A selection maps to the blocks it touches, then `narrowLines` finds the quote in those source lines
+  comparing letters and digits only (Markdown marks, punctuation and spacing ignored), falling back to the longest
+  start and end of the quote, then to the block. Highlights use the CSS highlight API (`doc-comment`, `-sent`,
+  `-active`); `locateQuote` re-finds each quote after every render, choosing the match nearest its lines. Stored in
+  localStorage per absolute path (max 200), never in the file. Sending reuses `sendPrompt` (moved to
+  `send-prompt.ts`); blocked while the session is stopped or `waiting` (typing then would answer Claude's dialog).
+
 ### v0.30.0 — Monitors tab, subagents, status bar, Artifacts rows
 
 - `main/monitors.ts`: one `<session>.tsv` per session in userData/monitors, "name<TAB>command" lines (a repeated name

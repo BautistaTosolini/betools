@@ -8,6 +8,22 @@ import { FindBar } from './FindBar'
 import { useFindKey } from '../find-key'
 import { useZoom } from '../zoom'
 import { setDirty } from '../editor-dirty'
+import { CommentBox, CommentsPanel } from './DocComments'
+import { sendPrompt } from '../send-prompt'
+import {
+  clearComments,
+  formatComments,
+  loadComments,
+  locateQuote,
+  narrowLines,
+  paintComments,
+  rangeLines,
+  saveComments,
+  sendBlocker,
+  stripText,
+  type DocComment
+} from '../doc-comments'
+import type { SessionStatus } from '../../../shared/types'
 
 const api = window.clawhip
 
@@ -67,7 +83,18 @@ function savedMode(): Mode {
 
 // Visor de un .md abierto como pestaña. Se actualiza solo cuando el archivo cambia. Se puede editar con la vista
 // previa al lado; al guardar no se pisa un cambio hecho en disco mientras tanto (p. ej. Claude).
-export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: string; visible: boolean; onOpenDoc(path: string): void }) {
+interface DocViewProps {
+  path: string
+  cwd: string
+  visible: boolean
+  onOpenDoc(path: string): void
+  // The session the document is open in: comments are sent to it.
+  sessionId?: string
+  status?: SessionStatus
+  onGoToSession?(): void
+}
+
+export function DocView({ path, cwd, visible, onOpenDoc, sessionId, status, onGoToSession }: DocViewProps) {
   const [text, setText] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [updated, setUpdated] = useState<number | null>(null)
@@ -87,6 +114,18 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
   // Buscador (Ctrl+F): número de veces que se pidió (vuelve a enfocar la barra si ya estaba abierta); 0 = cerrado.
   const [find, setFind] = useState(0)
   const findQuery = useRef('')
+  // Comments on selections (reading mode only).
+  const [comments, setCommentsState] = useState<DocComment[]>(() => loadComments(path))
+  const [missing, setMissing] = useState<ReadonlySet<string>>(new Set())
+  const [pending, setPending] = useState<{ quote: string; from: number; to: number; range: Range; at: { top: number; left: number }; box: boolean } | null>(null)
+  const [panel, setPanel] = useState(() => loadComments(path).some((c) => !c.sentAt))
+  const [activeComment, setActiveComment] = useState<string | null>(null)
+  const [sentNote, setSentNote] = useState<string | null>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const setComments = (list: DocComment[]) => {
+    saveComments(path, list)
+    setCommentsState(list)
+  }
   useFindKey(visible, () => setFind((n) => n + 1))
   // El resaltado es de toda la ventana: al cambiar de pestaña se cierra.
   useEffect(() => {
@@ -344,6 +383,44 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
     pv.scrollTop = max > 0 ? (ed.scrollTop / max) * (pv.scrollHeight - pv.clientHeight) : 0
   }
 
+  // Paints the comments on the rendered document and notes which ones lost their text. Runs after the Markdown is
+  // rendered (child layout effects run first).
+  useLayoutEffect(() => {
+    const root = previewRef.current?.querySelector<HTMLElement>('article .md')
+    if (!visible || draft || !root) return clearComments()
+    const open: Range[] = []
+    const sent: Range[] = []
+    const active: Range[] = []
+    const gone = new Set<string>()
+    for (const c of comments) {
+      const r = locateQuote(root, c.quote, c.from)
+      if (!r) {
+        gone.add(c.id)
+        continue
+      }
+      ;(c.sentAt ? sent : open).push(r)
+      if (c.id === activeComment) active.push(r)
+    }
+    if (pending?.box) active.push(pending.range)
+    paintComments(open, sent, active)
+    setMissing((m) => (m.size === gone.size && [...gone].every((id) => m.has(id)) ? m : gone))
+  }, [visible, draft, text, comments, activeComment, pending, zoom])
+  useEffect(() => clearComments, [])
+
+  const pickRef = useRef<((box: boolean) => void) | null>(null)
+  // Ctrl+Alt+M comments on the selected text, as in document editors.
+  useEffect(() => {
+    if (!visible) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey && e.altKey && e.key.toLowerCase() === 'm')) return
+      e.preventDefault()
+      e.stopPropagation()
+      pickRef.current?.(true)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [visible])
+
   // Links: http(s) al navegador; otro .md, como pestaña nueva; el resto, con la app del sistema.
   const onClick = (e: React.MouseEvent) => {
     const a = (e.target as HTMLElement).closest('a')
@@ -359,8 +436,75 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
     else api.openArtifact(target).catch((err) => setError(errMsg(err)))
   }
 
-  if (!visible) return null
   const rel = path.startsWith(cwd + '/') ? path.slice(cwd.length + 1) : short(path)
+  const reading = loaded && !draft
+  const blocker = sessionId ? sendBlocker(status) : 'This document is not open in a session.'
+
+  // A selection inside the document offers "Comment" under it.
+  const pickSelection = (box = false) => {
+    const sel = window.getSelection()
+    const article = previewRef.current?.querySelector('article .md')
+    const body = bodyRef.current
+    if (!reading || !sel || sel.isCollapsed || !sel.rangeCount || !article || !body) return setPending((p) => (p?.box ? p : null))
+    const range = sel.getRangeAt(0)
+    if (!article.contains(range.commonAncestorContainer)) return setPending((p) => (p?.box ? p : null))
+    const quote = sel.toString().replace(/\s+/g, ' ').trim()
+    const lines = rangeLines(range)
+    if (!stripText(quote) || !lines || text === null) return setPending(null)
+    const { from, to } = narrowLines(text, lines.from, lines.to, quote)
+    const r = range.getBoundingClientRect()
+    const b = body.getBoundingClientRect()
+    const at = { top: r.bottom - b.top + 6, left: Math.max(8, Math.min(r.left - b.left, b.width - 340)) }
+    setPending({ quote, from, to, range: range.cloneRange(), at, box })
+  }
+  pickRef.current = pickSelection
+
+  const send = (ids: string[]) => {
+    if (blocker || !sessionId) return
+    const now = new Date().toISOString()
+    const list = comments.filter((c) => ids.includes(c.id))
+    if (!list.length) return
+    sendPrompt(sessionId, formatComments(rel, list, missing))
+    setComments(comments.map((c) => (ids.includes(c.id) ? { ...c, sentAt: now } : c)))
+    setSentNote(`Sent ${list.length === 1 ? 'the comment' : `${list.length} comments`} to the session.`)
+  }
+
+  const addComment = (body: string, now: boolean) => {
+    if (!pending) return
+    const c: DocComment = {
+      id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      quote: pending.quote,
+      from: pending.from,
+      to: pending.to,
+      text: body.trim(),
+      createdAt: new Date().toISOString()
+    }
+    const next = [...comments, c]
+    setComments(next)
+    setPending(null)
+    window.getSelection()?.removeAllRanges()
+    setPanel(true)
+    setSentNote(null)
+    if (now && !blocker && sessionId) {
+      sendPrompt(sessionId, formatComments(rel, [c]))
+      setComments(next.map((x) => (x.id === c.id ? { ...x, sentAt: new Date().toISOString() } : x)))
+      setSentNote('Sent the comment to the session.')
+    }
+  }
+
+  const focusComment = (id: string) => {
+    setActiveComment(id)
+    const c = comments.find((x) => x.id === id)
+    const root = previewRef.current?.querySelector<HTMLElement>('article .md')
+    const r = c && root ? locateQuote(root, c.quote, c.from) : null
+    const pv = previewRef.current
+    if (r && pv) {
+      const top = r.getBoundingClientRect().top - pv.getBoundingClientRect().top + pv.scrollTop
+      pv.scrollTo({ top: Math.max(0, top - pv.clientHeight / 3), behavior: 'smooth' })
+    }
+  }
+
+  if (!visible) return null
   return (
     <div className="doc-wrap">
       <div className="doc-bar">
@@ -401,6 +545,15 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
             Edit
           </button>
         )}
+        {!draft && (
+          <button
+            className={`btn-sm ${panel ? 'on' : ''}`}
+            onClick={() => setPanel(!panel)}
+            title="Select text in the document to comment on it; the comments are sent to the session together"
+          >
+            Comments{comments.some((c) => !c.sentAt) ? ` (${comments.filter((c) => !c.sentAt).length})` : ''}
+          </button>
+        )}
         <button className="btn-sm ghost" onClick={() => api.writeClipboard(path)}>
           Copy path
         </button>
@@ -424,7 +577,11 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
         </div>
       )}
       {draft && noVisual && mode === 'visual' && <div className="doc-note">{noVisual} Editing as source.</div>}
-      <div className={draft && effective === 'source' ? 'doc-split' : 'doc-body'} onKeyDown={onSaveKey}>
+      <div
+        ref={bodyRef}
+        className={`${draft && effective === 'source' ? 'doc-split' : 'doc-body'} ${reading && panel ? 'with-comments' : ''}`}
+        onKeyDown={onSaveKey}
+      >
         {find > 0 && (
           <FindBar
             key={effective + (draft ? 'edit' : 'view')}
@@ -452,7 +609,14 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
             />
           </div>
         )}
-        <div className="doc-scroll" ref={previewRef} onClick={onClick} onScroll={saveView}>
+        <div
+          className="doc-scroll"
+          ref={previewRef}
+          onClick={onClick}
+          onScroll={saveView}
+          onMouseUp={() => requestAnimationFrame(() => pickSelection())}
+          onKeyUp={(e) => e.shiftKey && pickSelection()}
+        >
           {error && <p className="error small doc-error">{error}</p>}
           {text === null && !error && <p className="muted pad">Loading…</p>}
           {text !== null && (
@@ -469,13 +633,43 @@ export function DocView({ path, cwd, visible, onOpenDoc }: { path: string; cwd: 
                   />
                 </Suspense>
               ) : (
-                <Markdown text={draft ? draft.text : text} />
+                <Markdown text={draft ? draft.text : text} lines={!draft} />
               )}
             </article>
           )}
         </div>
         {/* Índice de títulos (no con el editor de fuente: ahí la vista previa es la mitad de la pantalla). */}
         {loaded && !(draft && effective === 'source') && <DocToc scrollRef={previewRef} />}
+        {reading && pending && !pending.box && (
+          <button
+            className="btn-sm primary doc-comment-btn"
+            style={{ top: pending.at.top, left: pending.at.left }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setPending({ ...pending, box: true })}
+            title="Comment on the selected text (Ctrl+Alt+M)"
+          >
+            Comment
+          </button>
+        )}
+        {reading && pending?.box && (
+          <CommentBox quote={pending.quote} at={pending.at} blocker={blocker} onAdd={addComment} onCancel={() => setPending(null)} />
+        )}
+        {reading && panel && (
+          <CommentsPanel
+            comments={comments}
+            missing={missing}
+            active={activeComment}
+            blocker={blocker}
+            note={sentNote}
+            onFocus={focusComment}
+            onEdit={(id, t) => setComments(comments.map((c) => (c.id === id ? { ...c, text: t.trim() } : c)))}
+            onDelete={(id) => setComments(comments.filter((c) => c.id !== id))}
+            onSend={send}
+            onClearSent={() => setComments(comments.filter((c) => !c.sentAt))}
+            onGoToSession={() => onGoToSession?.()}
+            onClose={() => setPanel(false)}
+          />
+        )}
       </div>
     </div>
   )
