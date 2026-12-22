@@ -3,13 +3,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { EnvScope, EnvSource, EnvVarMeta } from '../shared/types'
+import { NAME_RE, RESERVED } from '../shared/env-paste'
 
 // Lógica de variables de entorno sin dependencias de Electron: la usan la app de escritorio
 // y la versión web.
-
-const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
-// Variables que no se pueden pisar: romperían la sesión o el seguimiento de estado.
-const RESERVED = /^(PATH|HOME|USER|SHELL|TERM|COLORTERM|PWD|CLAWHIP_.*|BETOOLS.*|CLAUDE_CODE_.*|CLAUDECODE)$/
 
 export function validateName(name: string): void {
   if (!NAME_RE.test(name)) throw new Error('Invalid name: only letters, numbers and "_", not starting with a number.')

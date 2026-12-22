@@ -185,6 +185,8 @@ Each folder and each session can have variables that reach the Claude process. A
 - **Encrypted local**: encrypted with the system keyring and never shown; it can only be replaced or deleted.
 - **Secrets Manager or SSM**: only the reference is stored and the value is read when the session starts. Use it for client credentials, which must not be stored on the machine.
 
+**Paste export block** imports several at once: paste lines like `export NAME=value` or `NAME=value` (any shell quoting, values over several lines inside quotes, comments). They are saved encrypted by default, and Visible only if you choose it. The text area is masked and the preview lists names and lengths, never values. Nothing is run or expanded: a value with `$VAR`, `` `cmd` `` or `~` is kept as written and marked. Reserved names (`PATH`, `HOME`…) and lines that are not assignments are listed and skipped, and replacing an existing variable asks first. Without a system keyring nothing is saved as encrypted, instead of falling back to plain text. Pasting such a block into the name field of Add variable opens it too.
+
 ![Environment variables of a session](docs/screenshots/env-vars.png)
 
 ### Saved commands

@@ -65,6 +65,8 @@ interface LaunchOpts {
   whisper?: string
   // A fake whisper-server instead (live dictation): live passes answer "hearing N", final ones "phrase N".
   whisperServer?: boolean
+  // Electron's --password-store: "basic" keeps the test off the system keyring (encrypted values are then refused).
+  passwordStore?: string
 }
 
 const plainVars = (vars: Record<string, string>) =>
@@ -132,7 +134,7 @@ process.on('SIGTERM', () => process.exit(0))`
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, `${id}.jsonl`), opts.transcript ? opts.transcript(id).map((l) => JSON.stringify(l)).join('\n') + '\n' : seed(id, cwd))
   }
-  return start({ home, cwd, id, log, ud })
+  return start({ home, cwd, id, log, ud, passwordStore: opts.passwordStore })
 }
 
 // The fake microphone: Chromium loops this file. 1.2 s of a tone (speech for the app) and 0.8 s of silence, so that
@@ -161,9 +163,16 @@ function fakeVoice(): string {
   return voiceFile
 }
 
-async function start(c: { home: string; cwd: string; id: string; log: string; ud: string }): Promise<Ctx> {
+async function start(c: { home: string; cwd: string; id: string; log: string; ud: string; passwordStore?: string }): Promise<Ctx> {
   const app = await electron.launch({
-    args: [ROOT, `--user-data-dir=${c.ud}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${fakeVoice()}`],
+    args: [
+      ROOT,
+      `--user-data-dir=${c.ud}`,
+      '--use-fake-device-for-media-stream',
+      '--use-fake-ui-for-media-stream',
+      `--use-file-for-fake-audio-capture=${fakeVoice()}`,
+      ...(c.passwordStore ? [`--password-store=${c.passwordStore}`] : [])
+    ],
     cwd: ROOT,
     env: { ...process.env, HOME: c.home, CLAWHIP_CLAUDE_BIN: FAKE, FAKE_LOG: c.log, ELECTRON_ENABLE_LOGGING: '0' } as Record<string, string>
   })
@@ -2216,7 +2225,7 @@ test.describe('Environment variables', () => {
     await expect.poll(() => starts(ctx)[0]?.env).toEqual({ E2E_FOLDER: 'from-folder', E2E_SESSION: 'from-session' })
     // Una variable nueva desde la interfaz queda en sessions.json (no en memoria).
     await openSessionEnv(ctx.page)
-    await ctx.page.locator('.env-editor > button', { hasText: 'Add variable' }).click()
+    await ctx.page.locator('.env-add button', { hasText: 'Add variable' }).click()
     await ctx.page.locator('.env-form input').first().fill('E2E_ADDED')
     await ctx.page.locator('.env-form label', { hasText: 'Value' }).locator('input').fill('typed')
     await ctx.page.locator('.env-form button.primary').click()
@@ -2234,6 +2243,59 @@ test.describe('Environment variables', () => {
     await openSessionEnv(ctx.page)
     await expect(ctx.page.locator('.env-list:not(.inherited) .env-name')).toHaveText(['E2E_ADDED', 'E2E_SESSION'])
     await expect(ctx.page.locator('.env-list.inherited .env-name')).toHaveText(['E2E_FOLDER'])
+  })
+
+  test('pastes an export block: encrypted by default, refused without a keyring, visible when chosen', async () => {
+    ctx = await launch({ sessionEnv: { E2E_API_URL: 'old' }, passwordStore: 'basic' })
+    const p = ctx.page
+    await expect.poll(() => starts(ctx)[0]?.env).toEqual({ E2E_API_URL: 'old' })
+    await openSessionEnv(p)
+    await p.locator('.env-add button', { hasText: 'Paste export block' }).click()
+    const block = [
+      '# from the console',
+      'export E2E_API_URL="https://api.acme.example"',
+      "export E2E_API_TOKEN='tok en/42'",
+      'export PATH=/x:$PATH',
+      'E2E_BUILD_DIR=$HOME/build',
+      'export E2E_PEM="-----BEGIN-----',
+      'AAA',
+      '-----END-----"'
+    ].join('\n')
+    const area = p.locator('.env-paste textarea')
+    await area.fill(block)
+    // Masked while pasting; the preview lists names, never values.
+    await expect(area).toHaveClass(/masked/)
+    const rows = p.getByTestId('env-paste-preview').locator('li')
+    await expect(rows.locator('.env-name')).toHaveText(['E2E_API_URL', 'E2E_API_TOKEN', 'E2E_BUILD_DIR', 'E2E_PEM', 'PATH'])
+    await expect(p.getByTestId('env-paste-preview')).not.toContainText('tok en')
+    await expect(rows.nth(0)).toContainText('replaces the current one')
+    await expect(rows.nth(1)).toContainText('9 characters')
+    await expect(rows.nth(2)).toContainText('kept as written')
+    await expect(rows.nth(4)).toContainText('reserved')
+    // Encrypted is the default; without a keyring nothing is saved instead of falling back to plain text.
+    await expect(p.locator('.env-paste select')).toHaveValue('local')
+    await expect(p.locator('.env-paste .error')).toBeVisible()
+    await expect(p.locator('.env-paste button.primary')).toBeDisabled()
+    // Visible on purpose: imported, the existing one replaced after confirming.
+    await p.locator('.env-paste select').selectOption('plain')
+    await p.locator('.env-paste button.primary', { hasText: 'Import 4 variables' }).click()
+    await p.locator('.modal.confirm button', { hasText: 'Replace' }).click()
+    await expect(p.locator('.env-list:not(.inherited) .env-name')).toHaveText(['E2E_API_TOKEN', 'E2E_API_URL', 'E2E_BUILD_DIR', 'E2E_PEM'])
+    await expect.poll(() => starts(ctx).at(-1)?.env, { timeout: 15_000 }).toEqual({
+      E2E_API_URL: 'https://api.acme.example',
+      E2E_API_TOKEN: 'tok en/42',
+      E2E_BUILD_DIR: '$HOME/build',
+      E2E_PEM: '-----BEGIN-----\nAAA\n-----END-----'
+    })
+    // Pasting a block into the name field of "Add variable" opens the paste form with it.
+    await p.locator('.env-add button', { hasText: 'Add variable' }).click()
+    await p.locator('.env-form input').first().focus()
+    await p.evaluate(() => {
+      const dt = new DataTransfer()
+      dt.setData('text/plain', 'export E2E_NEW_ONE=1')
+      document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+    })
+    await expect(p.getByTestId('env-paste-preview').locator('.env-name')).toHaveText(['E2E_NEW_ONE'])
   })
 
   test('moves a variable from the session to its folder and back', async () => {

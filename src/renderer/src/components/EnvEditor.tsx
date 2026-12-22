@@ -2,6 +2,7 @@ import { Empty } from './Empty'
 import { ask } from './ConfirmDialog'
 import { useEffect, useState } from 'react'
 import type { EnvScope, EnvSource, EnvVarMeta } from '../../../shared/types'
+import { parseEnvBlock } from '../../../shared/env-paste'
 
 const api = window.clawhip
 
@@ -33,10 +34,12 @@ interface FormProps {
   initialName?: string
   onDone(): void
   onCancel(): void
+  // Pasting "NAME=value" lines into the name field opens the paste form with them.
+  onPasteBlock?(text: string): void
 }
 
 // Formulario de alta/reemplazo. El valor es de solo escritura: nunca se precarga ni se muestra.
-function EnvForm({ scope, existing, initialName, onDone, onCancel }: FormProps) {
+function EnvForm({ scope, existing, initialName, onDone, onCancel, onPasteBlock }: FormProps) {
   const [name, setName] = useState(existing?.name ?? initialName ?? '')
   const [kind, setKind] = useState<Kind>(existing?.source.kind ?? 'plain')
   const src = existing?.source
@@ -101,6 +104,12 @@ function EnvForm({ scope, existing, initialName, onDone, onCancel }: FormProps) 
             value={name}
             disabled={!!existing}
             onChange={(e) => setName(e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_'))}
+            onPaste={(e) => {
+              const text = e.clipboardData.getData('text')
+              if (!onPasteBlock || !text.includes('=') || !parseEnvBlock(text).vars.length) return
+              e.preventDefault()
+              onPasteBlock(text)
+            }}
             placeholder="GITHUB_TOKEN"
             autoFocus={!existing}
           />
@@ -196,6 +205,142 @@ function EnvForm({ scope, existing, initialName, onDone, onCancel }: FormProps) 
   )
 }
 
+interface PasteProps {
+  scope: EnvScope
+  existing: EnvVarMeta[]
+  initialText?: string
+  onDone(): void
+  onCancel(): void
+}
+
+// Imports a pasted block of "export NAME=value" lines. Values are encrypted by default and never shown: the text area
+// is masked until the person asks to see it, and the preview lists names only.
+function PasteForm({ scope, existing, initialText, onDone, onCancel }: PasteProps) {
+  const canLocal = !ALLOWED || ALLOWED.includes('local')
+  const [text, setText] = useState(initialText ?? '')
+  const [show, setShow] = useState(false)
+  const [kind, setKind] = useState<'local' | 'plain'>(canLocal ? 'local' : 'plain')
+  const [secure, setSecure] = useState<{ ok: boolean; reason?: string }>({ ok: true })
+  const [errors, setErrors] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    api.secureStorage().then(setSecure)
+  }, [])
+
+  const parsed = parseEnvBlock(text)
+  const have = new Set(existing.map((v) => v.name))
+  // An encrypted value cannot be empty; an empty one is only imported as visible.
+  const empty = (v: { value: string }) => kind === 'local' && v.value === ''
+  const toImport = parsed.vars.filter((v) => !empty(v))
+  const replaced = toImport.filter((v) => have.has(v.name)).map((v) => v.name)
+  const blocked = kind === 'local' && !secure.ok
+
+  const save = async () => {
+    if (replaced.length && !(await ask(`Replace ${replaced.length === 1 ? 'the existing variable' : `${replaced.length} existing variables`}: ${replaced.join(', ')}?`, { ok: 'Replace', danger: true }))) return
+    setBusy(true)
+    const failed: string[] = []
+    for (const v of toImport) {
+      try {
+        await api.setEnv(scope, v.name, kind === 'plain' ? { kind: 'plain', value: v.value } : { kind: 'local' }, kind === 'local' ? v.value : undefined)
+      } catch (e) {
+        failed.push(`${v.name}: ${errMsg(e)}`)
+      }
+    }
+    setBusy(false)
+    if (failed.length) {
+      // The others are saved; importing again rewrites them with the same values.
+      setErrors(failed)
+      return
+    }
+    setText('')
+    onDone()
+  }
+
+  return (
+    <div className="env-form env-paste" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
+      <label>
+        <span className="env-paste-head">
+          Paste a block of variables
+          <button type="button" className="btn-sm" onClick={() => setShow(!show)}>
+            {show ? 'Hide values' : 'Show values'}
+          </button>
+        </span>
+        <textarea
+          className={show ? '' : 'masked'}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value)
+            setErrors([])
+          }}
+          placeholder={'export API_TOKEN="…"\nexport API_URL=https://api.acme.example\nDB_PASSWORD=…'}
+          spellCheck={false}
+          autoComplete="off"
+          rows={6}
+          autoFocus
+        />
+      </label>
+      <p className="muted small">
+        Lines like <code>export NAME=value</code> or <code>NAME=value</code>, with any shell quoting. Nothing is run or expanded.
+      </p>
+      <label>
+        Store as
+        <select value={kind} onChange={(e) => setKind(e.target.value as 'local' | 'plain')}>
+          {canLocal && <option value="local">{KIND_LABEL.local}</option>}
+          <option value="plain">{KIND_LABEL.plain}</option>
+        </select>
+      </label>
+      {kind === 'local' ? (
+        <p className="warn small">
+          Only for your own values. Client credentials must not be stored on this machine: use an AWS reference.
+        </p>
+      ) : (
+        <p className="warn small">Stored as plain text and shown in the UI. Do not use it for secrets.</p>
+      )}
+      {blocked && <p className="error small">{secure.reason}</p>}
+
+      {(parsed.vars.length > 0 || parsed.skipped.length > 0) && (
+        <ul className="env-paste-list" data-testid="env-paste-preview">
+          {parsed.vars.map((v) => (
+            <li key={v.name} className={empty(v) ? 'skip' : ''}>
+              <span className="env-name">{v.name}</span>
+              <span className="env-src">
+                {empty(v)
+                  ? 'empty: not imported as encrypted'
+                  : kind === 'plain' && show
+                    ? v.value
+                    : `${v.value.length} characters`}
+                {have.has(v.name) && !empty(v) && <span className="warn"> · replaces the current one</span>}
+                {v.expands && <span className="warn"> · has $, ` or ~: kept as written, not expanded</span>}
+              </span>
+            </li>
+          ))}
+          {parsed.skipped.map((s, i) => (
+            <li key={`skip-${i}`} className="skip">
+              <span className="env-name">{s.text || `line ${s.line}`}</span>
+              <span className="env-src">
+                line {s.line}: {s.reason}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {errors.map((e) => (
+        <p key={e} className="error small">
+          {e}
+        </p>
+      ))}
+      <div className="actions">
+        <span style={{ flex: 1 }} />
+        <button onClick={onCancel}>Cancel</button>
+        <button className="primary" disabled={busy || blocked || !toImport.length} onClick={save}>
+          {toImport.length ? `Import ${toImport.length} ${toImport.length === 1 ? 'variable' : 'variables'}` : 'Import'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
 interface Props {
   scope: EnvScope
   // Variables heredadas (de la carpeta) que se muestran como referencia y se pueden pisar.
@@ -212,6 +357,7 @@ const CAN_MOVE = typeof (api as { moveEnv?: unknown }).moveEnv === 'function'
 export function EnvEditor({ scope, inherited, sessions, onChange }: Props) {
   const [vars, setVars] = useState<EnvVarMeta[]>([])
   const [form, setForm] = useState<{ existing?: EnvVarMeta; name?: string } | null>(null)
+  const [paste, setPaste] = useState<{ text?: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [targets, setTargets] = useState<Target[]>([])
 
@@ -230,6 +376,7 @@ export function EnvEditor({ scope, inherited, sessions, onChange }: Props) {
 
   const done = async () => {
     setForm(null)
+    setPaste(null)
     await load()
     onChange?.()
   }
@@ -350,7 +497,7 @@ export function EnvEditor({ scope, inherited, sessions, onChange }: Props) {
             </span>
           </li>
         ))}
-        {vars.length === 0 && !form && <li><Empty title="No variables yet">Add one to use it in Claude and in the Terminal tab.</Empty></li>}
+        {vars.length === 0 && !form && !paste && <li><Empty title="No variables yet">Add one to use it in Claude and in the Terminal tab.</Empty></li>}
       </ul>
       {sessions && sessions.length > 0 && (
         <>
@@ -383,12 +530,29 @@ export function EnvEditor({ scope, inherited, sessions, onChange }: Props) {
         </>
       )}
       {error && <p className="error small">{error}</p>}
-      {form ? (
-        <EnvForm scope={scope} existing={form.existing} initialName={form.name} onDone={done} onCancel={() => setForm(null)} />
+      {paste ? (
+        <PasteForm scope={scope} existing={vars} initialText={paste.text} onDone={done} onCancel={() => setPaste(null)} />
+      ) : form ? (
+        <EnvForm
+          scope={scope}
+          existing={form.existing}
+          initialName={form.name}
+          onDone={done}
+          onCancel={() => setForm(null)}
+          onPasteBlock={form.existing ? undefined : (text) => {
+            setForm(null)
+            setPaste({ text })
+          }}
+        />
       ) : (
-        <button onClick={() => setForm({})}>
-          <span className="plus">+</span> Add variable
-        </button>
+        <div className="env-add">
+          <button onClick={() => setForm({})}>
+            <span className="plus">+</span> Add variable
+          </button>
+          <button onClick={() => setPaste({})} title="Paste export NAME=value lines; they are encrypted by default">
+            Paste export block
+          </button>
+        </div>
       )}
     </div>
   )

@@ -337,6 +337,17 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
 - e2e: Chromium's fake microphone from a generated 48 kHz file (1.2 s tone, 0.8 s silence; a 16 kHz file records
   silence) and a fake `whisper-server` (Node, on the socket) or `whisper-cli` in the test home.
 
+- Paste export block (`shared/env-paste.ts`, shared by the desktop and web editors): a small shell tokenizer, not a
+  shell. Handles `export`/`declare -x`/`setenv`, single, double and `$'…'` quotes, backslash escapes, line
+  continuations, `;`/`&&` separators and multi-line quoted values. No expansion: `$VAR`, `` ` `` and a leading `~` set
+  `expands` and the value stays literal. A line that does not start with an assignment or `export` is a command and is
+  skipped whole. Skipped entries carry names and line numbers only, never values. An unclosed quote stops the parse
+  and keeps what came before. `NAME_RE` and `RESERVED` moved there so the preview and `validateName` agree.
+- Import goes through the existing `setEnv` one variable at a time (the session restart is already debounced). Default
+  storage is encrypted local; with `basic_text` (no keyring) the import is disabled, never downgraded. Empty values are
+  skipped when encrypting (an encrypted value cannot be empty). The text area uses `-webkit-text-security: disc` until
+  "Show values".
+
 ### v0.30.0 — Monitors tab, subagents, status bar, Artifacts rows
 
 - `main/monitors.ts`: one `<session>.tsv` per session in userData/monitors, "name<TAB>command" lines (a repeated name
