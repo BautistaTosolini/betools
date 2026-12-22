@@ -8,14 +8,10 @@ no tag or release.
 
 ## [Unreleased]
 
-## [0.30.1] - 2026-12-21
+## [0.31.0] - 2026-12-22
 
 ### Added
 
-- Voice input: Voice in the message box, or Ctrl+Shift+Space, records from the microphone. The words show up while you
-  speak and each phrase goes in the box at the cursor when you pause, for you to review and send. It runs whisper.cpp
-  on your computer (the audio is not sent anywhere); Settings → Voice input shows whether it is set up, with the steps
-  if not, and lets you choose the language and the model.
 - Documents: comment on a selection of a `.md` (Comment, or Ctrl+Alt+M) and send the comments to the session in one
   message, with each quote and its lines, for corrections or questions. Comments are highlighted, kept per file in
   betools (the file is not touched) and marked when their text changes.
@@ -735,8 +731,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.30.1...HEAD
-[0.30.1]: https://github.com/BautistaTosolini/betools/compare/v0.30.0...v0.30.1
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/BautistaTosolini/betools/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/BautistaTosolini/betools/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/BautistaTosolini/betools/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/BautistaTosolini/betools/compare/v0.27.0...v0.28.0
