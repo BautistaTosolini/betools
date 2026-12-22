@@ -17,6 +17,8 @@ no tag or release.
 - Notifications: "Needs your input" and "Done" stayed on the desktop (and in its notification history) after you
   opened that session in betools. betools now closes a session's notification when you look at the session, when its
   status changes (the input was answered, a new turn started) or when the session is closed.
+- Rendered: server tools such as `advisor` stayed marked as running after they ended. They now end with their result
+  in the same response, or when the next response starts if they had none.
 
 ## [0.31.0] - 2026-12-22
 

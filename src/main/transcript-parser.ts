@@ -67,6 +67,8 @@ export class TranscriptParser {
   readonly items: ConversationItem[] = []
   private changedFrom = Infinity
   private readonly toolIndex = new Map<string, number>()
+  // Server tool calls still without a result, with the id of the response they belong to.
+  private readonly serverTools = new Map<string, string | undefined>()
 
   takeChangedFrom(): number {
     const v = this.changedFrom
@@ -190,6 +192,7 @@ export class TranscriptParser {
 
   // Resultado de una herramienta: completa su ítem.
   private toolResult(c: any, d: any): void {
+    this.serverTools.delete(c.tool_use_id)
     const i = this.toolIndex.get(c.tool_use_id)
     if (i === undefined) return
     const item = this.items[i]
@@ -321,12 +324,19 @@ export class TranscriptParser {
     }
     if (d.type === 'assistant' && Array.isArray(content)) {
       const msgId: string | undefined = d.message?.id
+      // A server tool (advisor, web_search…) runs inside one API response: once another response starts, one
+      // still without a result is over (the response was cut, e.g. by a message sent mid-turn).
+      for (const [id, owner] of this.serverTools) if (owner !== msgId) this.toolResult({ tool_use_id: id }, {})
       for (const c of content) {
         if (c?.type === 'text' && typeof c.text === 'string' && c.text.trim()) {
           this.push_({ kind: 'assistant', text: c.text, at, msgId })
         } else if (c?.type === 'thinking' && typeof c.thinking === 'string' && c.thinking.trim()) {
           this.push_({ kind: 'thinking', text: c.thinking.trim(), at, msgId })
+        } else if (typeof c?.type === 'string' && c.type.endsWith('_tool_result') && c.tool_use_id) {
+          // Result of a server tool, in the same response (advisor_tool_result, web_search_tool_result…).
+          this.toolResult(c, {})
         } else if ((c?.type === 'tool_use' || c?.type === 'server_tool_use') && c.id) {
+          if (c.type === 'server_tool_use') this.serverTools.set(c.id, msgId)
           const input = c.input ?? {}
           this.push_({
             kind: 'tool',

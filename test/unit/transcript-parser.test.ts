@@ -350,6 +350,28 @@ describe('tool use / result', () => {
     expect(p.items[0].tool!.name).toBe('web_search')
   })
 
+  it('a server tool ends with its result block in the same response (advisor)', () => {
+    const p = parse(
+      asst([{ type: 'server_tool_use', id: 'srv1', name: 'advisor', input: {} }], {}, { id: 'm1' }),
+      asst([{ type: 'advisor_tool_result', tool_use_id: 'srv1', content: { type: 'advisor_redacted_result', encrypted_content: 'x' } }], {}, { id: 'm1' })
+    )
+    expect(p.items).toHaveLength(1)
+    expect(p.items[0].tool).toMatchObject({ name: 'advisor', done: true, error: false, result: '' })
+  })
+
+  it('a server tool without a result is over once another response starts', () => {
+    const p = parse(
+      asst([{ type: 'server_tool_use', id: 'srv1', name: 'advisor', input: {} }], {}, { id: 'm1' }),
+      asst([{ type: 'server_tool_use', id: 'srv2', name: 'advisor', input: {} }], {}, { id: 'm1' }),
+      asst([{ type: 'text', text: 'next' }], {}, { id: 'm2' })
+    )
+    expect(p.items[0].tool!.done).toBe(true)
+    expect(p.items[1].tool!.done).toBe(true)
+    // Still running inside its own response.
+    const q = parse(asst([{ type: 'server_tool_use', id: 'srv3', name: 'advisor', input: {} }], {}, { id: 'm1' }), asst([{ type: 'text', text: 'more' }], {}, { id: 'm1' }))
+    expect(q.items[0].tool!.done).toBe(false)
+  })
+
   it('Edit, MultiEdit and Write produce edits', () => {
     const p = parse(
       tu('e', 'Edit', { file_path: '/x', old_string: 'a', new_string: 'b' }),
