@@ -8,6 +8,8 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.31.2] - 2026-12-23
+
 ### Fixed
 
 - `/clear`: Claude Code moves to a new session with its own transcript, and betools kept following the old one, so
@@ -751,7 +753,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.31.1...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.31.2...HEAD
+[0.31.2]: https://github.com/BautistaTosolini/betools/compare/v0.31.1...v0.31.2
 [0.31.1]: https://github.com/BautistaTosolini/betools/compare/v0.31.0...v0.31.1
 [0.31.0]: https://github.com/BautistaTosolini/betools/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/BautistaTosolini/betools/compare/v0.29.0...v0.30.0

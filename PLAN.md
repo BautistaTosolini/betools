@@ -302,6 +302,14 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.31.2 — Follow the Claude session after /clear
+
+- `/clear` makes Claude Code start a new session id with its own transcript, with no reference to the previous one.
+  The SessionStart hook now also writes `session <id>` (taken from `session_id` in its stdin, letters, digits and
+  dashes only) to the status file. When it differs, `Session.claudeId` is stored and `claudeIdOf(s)` is used for the
+  transcript watcher (`rewatch` replaces what Rendered shows), `--resume`, the resume title and discover's exclude set.
+  Status files, monitors, variables and `~/.claude/tab-titles` stay keyed by the betools id.
+
 ### v0.31.1 — Fixes: Find Esc, folder variables, notifications, server tools
 
 - Find: `FindBar` catches Esc in the document capture phase from anywhere while it is open; the global Esc handler
