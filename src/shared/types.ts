@@ -5,7 +5,12 @@ export interface Session {
   createdAt: string
   lastActiveAt: string
   env?: EnvVarMeta[]
+  // Claude session the process is on when it is not `id` (after /clear, Claude Code moves to a new one, with its own
+  // transcript). Used for the transcript and --resume.
+  claudeId?: string
 }
+
+export const claudeIdOf = (s: Pick<Session, 'id' | 'claudeId'>): string => s.claudeId ?? s.id
 
 // Variables de entorno para el proceso claude. El valor NUNCA viaja a la interfaz:
 // - local: cifrado con el llavero del sistema (safeStorage), para valores propios.

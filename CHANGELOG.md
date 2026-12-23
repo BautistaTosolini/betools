@@ -8,6 +8,12 @@ no tag or release.
 
 ## [Unreleased]
 
+### Fixed
+
+- `/clear`: Claude Code moves to a new session with its own transcript, and betools kept following the old one, so
+  Rendered stopped showing the conversation and a restart resumed the cleared one. betools now follows the session
+  the process is on (reported by the SessionStart hook): Rendered and Files switch to it and a restart resumes it.
+
 ## [0.31.1] - 2026-12-22
 
 ### Fixed

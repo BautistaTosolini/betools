@@ -2,7 +2,7 @@ import { closeSync, openSync, readSync, statSync, unwatchFile, watch, watchFile,
 import { basename, dirname } from 'node:path'
 import { findTranscript, transcriptPath } from './claude-paths'
 import { TranscriptParser } from './transcript-parser'
-import type { Artifact, ConversationItem, PrLink, Session } from '../shared/types'
+import { claudeIdOf, type Artifact, type ConversationItem, type PrLink, type Session } from '../shared/types'
 
 const CHUNK = 4 * 1024 * 1024
 
@@ -47,7 +47,8 @@ export class TranscriptWatcher {
   watch(session: Session): void {
     if (this.watched.has(session.id)) return
     // Sesión nueva: todavía no hay archivo; Claude lo va a crear en la ubicación esperada.
-    const file = findTranscript(session.cwd, session.id) ?? transcriptPath(session.cwd, session.id)
+    const cid = claudeIdOf(session)
+    const file = findTranscript(session.cwd, cid) ?? transcriptPath(session.cwd, cid)
     const w: Watched = { file, offset: 0, parser: new TranscriptParser() }
     this.watched.set(session.id, w)
     this.read(session.id, w)
@@ -72,6 +73,17 @@ export class TranscriptWatcher {
     } catch {
       // La carpeta todavía no existe: el polling la vuelve a intentar.
     }
+  }
+
+  // The session moved to another Claude session (/clear): follow its transcript and replace what Rendered shows.
+  rewatch(session: Session): void {
+    this.unwatch(session.id)
+    this.watch(session)
+    const p = this.watched.get(session.id)!.parser
+    this.onConversation(session.id, 0, p.items)
+    this.onChange(session.id, p.list())
+    this.onTitle(session.id, p.title())
+    this.onModel(session.id, p.model())
   }
 
   unwatch(id: string): void {

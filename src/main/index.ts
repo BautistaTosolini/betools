@@ -31,7 +31,7 @@ import { ChangeTracker, FileWatcher, findFiles, gitInfo, headContent, listDir } 
 import { dirsOf, GitWatcher, sessionRepos } from './git-panel'
 import { PR_VARS, pullRequests, type PrEnv } from './pull-requests'
 import { contextMenuTemplate } from './context-menu'
-import type { EnvScope, EnvSource, Folder, FolderSuggestion, SavedCommand, Session, SessionMeta, SessionStatus, Settings } from '../shared/types'
+import { claudeIdOf, type EnvScope, type EnvSource, type Folder, type FolderSuggestion, type SavedCommand, type Session, type SessionMeta, type SessionStatus, type Settings } from '../shared/types'
 
 // Dos instancias reanudarían las mismas sesiones y escribirían el mismo transcript.
 if (!app.requestSingleInstanceLock()) app.exit(0)
@@ -221,9 +221,10 @@ function syncResumeTitle(id: string): void {
   const s = store.find(id)
   const t = titles.get(id)
   if (!s || !t) return
-  const file = findTranscript(s.cwd, id)
+  const cid = claudeIdOf(s)
+  const file = findTranscript(s.cwd, cid)
   try {
-    if (file) writeResumeTitle(file, id, t)
+    if (file) writeResumeTitle(file, cid, t)
   } catch (e) {
     console.error('resume title', id, e)
   }
@@ -692,7 +693,7 @@ function registerIpc(): void {
   ipcMain.handle('sessions:running', (_e, id: string) => ptys.isRunning(id))
   ipcMain.handle('folders:suggest', () => suggestFolders())
 
-  ipcMain.handle('sessions:discover', () => discoverSessions(new Set(store.get().sessions.map((s) => s.id))))
+  ipcMain.handle('sessions:discover', () => discoverSessions(new Set(store.get().sessions.flatMap((s) => [s.id, claudeIdOf(s)]))))
 
   ipcMain.handle('sessions:import', (_e, id: string, cwd: string, name: string): Session => {
     if (store.find(id)) throw new Error('The session is already in the list')
@@ -943,7 +944,14 @@ app.whenReady().then(() => {
     }
     // No "done" notice while subagents still run: the session is not free yet.
     if (next === 'waiting' || (next === 'done' && status.agents(id) === 0)) notify(id, next)
-  }, (id, n) => send('session:agents', id, n))
+  }, (id, n) => send('session:agents', id, n), (id, claudeId) => {
+    // /clear (or /resume inside Claude) moved the process to another Claude session: Rendered, Files and the next
+    // --resume follow the new transcript.
+    const s = store.find(id)
+    if (!s || claudeIdOf(s) === claudeId) return
+    const updated = store.setClaudeId(id, claudeId)
+    if (updated) watcher.rewatch(updated)
+  })
   monitors = new MonitorStore(join(app.getPath('userData'), 'monitors'), (id, list) => {
     send('monitors:changed', id, list)
     // A monitor that left the list (removed, or a task finished long ago) stops.

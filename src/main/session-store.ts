@@ -53,6 +53,15 @@ export class SessionStore {
     this.save()
   }
 
+  setClaudeId(id: string, claudeId: string): Session | undefined {
+    const s = this.find(id)
+    if (!s) return undefined
+    if (claudeId === s.id) delete s.claudeId
+    else s.claudeId = claudeId
+    this.save()
+    return s
+  }
+
   select(id: string): void {
     const s = this.find(id)
     if (!s) return

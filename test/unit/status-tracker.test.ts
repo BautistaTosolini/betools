@@ -67,6 +67,14 @@ describe('hook commands executed with sh', () => {
     expect(words(file)).toEqual([word, word])
   })
 
+  it('SessionStart also says which Claude session the process is on', () => {
+    runHook(hookCmd('SessionStart'), JSON.stringify({ hook_event_name: 'SessionStart', session_id: 'a1b2c3d4-0000-4000-8000-000000000001', source: 'clear' }, null, 2), env)
+    expect(words(file)).toEqual(['idle', 'session a1b2c3d4-0000-4000-8000-000000000001'])
+    // Nothing that is not an id gets through.
+    runHook(hookCmd('SessionStart'), '{"session_id":"x;y z"}', env)
+    expect(words(file).slice(2)).toEqual(['idle'])
+  })
+
   it('Stop appends "done" and how many subagents are still running in the background', () => {
     runHook(hookCmd('Stop'), '{"hook_event_name":"Stop","background_tasks":[]}', env)
     expect(words(file)).toEqual(['done', 'agents 0'])
@@ -272,6 +280,17 @@ describe('StatusTracker', () => {
     expect(seen).toEqual([['b', 1], ['b', 2], ['b', 1], ['b', 0]])
     t2.exited('b')
     t2.forget('b')
+  })
+
+  it('reports the Claude session the process moved to', async () => {
+    const moved: [string, string][] = []
+    const t3 = new StatusTracker(dir, () => {}, () => {}, (id, cid) => moved.push([id, cid]))
+    const f = t3.start('c')
+    await settle()
+    send(f, 'idle', 'session a1b2c3d4-0000-4000-8000-000000000002', 'session bad')
+    await vi.waitFor(() => expect(moved).toEqual([['c', 'a1b2c3d4-0000-4000-8000-000000000002']]), WAIT)
+    t3.exited('c')
+    t3.forget('c')
   })
 
   it('idle_prompt resets working and waiting to idle only', async () => {

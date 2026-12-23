@@ -1251,6 +1251,32 @@ test.describe('Sign-in', () => {
   })
 })
 
+test.describe('/clear', () => {
+  test('Rendered follows the new Claude session after /clear, and a restart resumes that one', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'work')
+    await expect(p.locator('.msg.assistant').last()).toContainText('All 42 tests pass.', { timeout: 15_000 })
+    await prompt(ctx, '/clear')
+    await expect.poll(() => events(ctx).find((e) => e.ev === 'cleared')).toBeTruthy()
+    const newId = (events(ctx).find((e) => e.ev === 'cleared') as { sessionId: string }).sessionId
+    // The old conversation goes away and the new one shows up.
+    await expect(p.locator('.msg.assistant', { hasText: 'All 42 tests pass.' })).toHaveCount(0)
+    await expect(p.locator('.msg.user', { hasText: 'work' })).toHaveCount(0)
+    await prompt(ctx, 'update')
+    await expect(p.locator('.msg.user', { hasText: 'update' })).toBeVisible()
+    await expect(p.locator('.msg.assistant').last()).toContainText('All 42 tests pass.', { timeout: 15_000 })
+    // A restart resumes the session after /clear, not the one before.
+    const n = events(ctx).filter((e) => e.ev === 'start').length
+    await p.locator('.update-bar button', { hasText: 'Restart when done' }).click()
+    await expect.poll(() => events(ctx).filter((e) => e.ev === 'start').length, { timeout: 15_000 }).toBe(n + 1)
+    const last = events(ctx).filter((e) => e.ev === 'start').at(-1) as { args: string[] }
+    expect(last.args).toEqual(expect.arrayContaining(['--resume', newId]))
+    await expect(p.locator('.msg.user', { hasText: 'update' })).toBeVisible()
+    await expect(p.locator('.msg.user', { hasText: 'work' })).toHaveCount(0)
+  })
+})
+
 test.describe('Update notice of Claude Code', () => {
   test('is a strip with its own button, not live progress, and restarts when Claude finishes', async () => {
     ctx = await launch()

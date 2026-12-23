@@ -9,7 +9,21 @@ import type { SessionStatus } from '../shared/types'
 const append = (word: string) => `printf '${word}\\n' >> "$CLAWHIP_STATUS_FILE"`
 
 const HOOKS = {
-    SessionStart: [{ hooks: [{ type: 'command', command: append('idle') }] }],
+    // Also says which Claude session the process is on: /clear (and /resume inside Claude) starts another one, with
+    // another transcript, and betools has to follow it.
+    SessionStart: [
+      {
+        hooks: [
+          {
+            type: 'command',
+            command:
+              `p=$(cat); s=$(printf '%s' "$p" | grep -o '"session_id": *"[A-Za-z0-9-]*"' | head -n 1 | sed 's/.*"\\([A-Za-z0-9-]*\\)"$/\\1/'); ` +
+              `printf 'idle\\n' >> "$CLAWHIP_STATUS_FILE"; ` +
+              `if [ -n "$s" ]; then printf 'session %s\\n' "$s" >> "$CLAWHIP_STATUS_FILE"; fi; exit 0`
+          }
+        ]
+      }
+    ],
     UserPromptSubmit: [{ hooks: [{ type: 'command', command: append('working') }] }],
     // Después de aprobar un permiso, la herramienta corre y la sesión vuelve a "trabajando".
     PostToolUse: [{ hooks: [{ type: 'command', command: append('working') }] }],
@@ -100,7 +114,9 @@ export class StatusTracker {
   constructor(
     private readonly dir: string,
     private readonly onChange: (id: string, status: SessionStatus, prev: SessionStatus) => void,
-    private readonly onAgents: (id: string, count: number) => void = () => {}
+    private readonly onAgents: (id: string, count: number) => void = () => {},
+    // The Claude session the process is on (SessionStart): changes with /clear.
+    private readonly onClaudeSession: (id: string, claudeId: string) => void = () => {}
   ) {
     mkdirSync(dir, { recursive: true })
   }
@@ -183,6 +199,8 @@ export class StatusTracker {
     const cur = this.get(id)
     const m = /^agents (\d+)$/.exec(event)
     if (m) return this.setAgents(id, Number(m[1]))
+    const sid = /^session ([A-Za-z0-9-]{8,})$/.exec(event)
+    if (sid) return this.onClaudeSession(id, sid[1])
     switch (event) {
       case 'idle':
       case 'working':

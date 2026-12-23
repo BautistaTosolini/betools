@@ -4,7 +4,7 @@ import { claudeBin, transcriptExists } from './claude-paths'
 import { buildSettings, userStatusLine } from './status-tracker'
 import { MONITORS_PROMPT } from './monitors'
 import type { ResolvedEnv } from './env-core'
-import type { Session } from '../shared/types'
+import { claudeIdOf, type Session } from '../shared/types'
 
 // Máximo de salida guardada por sesión para poder redibujar la terminal si el renderer se recarga.
 const BUFFER_LIMIT = 2 * 1024 * 1024
@@ -136,9 +136,10 @@ export class PtyManager {
 
   private spawn(session: Session, cols: number, rows: number, resolved: ResolvedEnv): void {
     // Sesión con historial → --resume. Sesión nueva (o sin mensajes todavía) → --session-id.
-    const resume = transcriptExists(session.cwd, session.id)
+    const cid = claudeIdOf(session)
+    const resume = transcriptExists(session.cwd, cid)
     const args = resume
-      ? ['--resume', session.id]
+      ? ['--resume', cid]
       : ['--session-id', session.id, '--name', this.events.displayName?.(session) || session.name]
     // Prompt inicial (posicional): primero, para que ningún flag con valor opcional lo tome como suyo.
     const first = this.firstPrompt.get(session.id)

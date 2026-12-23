@@ -60,7 +60,8 @@ function interactive() {
     const i = args.indexOf(name)
     return i >= 0 ? args[i + 1] : undefined
   }
-  const sessionId = flag('--resume') ?? flag('--session-id') ?? randomUUID()
+  // /clear moves to another session, with its own transcript, like Claude Code.
+  let sessionId = flag('--resume') ?? flag('--session-id') ?? randomUUID()
   const settings = JSON.parse(flag('--settings') ?? '{}')
   log({
     ev: 'start',
@@ -73,7 +74,7 @@ function interactive() {
 
   const dir = join(homedir(), '.claude', 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'))
   mkdirSync(dir, { recursive: true })
-  const transcript = join(dir, `${sessionId}.jsonl`)
+  let transcript = join(dir, `${sessionId}.jsonl`)
   const write = (entry) => appendFileSync(transcript, JSON.stringify({ sessionId, cwd: process.cwd(), timestamp: new Date().toISOString(), ...entry }) + '\n')
   const assistant = (content) => write({ type: 'assistant', message: { id: 'msg_' + randomUUID(), role: 'assistant', model: 'claude-fake-1', content } })
   const user = (content, extra = {}) => write({ type: 'user', message: { role: 'user', content }, ...extra })
@@ -313,6 +314,16 @@ function interactive() {
 
   async function submit(text) {
     log({ ev: 'prompt', text })
+    if (text.trim() === '/clear') {
+      input = ''
+      sessionId = randomUUID()
+      transcript = join(dir, `${sessionId}.jsonl`)
+      hook('SessionStart', JSON.stringify({ hook_event_name: 'SessionStart', session_id: sessionId, transcript_path: transcript, source: 'clear' }))
+      write({ type: 'system', subtype: 'local_command', content: '<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>', isMeta: true })
+      history.splice(0, history.length, '● Fake Claude ready.')
+      log({ ev: 'cleared', sessionId })
+      return render()
+    }
     input = ''
     history.push(`❯ ${text}`)
     user(text)
@@ -689,7 +700,7 @@ function interactive() {
     key({ text: data })
   }
 
-  hook('SessionStart')
+  hook('SessionStart', JSON.stringify({ hook_event_name: 'SessionStart', session_id: sessionId, transcript_path: transcript, source: flag('--resume') ? 'resume' : 'startup' }))
   // Como Claude Code: una sesión nueva con --name guarda ese nombre en el historial, igual que /rename.
   const name = flag('--name')
   if (name && !flag('--resume')) {
