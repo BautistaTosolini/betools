@@ -109,7 +109,7 @@ export interface DiscoveredSession {
   sizeKb: number
 }
 
-export type ArtifactSource = 'Write' | 'Edit' | 'MultiEdit' | 'NotebookEdit' | 'Bash'
+export type ArtifactSource = 'Write' | 'Edit' | 'MultiEdit' | 'NotebookEdit' | 'Bash' | 'SendUserFile'
 
 export interface Artifact {
   path: string
@@ -171,6 +171,9 @@ export interface ConversationItem {
   images?: string[]
   // notice of a finished background task: its id, its state (completed, failed, killed…) and its output file.
   task?: { id: string; status: string; output?: string }
+  // Claude dropped it (you cancelled the message before any reply, or went back with Rewind): it stays in the
+  // transcript, but is no longer part of the conversation, so Rendered does not show it.
+  withdrawn?: boolean
 }
 
 // Llamada a una herramienta con su resultado (el ítem se actualiza cuando llega el resultado).
@@ -283,5 +286,6 @@ export interface Monitor {
   command: string
   // Found by betools in the conversation (a background task of Claude Code), not registered by Claude: it follows the
   // task's output file, and its state comes from the conversation.
-  auto?: { taskId: string; state: 'running' | 'done' | 'failed' }
+  // chat: the file is the transcript of a subagent, shown as a conversation instead of its raw JSON.
+  auto?: { taskId: string; state: 'running' | 'done' | 'failed'; chat?: string }
 }

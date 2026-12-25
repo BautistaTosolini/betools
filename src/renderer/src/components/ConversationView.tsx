@@ -1,5 +1,7 @@
 import { LiveLines, UpdateBar } from './CliStatus'
-import { sendNowKeys, sendPrompt } from '../send-prompt'
+import { cancelUnsent, clearPrompt, flatMessage, lastSent, rememberSent, sendNowKeys, sendPrompt } from '../send-prompt'
+import { sameMessage, sameTail, tailOf, useScreenSync } from '../screen-sync'
+import { getDraft, setDraft } from '../drafts'
 import { headerParts } from '../menu-header'
 import { applySlash, slashAt } from '../slash-token'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -24,6 +26,9 @@ const api = window.clawhip
 // bloque desplegable en vez de las etiquetas.
 const PASTE_RE = /<pasted_content id="([^"]*)">\n?([\s\S]*?)\n?<\/pasted_content(?: id="[^"]*")?>/g
 
+// A pasted block this short shows open: folding it hides more than it tidies up.
+const SHORT_PASTE = 12
+
 function UserText({ text }: { text: string }) {
   const parts: { kind: 'text' | 'paste'; text: string }[] = []
   let last = 0
@@ -43,7 +48,7 @@ function UserText({ text }: { text: string }) {
             {p.text}
           </div>
         ) : (
-          <details key={i} className="paste">
+          <details key={i} className="paste" open={p.text.split('\n').length <= SHORT_PASTE}>
             <summary>
               Pasted text <span className="muted">· {p.text.split('\n').length} lines</span>
               <span className="paste-preview">{p.text.split('\n')[0].slice(0, 90)}</span>
@@ -93,6 +98,7 @@ type Block = { kind: 'item'; item: ConversationItem; key: number } | { kind: 'to
 function toBlocks(items: ConversationItem[], offset: number): Block[] {
   const out: Block[] = []
   items.forEach((item, i) => {
+    if (item.withdrawn) return
     const last = out[out.length - 1]
     if (item.kind === 'tool') {
       if (last?.kind === 'tools') last.items.push(item)
@@ -527,6 +533,18 @@ function useCliInput(id: string): CliInput | null {
   return v
 }
 
+// The notice of text left in the CLI prompt waits until it stays there: a message on its way (typed, then Enter) and one
+// just cancelled pass through that box for a moment.
+function useSettled(cli: CliInput | null): CliInput | null {
+  const [v, setV] = useState<CliInput | null>(null)
+  useEffect(() => {
+    if (!cli?.text) return setV(cli)
+    const t = setTimeout(() => setV(cli), 900)
+    return () => clearTimeout(t)
+  }, [cli])
+  return v
+}
+
 // Lista de comandos por sesión. Se precarga al abrir la sesión: primero la rápida (disco y lista fija, al
 // instante) y después la completa (init de Claude Code, unos segundos la primera vez por carpeta).
 const slashCache = new Map<string, { list: SlashCommand[] | null; full: boolean; at: number; subs: Set<(l: SlashCommand[]) => void> }>()
@@ -569,9 +587,26 @@ const SOURCE_LABEL: Record<SlashCommand['source'], string> = { builtin: 'claude'
 
 type PendingImage = { path: string; url: string }
 const pendingImages = new Map<string, PendingImage[]>()
+const imageListeners = new Set<() => void>()
+
+// A message that Claude took back (cancelled before any reply, or undone with Rewind) returns to the message box, before
+// what you were writing, with its images.
+function bringBack(id: string, text: string, images: PendingImage[] = []): void {
+  const draft = getDraft(id)
+  setDraft(id, draft && text ? `${text}\n\n${draft}` : text || draft)
+  if (!images.length) return
+  pendingImages.set(id, [...images, ...(pendingImages.get(id) ?? [])])
+  imageListeners.forEach((f) => f())
+}
+
 function usePendingImages(id: string): [PendingImage[], (next: PendingImage[] | ((l: PendingImage[]) => PendingImage[])) => void] {
   const [v, setV] = useState<PendingImage[]>(() => pendingImages.get(id) ?? [])
-  useEffect(() => setV(pendingImages.get(id) ?? []), [id])
+  useEffect(() => {
+    const read = () => setV(pendingImages.get(id) ?? [])
+    read()
+    imageListeners.add(read)
+    return () => void imageListeners.delete(read)
+  }, [id])
   const set = useCallback(
     (next: PendingImage[] | ((l: PendingImage[]) => PendingImage[])) => {
       const cur = pendingImages.get(id) ?? []
@@ -587,7 +622,7 @@ function usePendingImages(id: string): [PendingImage[], (next: PendingImage[] | 
 
 function Composer({ id, status, visible, onOpenCli, tools }: { id: string; status: SessionStatus; visible: boolean; onOpenCli(): void; tools?: ReactNode }) {
   const [text, setText] = useDraft(id)
-  const cli = useCliInput(id)
+  const cli = useSettled(useCliInput(id))
   // Imágenes pegadas, arrastradas o elegidas: ya guardadas en un archivo (path) y su vista previa (url). Quedan por
   // sesión fuera del componente, como el texto: al cambiar de pestaña o de sesión y volver, siguen ahí.
   const [images, setImages] = usePendingImages(id)
@@ -709,6 +744,12 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
   // Ctrl+C queda para copiar. Se ignora si el foco está en otro campo o diálogo, o si el autocompletado está abierto
   // (ahí Esc lo cierra). Shift+Tab cambia el modo de permisos también desde cualquier parte de Rendered (en la caja
   // lo maneja su onKeyDown). Ninguno de los dos actúa con Rendered oculto (otra pestaña de la sesión).
+  const escFor = useRef(0)
+  // The message Claude already started with (or finished): Esc is no longer about it.
+  const startedFor = useRef(0)
+  useEffect(() => {
+    if (status === 'working' || status === 'done') startedFor.current = lastSent(id)?.at ?? 0
+  }, [id, status])
   const keys = useRef({ working, menu: !!(menu || panel), slash: showSlash, visible })
   keys.current = { working, menu: !!(menu || panel), slash: showSlash, visible }
   useEffect(() => {
@@ -727,18 +768,25 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
         return
       }
       if (e.key !== 'Escape' || e.shiftKey || e.repeat) return
-      if (k.slash || !(k.working || k.menu)) return
+      // Right after sending, the status is not "working" yet: Esc already cancels the message.
+      const s = lastSent(id)
+      const justSent = !!s && Date.now() - s.at < 2500 && !k.menu && !k.working && escFor.current !== s.at && startedFor.current !== s.at
+      if (k.slash || !(k.working || k.menu || justSent)) return
       // With the find bar open, Esc closes it (FindBar handles it), wherever the focus is; it does not stop Claude.
       if (document.querySelector('.find-bar')) return
       if (blocked) return
       e.preventDefault()
       e.stopPropagation()
+      if (s && cancelUnsent(id)) return bringBack(id, s.text, s.images)
+      if (justSent) escFor.current = s.at
       api.input(id, KEYS.esc)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [id])
 
+  // Blocks pasted in this message that Claude should get as pasted text (see promptWrites).
+  const pasted = useRef<string[]>([])
   const send = (now = false) => {
     const t = text.trim()
     if ((!t && !images.length) || off) return
@@ -758,10 +806,10 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
       }
       void answerWithText(id, t)
     } else {
-      sendPrompt(id, t, images.map((im) => im.path), now)
-      images.forEach((im) => URL.revokeObjectURL(im.url))
+      sendPrompt(id, t, images, now, pasted.current)
       setImages([])
     }
+    pasted.current = []
     setText('')
   }
 
@@ -858,7 +906,11 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
             return
           }
           // En un panel lo pegado va directo (p. ej. al buscador).
-          if (!panel) return
+          if (!panel) {
+            const t = e.clipboardData.getData('text')
+            if (t.length > 800 || t.trim().split('\n').length > 3) pasted.current.push(t)
+            return
+          }
           e.preventDefault()
           api.input(id, e.clipboardData.getData('text'))
         }}
@@ -1132,6 +1184,146 @@ function useQueued(id: string): string[] {
   return q
 }
 
+// The messages, tools and notices of a conversation. who: who writes the messages that are not Claude's.
+function Blocks({ blocks, fresh, who = 'You' }: { blocks: Block[]; fresh(key: number, at: string): boolean; who?: string }) {
+  return (
+    <>
+      {blocks.map((b) =>
+          b.kind === 'tools' ? (
+            <ToolGroup key={b.key} items={b.items} />
+          ) : b.item.kind === 'user' ? (
+            <div key={b.key} className="msg user">
+              <div className="msg-head">
+                {who} <span className="muted">{time(b.item.at)}</span>
+              </div>
+              {b.item.text && <UserText text={b.item.text} />}
+              {b.item.images?.length ? <Thumbs urls={b.item.images} /> : null}
+            </div>
+          ) : b.item.kind === 'assistant' ? (
+            <div key={b.key} className={`msg assistant${fresh(b.key, b.item.at) ? ' fresh' : ''}`}>
+              <Markdown text={b.item.text} />
+            </div>
+          ) : b.item.kind === 'thinking' ? (
+            <details key={b.key} className="msg thinking">
+              <summary>✻ Thinking</summary>
+              <Markdown text={b.item.text} />
+            </details>
+          ) : b.item.kind === 'notice' ? (
+            // A finished background task without a summary is only there for the Monitors tab.
+            !b.item.text ? null : <div key={b.key} className={`msg notice ${b.item.level ?? 'info'}`}>
+              <span className="notice-icon">{NOTICE_ICON[b.item.level ?? 'info']}</span>
+              <span>{b.item.text}</span>
+            </div>
+          ) : b.item.kind === 'answers' ? (
+            <div key={b.key} className="msg answers">
+              <div className="msg-head">You answered Claude's questions</div>
+              {(JSON.parse(b.item.text) as { q: string; a: string }[]).map((x, i) => (
+                <div key={i} className="answer">
+                  <div className="answer-q">{x.q}</div>
+                  <div className="answer-a">→ {x.a}</div>
+                </div>
+              ))}
+            </div>
+          ) : b.item.kind === 'command' ? (
+            <div key={b.key} className="msg command">
+              {b.item.text.includes('\u0000') ? (
+                <details>
+                  <summary>
+                    <code>{b.item.text.split('\u0000')[0]}</code> <span className="muted">· output</span>
+                  </summary>
+                  <pre className="command-out">{b.item.text.split('\u0000')[1]}</pre>
+                </details>
+              ) : (
+                <code>{b.item.text}</code>
+              )}
+            </div>
+          ) : (
+            <div key={b.key} className="msg summary">
+              — {b.item.text} —
+            </div>
+          )
+        )}
+    </>
+  )
+}
+
+// Links: nunca navegan la ventana; http(s) se abre en el navegador.
+function openLink(e: React.MouseEvent): void {
+  const a = (e.target as HTMLElement).closest('a')
+  if (!a) return
+  e.preventDefault()
+  const href = a.getAttribute('href') ?? ''
+  if (/^(https?:|mailto:)/i.test(href)) api.openExternal(href)
+}
+
+// The chat of a background subagent (Monitors tab), read from its transcript as it grows. Nothing is written to it: its
+// messages are the task Claude gave it.
+export function AgentChat({ id, visible, running }: { id: string; visible: boolean; running: boolean }) {
+  const [items, setItems] = useState<ConversationItem[] | null>(null)
+  const [shown, setShown] = useState(PAGE)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const innerRef = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+  const zoom = useZoom('chat')
+  useEffect(() => {
+    let live = true
+    let early: [number, ConversationItem[]][] | null = []
+    const apply = (l: ConversationItem[], start: number, add: ConversationItem[]) => [...l.slice(0, start), ...add]
+    const off = api.onConversation((key, start, add) => {
+      if (key !== id) return
+      if (early) early.push([start, add])
+      else setItems((l) => apply(l ?? [], start, add))
+    })
+    void api.getConversation(id).then((l) => {
+      if (!live) return
+      setItems((early ?? []).reduce((acc, [start, add]) => apply(acc, start, add), l))
+      early = null
+    })
+    return () => {
+      live = false
+      off()
+    }
+  }, [id])
+  // At the end, it stays at the end while it grows, and again when the tab shows.
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    const inner = innerRef.current
+    if (!el || !inner || !visible) return
+    const follow = () => void (stick.current && (el.scrollTop = el.scrollHeight))
+    follow()
+    const ro = new ResizeObserver(follow)
+    ro.observe(el)
+    ro.observe(inner)
+    return () => ro.disconnect()
+  }, [visible])
+  const from = Math.max(0, (items?.length ?? 0) - shown)
+  const blocks = useMemo(() => (items ? toBlocks(items.slice(from), from) : []), [items, from])
+  return (
+    <div className="agent-chat" style={{ zoom, ...(visible ? {} : { display: 'none' }) }}>
+      <div
+        className="conversation"
+        ref={scrollRef}
+        onClick={openLink}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          if (visible) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+        }}
+      >
+        <div className="conversation-inner" ref={innerRef}>
+          {items === null && <p className="muted pad">Loading…</p>}
+          {items?.length === 0 && <p className="muted pad">{running ? 'The subagent is starting…' : 'This subagent left no messages.'}</p>}
+          {from > 0 && (
+            <button className="btn-sm earlier" onClick={() => setShown((n) => n + PAGE)}>
+              Show earlier messages ({from})
+            </button>
+          )}
+          <Blocks blocks={blocks} fresh={() => false} who="Task from Claude" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 const convScroll = new Map<string, { stick: boolean; top: number }>()
 
 export function ConversationView({
@@ -1174,6 +1366,27 @@ export function ConversationView({
     return onScreenQueue.filter((q, i) => i === onScreenQueue.length - 1 || !taken.has(flat(q)))
   }, [onScreenQueue, items])
   const activity = useActivity(id, status === 'working')
+  const dialogOpen = !!useDialog(id)
+  useScreenSync(id, status, items, (v, cli) => {
+    if (v === 'idle' || v === 'working') return api.screenStatus(id, v)
+    const s = lastSent(id)
+    const mine = (items ?? []).filter((it) => it.kind === 'user' && !it.withdrawn).map((it) => it.text)
+    const tail = tailOf(items ?? [])
+    // 0: it had not reached the transcript yet.
+    const count = v !== 'cancelled' ? 0 : sameTail(cli, tail) || (cli.collapsed && s && flatMessage(s.text) === flatMessage(tail.at(-1) ?? '') ? 1 : 0)
+    if (v === 'cancelled') {
+      api.screenStatus(id, 'idle')
+      api.cancelledMessage(id, count)
+    }
+    // Its own text when it was sent from here: the screen wraps long lines and folds pasted ones.
+    const own = s && (cli.collapsed || sameMessage(cli, s.text)) ? s : null
+    const text = own?.text ?? (count > 1 ? tail.slice(-count).join('\n') : [...mine].reverse().find((t) => sameMessage(cli, t))) ?? cli.text
+    const clean = text.replace(/<\/?pasted_content[^>]*>\n?/g, '').replace(/\[Image #\d+\]\s?/g, '').trim()
+    // On the CLI tab it stays in the prompt box, where you are looking at it.
+    if (!visible) return own ? undefined : rememberSent(id, clean)
+    clearPrompt(id, cli.lines)
+    bringBack(id, clean, own?.images.filter((im) => !(pendingImages.get(id) ?? []).some((p) => p.path === im.path)))
+  })
   const live = useLive(id)
 
   useEffect(() => {
@@ -1249,15 +1462,6 @@ export function ConversationView({
     convScroll.set(id, { stick: stick.current, top: lastTop.current })
   }
 
-  // Links: nunca navegan la ventana; http(s) se abre en el navegador.
-  const onClick = (e: React.MouseEvent) => {
-    const a = (e.target as HTMLElement).closest('a')
-    if (!a) return
-    e.preventDefault()
-    const href = a.getAttribute('href') ?? ''
-    if (/^(https?:|mailto:)/i.test(href)) api.openExternal(href)
-  }
-
   const from = Math.max(0, (items?.length ?? 0) - shown)
   const blocks = useMemo(() => (items ? toBlocks(items.slice(from), from) : []), [items, from])
   // Las respuestas de Claude que llegan con la conversación abierta entran con una animación corta. Las que ya
@@ -1269,7 +1473,7 @@ export function ConversationView({
   return (
     <div className="conversation-wrap" style={{ zoom: chatZoom }}>
       {find > 0 && <FindBar focusKey={find} root={() => innerRef.current} onClose={() => setFind(0)} />}
-      <div className="conversation" ref={scrollRef} onScroll={onScroll} onClick={onClick}>
+      <div className="conversation" ref={scrollRef} onScroll={onScroll} onClick={openLink}>
         <div className="conversation-inner" ref={innerRef}>
         {items === null && <p className="muted pad">Loading…</p>}
         {items?.length === 0 && <p className="muted pad">No messages yet. Write your first prompt below.</p>}
@@ -1278,61 +1482,7 @@ export function ConversationView({
             Show earlier messages ({from})
           </button>
         )}
-        {blocks.map((b) =>
-          b.kind === 'tools' ? (
-            <ToolGroup key={b.key} items={b.items} />
-          ) : b.item.kind === 'user' ? (
-            <div key={b.key} className="msg user">
-              <div className="msg-head">
-                You <span className="muted">{time(b.item.at)}</span>
-              </div>
-              {b.item.text && <UserText text={b.item.text} />}
-              {b.item.images?.length ? <Thumbs urls={b.item.images} /> : null}
-            </div>
-          ) : b.item.kind === 'assistant' ? (
-            <div key={b.key} className={`msg assistant${fresh(b.key, b.item.at) ? ' fresh' : ''}`}>
-              <Markdown text={b.item.text} />
-            </div>
-          ) : b.item.kind === 'thinking' ? (
-            <details key={b.key} className="msg thinking">
-              <summary>✻ Thinking</summary>
-              <Markdown text={b.item.text} />
-            </details>
-          ) : b.item.kind === 'notice' ? (
-            // A finished background task without a summary is only there for the Monitors tab.
-            !b.item.text ? null : <div key={b.key} className={`msg notice ${b.item.level ?? 'info'}`}>
-              <span className="notice-icon">{NOTICE_ICON[b.item.level ?? 'info']}</span>
-              <span>{b.item.text}</span>
-            </div>
-          ) : b.item.kind === 'answers' ? (
-            <div key={b.key} className="msg answers">
-              <div className="msg-head">You answered Claude's questions</div>
-              {(JSON.parse(b.item.text) as { q: string; a: string }[]).map((x, i) => (
-                <div key={i} className="answer">
-                  <div className="answer-q">{x.q}</div>
-                  <div className="answer-a">→ {x.a}</div>
-                </div>
-              ))}
-            </div>
-          ) : b.item.kind === 'command' ? (
-            <div key={b.key} className="msg command">
-              {b.item.text.includes('\u0000') ? (
-                <details>
-                  <summary>
-                    <code>{b.item.text.split('\u0000')[0]}</code> <span className="muted">· output</span>
-                  </summary>
-                  <pre className="command-out">{b.item.text.split('\u0000')[1]}</pre>
-                </details>
-              ) : (
-                <code>{b.item.text}</code>
-              )}
-            </div>
-          ) : (
-            <div key={b.key} className="msg summary">
-              — {b.item.text} —
-            </div>
-          )
-        )}
+        <Blocks blocks={blocks} fresh={fresh} />
         {queued.map((q, i) => (
           <div key={'q' + i} className="msg user queued">
             <div className="msg-head">
@@ -1353,7 +1503,7 @@ export function ConversationView({
         ))}
         </div>
       </div>
-      {activity && (
+      {activity && !dialogOpen && (
         <div className="activity">
           <span className="activity-dot" />
           <span className="activity-label">{activity.label}</span>

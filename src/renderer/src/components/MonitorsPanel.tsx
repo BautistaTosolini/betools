@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Monitor } from '../../../shared/types'
+import { AgentChat } from './ConversationView'
 import { TerminalView } from './TerminalView'
 
 const api = window.clawhip
@@ -37,7 +38,7 @@ export function MonitorsPanel({ id, monitors, visible }: { id: string; monitors:
       <div className="monitors-bar">
         <div className="line-tabs" role="tablist" aria-label="Monitors">
           {monitors.map((m) => (
-            <button key={m.name} role="tab" aria-selected={m === current} className={m === current ? 'on' : ''} title={m.auto ? `Background task of Claude Code\n${m.command}` : m.command} onClick={() => setChosen(m.name)}>
+            <button key={m.name} role="tab" aria-selected={m === current} className={m === current ? 'on' : ''} title={m.auto ? `Background task of Claude Code\n${m.auto.chat ?? m.command}` : m.command} onClick={() => setChosen(m.name)}>
               <span className={`mon-dot ${state(m)}`} />
               {m.name}
             </button>
@@ -49,9 +50,14 @@ export function MonitorsPanel({ id, monitors, visible }: { id: string; monitors:
           Remove
         </button>
       </div>
-      {monitors.map((m) => (
-        <TerminalView key={m.name} id={`mon:${id}:${m.name}`} visible={visible && m === current} />
-      ))}
+      {monitors.map((m) =>
+        m.auto?.chat ? (
+          // A subagent writes a transcript, not text: it reads as a conversation, like in the CLI.
+          <AgentChat key={m.name} id={`mon:${id}:${m.name}`} visible={visible && m === current} running={m.auto.state === 'running'} />
+        ) : (
+          <TerminalView key={m.name} id={`mon:${id}:${m.name}`} visible={visible && m === current} />
+        )
+      )}
     </div>
   )
 }

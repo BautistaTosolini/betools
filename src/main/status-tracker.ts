@@ -41,6 +41,8 @@ const HOOKS = {
         ]
       }
     ],
+    // The turn ended with an API error: Stop does not run in that case, and the session stayed "working".
+    StopFailure: [{ hooks: [{ type: 'command', command: append('done') }] }],
     // Subagents: each one that starts or ends adds or takes one. When the turn ends, Stop gets the background tasks still
     // in flight (background_tasks): the subagents still running correct the count.
     SubagentStart: [{ hooks: [{ type: 'command', command: append('agent+') }] }],
@@ -166,6 +168,14 @@ export class StatusTracker {
   interrupted(id: string): void {
     const cur = this.get(id)
     if (cur === 'working' || cur === 'waiting') this.set(id, 'idle')
+  }
+
+  // What Claude's screen shows, for what no hook tells: a message cancelled before any reply, /compact, or a turn that
+  // goes on with the queued messages after Esc.
+  fromScreen(id: string, state: 'idle' | 'working'): void {
+    const cur = this.get(id)
+    if (state === 'idle') this.interrupted(id)
+    else if (cur === 'idle' || cur === 'done') this.set(id, 'working')
   }
 
   private stop(id: string): void {

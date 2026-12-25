@@ -349,7 +349,16 @@ test.describe('Rendered: live work', () => {
     await tab().click()
     await expect(names().filter({ hasText: 'Run the tests' }).locator('.mon-dot')).toHaveClass(/failed/, { timeout: 8000 })
     await names().filter({ hasText: 'Review the module' }).click()
-    await expect(p.locator('.monitors .terminal-wrap:visible .xterm-rows')).toContainText('ag01 step', { timeout: 10_000 })
+    // A subagent reads as its chat, growing, not as the raw JSON of its transcript.
+    const chat = p.locator('.monitors .agent-chat:visible')
+    await expect(chat.locator('.msg.user')).toContainText('Task from Claude')
+    await expect(chat.locator('.msg.user')).toContainText('Check the login module')
+    await expect(chat.locator('.msg.assistant strong').first()).toHaveText('read')
+    await expect(chat.locator('.tool-row, .tools').first()).toContainText('cat login.ts')
+    await expect(chat).toContainText('ag01 step', { timeout: 10_000 })
+    await expect(chat).not.toContainText('isSidechain')
+    await expect(p.locator('.monitors .terminal-wrap:visible')).toHaveCount(0)
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'agent-chat.png') })
     await p.locator('.monitors-bar button', { hasText: 'Remove' }).click()
     await expect(names()).toHaveText(['Run the tests', 'Deploy to staging'])
     // The removed one does not come back when the app reads the conversation again.
@@ -1170,6 +1179,130 @@ test.describe('Rendered scroll', () => {
   })
 })
 
+// Behaviour captured from Claude Code 2.1.356.
+test.describe('Cancelling messages', () => {
+  const idle = (p: Page) => expect(p.locator('.session .dot').first()).toHaveClass(/idle/)
+  const mine = (p: Page, t: string) => p.locator('.msg.user', { hasText: t })
+
+  test('a message cancelled before any reply goes back to the box, leaves the conversation, and the session is idle', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'slow first\nsecond line')
+    await expect(mine(p, 'slow first')).toBeVisible()
+    await expect(p.locator('.activity')).toBeVisible()
+    await composer(p).press('Escape')
+    await expect(composer(p)).toHaveValue('slow first\nsecond line')
+    await expect(mine(p, 'slow first')).toHaveCount(0)
+    await expect(p.locator('.activity')).toHaveCount(0)
+    await idle(p)
+    // Nothing is left in Claude's prompt: the next message goes alone.
+    await expect(p.locator('.cli-pending')).toHaveCount(0)
+    await prompt(ctx, 'hello')
+    await expect(p.locator('.msg.assistant').last()).toContainText('Echo: hello')
+    await expect(mine(p, 'slow first')).toHaveCount(0)
+  })
+
+  test('the first message of a session, cancelled, does not come back after restarting the app', async () => {
+    ctx = await launch()
+    await prompt(ctx, 'slow first')
+    await expect(ctx.page.locator('.activity')).toBeVisible()
+    await composer(ctx.page).press('Escape')
+    await expect(composer(ctx.page)).toHaveValue('slow first')
+    await prompt(ctx, 'hello')
+    await expect(ctx.page.locator('.msg.assistant').last()).toContainText('Echo: hello')
+    ctx = await restartApp(ctx)
+    await expect(mine(ctx.page, 'hello').first()).toBeVisible()
+    await expect(mine(ctx.page, 'slow first')).toHaveCount(0)
+  })
+
+  test('a menu of Claude hides the "writing" line; a short paste shows open and a long one folded', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'ask')
+    await expect(p.locator('.menu-panel')).toBeVisible()
+    await expect(p.locator('.activity')).toHaveCount(0)
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.menu-panel')).toHaveCount(0)
+    const block = (n: number) => `<pasted_content id="p${n}">\n${Array.from({ length: n }, (_, i) => `row ${i}`).join('\n')}\n</pasted_content>`
+    await prompt(ctx, block(5))
+    await expect(p.locator('details.paste').last()).toHaveAttribute('open', '')
+    await prompt(ctx, block(40))
+    await expect(p.locator('details.paste')).toHaveCount(2)
+    await expect(p.locator('details.paste').last()).not.toHaveAttribute('open', '')
+  })
+
+  test('what you were writing stays, after the cancelled message', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'slow first')
+    await expect(p.locator('.activity')).toBeVisible()
+    await composer(p).fill('a draft')
+    await composer(p).press('Escape')
+    await expect(composer(p)).toHaveValue('slow first\n\na draft')
+  })
+
+  test('Esc right after Enter also cancels', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'hello')
+    await expect(p.locator('.msg.assistant').last()).toContainText('Echo: hello')
+    for (const wait of [0, 300]) {
+      await composer(p).fill('slow quick')
+      await composer(p).press('Enter')
+      await p.waitForTimeout(wait)
+      await composer(p).press('Escape')
+      await expect(composer(p)).toHaveValue('slow quick')
+      await expect(mine(p, 'slow quick')).toHaveCount(0)
+      await expect(p.locator('.session .dot').first()).not.toHaveClass(/working/)
+      await composer(p).fill('')
+    }
+  })
+
+  test('Esc with messages in the queue: Claude goes on with them, the session keeps working, and Esc stops it again', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'slow base')
+    await expect(p.locator('.activity')).toBeVisible()
+    await composer(p).fill('slow queued')
+    await composer(p).press('Enter')
+    await expect(p.locator('.msg.queued')).toContainText('slow queued')
+    // Claude's own hint in the prompt box is not text of yours.
+    await p.waitForTimeout(1200)
+    await expect(p.locator('.cli-pending')).toHaveCount(0)
+    await tab(p, 'CLI')
+    await tab(p, 'Rendered')
+    await expect(composer(p)).toHaveValue('')
+    await composer(p).press('Escape')
+    await expect(p.locator('.msg.summary').last()).toContainText('Interrupted')
+    await expect(p.locator('.msg.user').last()).toContainText('slow queued')
+    await p.waitForTimeout(1000)
+    await expect(p.locator('.session .dot').first()).toHaveClass(/working/)
+    await composer(p).press('Escape')
+    await expect(composer(p)).toHaveValue('slow queued')
+    await idle(p)
+  })
+
+  test('a turn that ends with an API error does not stay working', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    await prompt(ctx, 'fail')
+    await expect(p.locator('.msg.assistant').last()).toContainText('API Error')
+    await expect(p.locator('.activity')).toHaveCount(0)
+    await expect(p.locator('.session .dot').first()).not.toHaveClass(/working/)
+  })
+
+  test('messages Claude Code would take as keys are sent whole', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    for (const t of ['?', 'ends with a backslash\\', 'tab\there', 'one\ntwo\nthree\nfour']) {
+      await composer(p).fill(t)
+      await composer(p).press('Enter')
+      await expect.poll(() => events(ctx).filter((e) => e.ev === 'prompt').at(-1)?.text).toBe(t)
+      await expect(p.locator('.session .dot').first()).not.toHaveClass(/working/)
+    }
+  })
+})
+
 test.describe('Send now (skip the queue)', () => {
   const typed = (c: Ctx) =>
     events(c)
@@ -1184,11 +1317,12 @@ test.describe('Send now (skip the queue)', () => {
     await expect(p.locator('.sidebar .session .status.working')).toBeVisible()
     await expect(p.locator('.composer-hint')).toContainText('send now')
     const before = typed(ctx).length
-    await composer(p).fill('urgent fix')
+    await composer(p).fill('slow urgent fix')
     await composer(p).press('Control+Enter')
-    await expect.poll(() => typed(ctx).slice(before)).toBe('urgent fix\x18\x13')
+    await expect.poll(() => typed(ctx).slice(before)).toBe('slow urgent fix\x18\x13')
     await expect(composer(p)).toHaveValue('')
-    // El botón hace lo mismo.
+    // El botón hace lo mismo (Claude sigue con el mensaje anterior).
+    await expect(p.locator('.msg.user').last()).toContainText('slow urgent fix')
     const mid = typed(ctx).length
     await composer(p).fill('another one')
     await p.locator('.composer button', { hasText: 'Send now' }).click()
@@ -1268,7 +1402,7 @@ test.describe('/clear', () => {
     await expect(p.locator('.msg.assistant').last()).toContainText('All 42 tests pass.', { timeout: 15_000 })
     // A restart resumes the session after /clear, not the one before.
     const n = events(ctx).filter((e) => e.ev === 'start').length
-    await p.locator('.update-bar button', { hasText: 'Restart when done' }).click()
+    await p.locator('.update-bar button', { hasText: /^Restart/ }).click()
     await expect.poll(() => events(ctx).filter((e) => e.ev === 'start').length, { timeout: 15_000 }).toBe(n + 1)
     const last = events(ctx).filter((e) => e.ev === 'start').at(-1) as { args: string[] }
     expect(last.args).toEqual(expect.arrayContaining(['--resume', newId]))

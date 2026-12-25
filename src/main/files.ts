@@ -237,11 +237,65 @@ export async function findFiles(root: string, query: string): Promise<string[]> 
   return [...inName.sort(byPath), ...inPath.sort(byPath)].slice(0, 200)
 }
 
+// Watches a folder like fs.watch, and when the system has no watchers left (EMFILE / ENOSPC: the inotify limits are per
+// user and shared by every program) looks at it every few seconds instead of leaving the panel without updates.
+const POLL_MS = 2000
+export function watchFolder(path: string, onChange: (name: string | null) => void, start: typeof watch = watch): { close(): void } {
+  let timer: ReturnType<typeof setInterval> | null = null
+  let w: FSWatcher | null = null
+  let closed = false
+  const look = (): Map<string, string> => {
+    const seen = new Map<string, string>()
+    try {
+      for (const name of readdirSync(path)) {
+        try {
+          const st = lstatSync(join(path, name))
+          seen.set(name, `${st.mtimeMs} ${st.size}`)
+        } catch {
+          // gone in between
+        }
+      }
+    } catch {
+      // folder deleted
+    }
+    return seen
+  }
+  const poll = (): void => {
+    if (timer || closed) return
+    let before = look()
+    timer = setInterval(() => {
+      const now = look()
+      for (const name of new Set([...before.keys(), ...now.keys()])) if (before.get(name) !== now.get(name)) onChange(name)
+      before = now
+    }, POLL_MS)
+  }
+  const noneLeft = (e: unknown) => ['EMFILE', 'ENFILE', 'ENOSPC'].includes((e as NodeJS.ErrnoException)?.code ?? '')
+  const failed = (e: unknown): void => {
+    w?.close()
+    w = null
+    if (noneLeft(e)) poll()
+  }
+  try {
+    w = start(path, (_ev, name) => onChange(name === null ? null : String(name)))
+    w.on('error', failed)
+  } catch (e) {
+    if (!noneLeft(e)) throw e
+    poll()
+  }
+  return {
+    close() {
+      closed = true
+      w?.close()
+      if (timer) clearInterval(timer)
+    }
+  }
+}
+
 // Vigila las carpetas abiertas del árbol (sin recursión: en un repo grande, vigilar todo es caro) y la carpeta
 // .git (índice, HEAD), y avisa con una sola llamada por ráfaga de cambios.
 export class FileWatcher {
-  private dirs = new Map<string, FSWatcher>()
-  private gitDir: FSWatcher | null = null
+  private dirs = new Map<string, { close(): void }>()
+  private gitDir: { close(): void } | null = null
   private gitPath: string | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
 
@@ -269,12 +323,7 @@ export class FileWatcher {
     for (const rel of want) {
       if (this.dirs.has(rel)) continue
       try {
-        const w = watch(inside(this.root, rel), this.ping)
-        w.on('error', () => {
-          w.close()
-          this.dirs.delete(rel)
-        })
-        this.dirs.set(rel, w)
+        this.dirs.set(rel, watchFolder(inside(this.root, rel), this.ping))
       } catch {
         // carpeta borrada o sin permiso
       }
@@ -284,11 +333,10 @@ export class FileWatcher {
       try {
         this.gitPath = (await git(this.root, ['rev-parse', '--absolute-git-dir'])).trim()
         if (this.gitPath && !this.closed) {
-          this.gitDir = watch(this.gitPath, (_ev, name) => {
+          this.gitDir = watchFolder(this.gitPath, (name) => {
             // Los .lock van y vienen mientras git trabaja; cuenta el archivo final (index, HEAD, refs).
-            if (name && !String(name).endsWith('.lock')) this.ping()
+            if (name && !name.endsWith('.lock')) this.ping()
           })
-          this.gitDir.on('error', () => this.gitDir?.close())
         }
       } catch {
         // no es un repo

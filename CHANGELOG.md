@@ -8,6 +8,34 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-25
+
+### Added
+
+- Monitors: a background subagent shows its chat (the task, its replies and its tools, as they come), like in the CLI,
+  instead of the raw JSON of its transcript.
+
+### Fixed
+
+- Cancelling a message before Claude replies: it stayed in the conversation as sent, the session stayed "Working" and
+  its text was left in the CLI prompt, where it joined the next message. Now it goes back to the message box, whole,
+  with its images and before what you were writing. Several cancelled together come back together.
+- Esc right after sending was ignored. It now cancels the message.
+- Esc with messages in the queue: Claude goes on with them, but the session showed as idle and Esc no longer stopped it.
+- A turn that ends with an API error no longer stays "Working", and `/compact` shows as working while it runs.
+- Rewind: the undone messages leave Rendered, and the one you go back to returns to the message box.
+- A message that is only `?`, or that ends in `\`, was not sent, and tabs were lost.
+- What you write in several lines reaches Claude as your words and not as pasted text. Blocks you do paste still go as
+  pasted, and short ones show open.
+- "Press up to edit queued messages", a hint of Claude Code, was taken as text left in the CLI prompt.
+- When the system had no file watchers left (a limit shared by every program), the Files panel stopped updating and the
+  end of the Claude session was not noticed. betools now checks those folders every 2 seconds in that case.
+- In a narrow window, a cut piece of Claude's status row ("◐ medium ·…") showed as live progress.
+- Artifacts: files made by a command (a PDF from a script, for example) did not show until the session was opened again,
+  because betools looked for them when the command started. It now looks when the command ends, also for files named in
+  its output, next to its script or in the folder it ran in. Files Claude sends you are listed too, as **Sent**.
+- The "writing the reply" line no longer shows while Claude waits for your answer in a menu.
+
 ## [0.31.2] - 2026-12-23
 
 ### Fixed
@@ -753,7 +781,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.31.2...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/BautistaTosolini/betools/compare/v0.31.2...v0.32.0
 [0.31.2]: https://github.com/BautistaTosolini/betools/compare/v0.31.1...v0.31.2
 [0.31.1]: https://github.com/BautistaTosolini/betools/compare/v0.31.0...v0.31.1
 [0.31.0]: https://github.com/BautistaTosolini/betools/compare/v0.30.0...v0.31.0

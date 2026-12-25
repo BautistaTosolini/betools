@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { INTERRUPTED, TranscriptParser } from '../../src/main/transcript-parser'
 
@@ -710,9 +710,65 @@ describe('artifacts list()', () => {
       expect(p.list()).toEqual([])
     })
 
+    // Live, the command is read when it starts and its files only exist when it ends.
+    // Its own folder: the ones other tests just wrote would count as made by the command.
+    const root = mkdtempSync(join(tmpdir(), 'bash-live-'))
+    const run = (command: string, stdout: string, write: () => void, isError = false) => {
+      const p = new TranscriptParser()
+      p.push(Buffer.from(JSON.stringify({ ...bash(command, new Date().toISOString()), cwd: root }) + '\n'))
+      expect(p.list()).toEqual([])
+      write()
+      const end = user([{ type: 'tool_result', tool_use_id: 'b', content: stdout, is_error: isError }], { timestamp: new Date().toISOString() })
+      p.push(Buffer.from(JSON.stringify(end) + '\n'))
+      return p.list().map((a) => a.path)
+    }
+    const put = (...parts: string[]) => {
+      const f = join(root, ...parts)
+      mkdirSync(dirname(f), { recursive: true })
+      writeFileSync(f, 'x')
+      return f
+    }
+
+    it('finds a file the command names once the command ends', () => {
+      expect(run('pandoc in.md -o live/named.pdf', '', () => put('live', 'named.pdf'))).toEqual([join(root, 'live', 'named.pdf')])
+    })
+
+    it('finds a file only the output names, also after a cd', () => {
+      expect(run('cd printed && make', 'Wrote out/report.pdf: 10 pages', () => put('printed', 'out', 'report.pdf'))).toEqual([join(root, 'printed', 'out', 'report.pdf')])
+    })
+
+    it('finds a file nobody names, next to the script or in the folder of the cd', () => {
+      expect(run('python3 closing/build.py', 'done', () => put('closing', 'slides.pdf'))).toEqual([join(root, 'closing', 'slides.pdf')])
+      expect(run('cd "with space" && make', '', () => put('with space', 'deck.pptx'))).toEqual([join(root, 'with space', 'deck.pptx')])
+    })
+
+    it('leaves out older files, notes saved meanwhile and commands that failed', () => {
+      const old = put('mixed', 'old.pdf')
+      const past = new Date(Date.now() - 60_000)
+      utimesSync(old, past, past)
+      expect(run('cd mixed && ls', 'old.pdf', () => put('mixed', 'notes.md'))).toEqual([])
+      expect(run('python3 failed/build.py', '', () => put('failed', 'half.pdf'), true)).toEqual([])
+    })
+
+    it('a file written after the command ended is not its own', () => {
+      const f = put('later', 'later.pdf')
+      const at = new Date(Date.now() - 60_000).toISOString()
+      const end = user([{ type: 'tool_result', tool_use_id: 'b', content: 'later/later.pdf' }], { timestamp: at })
+      expect(parse({ ...bash('ls later', at), cwd: root }, end).list().map((a) => a.path)).not.toContain(f)
+    })
+
     it('Bash without command or other tools produce no artifacts', () => {
       expect(parse(w('b', 'Bash', {}), w('g', 'Grep', { pattern: 'x.pdf' })).list()).toEqual([])
     })
+  })
+
+  it('files sent to the user are artifacts, unless sending them failed', () => {
+    const sent = w('s', 'SendUserFile', { files: ['/p/report.pdf', 'notes.txt', '/p/report.pdf', 3], caption: 'x' })
+    const p = parse(sent)
+    expect(p.list().map((a) => a.path).sort()).toEqual(['/p/report.pdf', join(dir, 'notes.txt')].sort())
+    expect(p.list()[0].sources).toEqual(['SendUserFile'])
+    expect(parse(sent, user([{ type: 'tool_result', tool_use_id: 's', content: 'x', is_error: true }])).list()).toEqual([])
+    expect(parse(w('s', 'SendUserFile', {})).list()).toEqual([])
   })
 
   it('tool_use inside a user entry does not register artifacts', () => {
@@ -744,5 +800,67 @@ describe('images in your messages', () => {
   it('ignores images that are not base64 images', () => {
     const p = parse(user([{ type: 'text', text: 'hi' }, { type: 'image', source: { type: 'url', url: 'https://acme.example/x.png' } }, { type: 'image', source: { type: 'base64', media_type: 'text/html', data: 'PGgxPg==' } }]))
     expect(p.items).toEqual([{ kind: 'user', text: 'hi', at: TS }])
+  })
+})
+
+describe('messages Claude dropped', () => {
+  const u = (uuid: string, parentUuid: string | null, text: string) => ({ type: 'user', uuid, parentUuid, timestamp: TS, message: { role: 'user', content: text } })
+  const a = (uuid: string, parentUuid: string, text: string) => ({ ...asst([{ type: 'text', text }], { uuid, parentUuid }, { id: 'm' + uuid }) })
+  const shown = (p: TranscriptParser) => p.items.filter((i) => !i.withdrawn).map((i) => i.text)
+
+  it('a message cancelled before a reply goes when the next one takes its place', () => {
+    const p = parse(u('u1', null, 'one'), a('a1', 'u1', 'r1'), u('u2', 'a1', 'cancelled'), u('u3', 'a1', 'three'))
+    expect(shown(p)).toEqual(['one', 'r1', 'three'])
+    // The positions stay: other panels count on them.
+    expect(p.items).toHaveLength(4)
+  })
+  it('Rewind takes back the messages after that point, with their replies', () => {
+    const p = parse(u('u1', null, 'one'), a('a1', 'u1', 'r1'), u('u2', 'a1', 'two'), a('a2', 'u2', 'r2'), u('u3', 'a2', 'three'), a('a3', 'u3', 'r3'), u('u4', 'a1', 'again'))
+    expect(shown(p)).toEqual(['one', 'r1', 'again'])
+  })
+  it('a fork made by entries written at the same time, on resuming, hides nothing', () => {
+    const p = parse(
+      u('u1', null, 'one'),
+      a('a1', 'u1', 'r1'),
+      { type: 'attachment', uuid: 'h1', parentUuid: 'a1', timestamp: TS, attachment: { type: 'hook_success' } },
+      { type: 'system', uuid: 's1', parentUuid: 'h1', timestamp: TS, subtype: 'bridge_status' },
+      u('u2', 'a1', 'two'),
+      a('a2', 'u2', 'r2'),
+      u('u3', 's1', 'three')
+    )
+    expect(shown(p)).toEqual(['one', 'r1', 'two', 'r2', 'three'])
+  })
+  it('keeps everything when the messages follow each other, or the parent is unknown', () => {
+    expect(shown(parse(u('u1', null, 'one'), a('a1', 'u1', 'r1'), u('u2', 'a1', 'two'), u('u3', 'u2', 'three')))).toEqual(['one', 'r1', 'two', 'three'])
+    expect(shown(parse(u('u1', null, 'one'), a('a1', 'u1', 'r1'), u('u2', 'elsewhere', 'two')))).toEqual(['one', 'r1', 'two'])
+    expect(shown(parse(u('u1', null, 'one'), u('u2', null, 'two')))).toEqual(['one', 'two'])
+  })
+  it('withdrawLast takes back the last messages, only if nothing came after', () => {
+    const p = parse(u('u1', null, 'one'), a('a1', 'u1', 'r1'), u('u2', 'a1', 'two'), u('u3', 'u2', 'three'))
+    expect(p.withdrawLast(2)).toBe(2)
+    expect(shown(p)).toEqual(['one', 'r1'])
+    expect(parse(u('u1', null, 'one'), a('a1', 'u1', 'r1')).withdrawLast()).toBe(-1)
+  })
+  it('a cancelled first message stays out when the transcript is read again, unless Claude answers it', () => {
+    const dropped = new Set<string>()
+    const lines = [u('u1', null, 'cancelled'), u('u2', 'u1', 'two'), a('a2', 'u2', 'r2')].map((x) => JSON.stringify(x) + '\n')
+    const p = new TranscriptParser(false, dropped)
+    p.push(Buffer.from(lines[0]))
+    p.withdrawLast()
+    expect([...dropped]).toEqual(['u1'])
+    const again = new TranscriptParser(false, new Set(dropped))
+    again.push(Buffer.from(lines.join('')))
+    expect(shown(again)).toEqual(['two', 'r2'])
+    p.push(Buffer.from(JSON.stringify(a('a1', 'u1', 'late answer')) + '\n'))
+    expect(shown(p)).toEqual(['cancelled', 'late answer'])
+  })
+  it("a subagent's transcript reads as a conversation only when asked for", () => {
+    const line = JSON.stringify({ ...u('s1', null, 'Check the login'), isSidechain: true }) + '\n'
+    const own = new TranscriptParser(true)
+    own.push(Buffer.from(line))
+    expect(shown(own)).toEqual(['Check the login'])
+    const main = new TranscriptParser()
+    main.push(Buffer.from(line))
+    expect(main.items).toEqual([])
   })
 })

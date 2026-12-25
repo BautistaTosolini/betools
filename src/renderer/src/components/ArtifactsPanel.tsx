@@ -47,6 +47,7 @@ function artifactTag(a: Artifact): { kind: 'created' | 'modified' | 'deleted' | 
   if (!a.exists) return { kind: 'deleted', label: 'Deleted' }
   if (a.sources.includes('Write')) return { kind: 'created', label: 'New' }
   if (a.sources.some((x) => x === 'Edit' || x === 'MultiEdit' || x === 'NotebookEdit')) return { kind: 'modified', label: 'Edited' }
+  if (a.sources.includes('SendUserFile')) return { kind: 'cmd', label: 'Sent' }
   return { kind: 'cmd', label: 'Cmd' }
 }
 

@@ -1,6 +1,6 @@
 import { Terminal } from '@xterm/headless'
 import { afterEach, describe, expect, it } from 'vitest'
-import { dimMask, onScreen, readActivity, readCliInput, readLive, readQueued, registerTerm, screenLines } from '../../src/renderer/src/term-registry'
+import { dimMask, onScreen, readActivity, readCliInput, readLive, readQueued, readWork, registerTerm, screenLines } from '../../src/renderer/src/term-registry'
 
 // La pantalla se arma con una terminal headless real (misma lógica de buffer que la de la app) y secuencias
 // ANSI como las de Claude Code (p. ej. texto atenuado con ESC[2m).
@@ -40,6 +40,13 @@ describe('readCliInput', () => {
   it('treats the dim placeholder of an empty prompt as empty', async () => {
     await screen(['● listo', RULE, `❯ ${DIM('Try "how do I log an error?"')}`, RULE, '  ⏵⏵ auto mode on'])
     expect(readCliInput('x')).toEqual({ text: '', lines: 1, collapsed: false })
+  })
+
+  it('the cursor on the first letter of the placeholder does not make it typed text', async () => {
+    await screen([RULE, `❯ \x1b[7mP\x1b[27m${DIM('ress up to edit queued messages')}`, RULE])
+    expect(readCliInput('x')?.text).toBe('')
+    await screen([RULE, '❯ \x1b[7mP\x1b[27m', RULE], 'one')
+    expect(readCliInput('one')?.text).toBe('P')
   })
 
   it('reads typed text, including several lines', async () => {
@@ -217,5 +224,32 @@ describe('readLive', () => {
   it('returns null when a dialog replaces the prompt', async () => {
     await screen([RULE, ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No'])
     expect(readLive('x')).toBeNull()
+  })
+})
+
+describe('readLive in a narrow window', () => {
+  it('the status row, cut and at the margin, is not live progress', async () => {
+    await screen(['✻ Doodling…', '', '◐ medium ·…', RULE, '❯ ', RULE, '  ⏵⏵ auto ·'], 'cut')
+    expect(readLive('cut')?.lines).toEqual([])
+  })
+})
+
+describe('readWork', () => {
+  const box = (footer: string) => [RULE, '❯ ', RULE, footer]
+  it('knows Claude works by the footer or by its activity line', async () => {
+    await screen(['❯ hi', '✻ Doodling…', ...box('  ⏵⏵ auto mode on · esc to interrupt')])
+    expect(readWork('x')).toEqual({ footer: true, spinner: true })
+    await screen(['❯ hi', '· Doodling… (5s · ↓ 20 tokens)', ...box('  ⏵⏵ auto')], 'narrow')
+    expect(readWork('narrow')).toEqual({ footer: false, spinner: true })
+  })
+  it('text of a reply, a finished turn and an interruption are not work; a dialog says nothing', async () => {
+    await screen(['● Reading the files…', ...box('  ⏵⏵ auto mode on')])
+    expect(readWork('x')).toEqual({ footer: false, spinner: false })
+    await screen(['✻ Doodling…', '✻ Worked for 3s · done 10:15 AM', ...box('  ⏵⏵ auto mode on')], 'done')
+    expect(readWork('done')?.spinner).toBe(false)
+    await screen(['✻ Doodling…', '∷ Interrupted · What should Claude do instead?', ...box('  ⏵⏵ auto mode on')], 'int')
+    expect(readWork('int')?.spinner).toBe(false)
+    await screen([RULE, ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No'], 'menu')
+    expect(readWork('menu')).toBeNull()
   })
 })

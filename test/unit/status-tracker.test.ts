@@ -20,7 +20,7 @@ const words = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8').split('\n'
 describe('buildSettings', () => {
   it('has the expected hooks', async () => {
     const s = settings()
-    expect(Object.keys(s.hooks).sort()).toEqual(['Notification', 'PostToolUse', 'SessionStart', 'Stop', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit'])
+    expect(Object.keys(s.hooks).sort()).toEqual(['Notification', 'PostToolUse', 'SessionStart', 'Stop', 'StopFailure', 'SubagentStart', 'SubagentStop', 'UserPromptSubmit'])
     for (const ev of Object.keys(s.hooks)) {
       expect(s.hooks[ev]).toHaveLength(1)
       expect(s.hooks[ev][0].hooks[0].type).toBe('command')
@@ -58,6 +58,7 @@ describe('hook commands executed with sh', () => {
     ['SessionStart', 'idle'],
     ['UserPromptSubmit', 'working'],
     ['PostToolUse', 'working'],
+    ['StopFailure', 'done'],
     ['SubagentStart', 'agent+'],
     ['SubagentStop', 'agent-']
   ])('%s appends "%s"', (event, word) => {
@@ -280,6 +281,17 @@ describe('StatusTracker', () => {
     expect(seen).toEqual([['b', 1], ['b', 2], ['b', 1], ['b', 0]])
     t2.exited('b')
     t2.forget('b')
+  })
+
+  it('fromScreen corrects a status no hook updated, and leaves the others alone', () => {
+    tr.start('a')
+    tr.fromScreen('a', 'working')
+    expect(tr.get('a')).toBe('working')
+    tr.fromScreen('a', 'idle')
+    expect(tr.get('a')).toBe('idle')
+    tr.exited('a')
+    tr.fromScreen('a', 'working')
+    expect(tr.get('a')).toBe('exited')
   })
 
   it('reports the Claude session the process moved to', async () => {

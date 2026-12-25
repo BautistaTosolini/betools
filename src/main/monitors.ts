@@ -85,7 +85,8 @@ export function backgroundTasks(
     while (names.has(name)) name += ' ·'
     names.add(name)
     const state = !end ? 'running' : /fail|error|kill|stop/i.test(end.status) ? 'failed' : 'done'
-    out.push({ name, command: `tail -n +1 -F -- ${shellQuote(file)}`, auto: { taskId: id, state } })
+    const chat = t.name === 'Agent' || t.name === 'Task'
+    out.push({ name, command: `tail -n +1 -F -- ${shellQuote(file)}`, auto: { taskId: id, state, ...(chat ? { chat: file } : {}) } })
   }
   return out
 }

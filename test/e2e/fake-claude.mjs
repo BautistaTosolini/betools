@@ -12,6 +12,8 @@
 //   form  → formulario MCP (elicitation) con opciones, sí/no y texto.
 //   copy  → pide copiar al portapapeles con OSC 52.
 //   long  → agrega 60 respuestas largas (para probar el scroll).
+//   slow  → works without answering until Esc (cancelled before any reply: nothing is written, as in Claude Code).
+//   fail  → the turn ends with an API error (StopFailure hook).
 //   otro  → responde "Echo: <texto>".
 import { execSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
@@ -75,7 +77,14 @@ function interactive() {
   const dir = join(homedir(), '.claude', 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'))
   mkdirSync(dir, { recursive: true })
   let transcript = join(dir, `${sessionId}.jsonl`)
-  const write = (entry) => appendFileSync(transcript, JSON.stringify({ sessionId, cwd: process.cwd(), timestamp: new Date().toISOString(), ...entry }) + '\n')
+  // Each entry hangs from the one before, as in Claude Code.
+  let parent = null
+  const write = (entry) => {
+    const uuid = randomUUID()
+    appendEntry({ uuid, parentUuid: parent, ...entry })
+    parent = uuid
+  }
+  const appendEntry = (entry) => appendFileSync(transcript, JSON.stringify({ sessionId, cwd: process.cwd(), timestamp: new Date().toISOString(), ...entry }) + '\n')
   const assistant = (content) => write({ type: 'assistant', message: { id: 'msg_' + randomUUID(), role: 'assistant', model: 'claude-fake-1', content } })
   const user = (content, extra = {}) => write({ type: 'user', message: { role: 'user', content }, ...extra })
 
@@ -120,14 +129,20 @@ function interactive() {
   // Fila de estado encima del prompt, alineada a la derecha, con el aviso de actualización (2.1.336).
   const statusRow = () => (updated ? ['◐ medium · /effort · ✔ Update installed · Restart to update'.padStart(cols - 2)] : [])
 
+  // Messages sent while Claude works.
+  const queue = []
   function promptBox(extra = []) {
-    const shown = input ? `❯ ${input}` : `❯ \x1b[2mTry "work", "ask", "form"…\x1b[22m`
-    return [...extra, rule(), shown, rule(), '  ⏵⏵ auto mode on (shift+tab to cycle)']
+    // The example has the cursor on its first letter, inverted instead of dimmed (2.1.356).
+    const example = queue.length ? 'Press up to edit queued messages' : 'Try "work", "ask", "form"…'
+    const shown = input ? input.split('\n').map((l, i) => (i ? '  ' : '❯ ') + l) : [`❯ \x1b[7m${example[0]}\x1b[27m\x1b[2m${example.slice(1)}\x1b[22m`]
+    const stop = mode.kind === 'working' && !input ? ' · esc to interrupt' : ''
+    return [...extra, rule(), ...shown, rule(), `  ⏵⏵ auto mode on (shift+tab to cycle)${stop}`]
   }
+  const queueLines = () => (queue.length ? [...queue.flatMap((q) => q.split('\n').map((l, i) => (i ? '  ' : '❯ ') + l)), '  ⎿  Queued · ctrl+x ctrl+s to send now'] : [])
 
   function render() {
     if (mode.kind === 'prompt') return draw([...history.slice(-(rows - 8)), '', ...statusRow(), ...promptBox()])
-    if (mode.kind === 'working') return draw([...history.slice(-(rows - 14)), '', ...mode.live, ...statusRow(), ...promptBox()])
+    if (mode.kind === 'working') return draw([...history.slice(-(rows - 14 - queue.length * 2)), '', ...queueLines(), ...mode.live, ...statusRow(), ...promptBox()])
     if (mode.kind === 'menu') {
       const { header, options, cursor, numbered, hint } = mode
       return draw([
@@ -309,7 +324,18 @@ function interactive() {
     busy = false
     write({ type: 'system', subtype: 'turn_duration', durationMs: 3200, isMeta: true })
     hook('Stop', JSON.stringify({ hook_event_name: 'Stop', background_tasks: background }))
+    if (queue.length) return void takeQueue()
     render()
+  }
+
+  // The queued messages go together in one turn; the answer is the one of the last.
+  function takeQueue() {
+    const list = queue.splice(0)
+    for (const t of list.slice(0, -1)) {
+      history.push(`❯ ${t}`)
+      user(t)
+    }
+    return submit(list.at(-1))
   }
 
   async function submit(text) {
@@ -326,6 +352,7 @@ function interactive() {
     }
     input = ''
     history.push(`❯ ${text}`)
+    const before = parent
     user(text)
     hook('UserPromptSubmit', JSON.stringify({ prompt: text }))
     busy = true
@@ -336,6 +363,15 @@ function interactive() {
       return work()
     }
     if (cmd === 'work') return work()
+    if (cmd.startsWith('slow')) return slow(text, before)
+    if (cmd === 'fail') {
+      assistant([{ type: 'text', text: 'API Error: 400 lab error' }])
+      history.push('● API Error: 400 lab error')
+      mode = { kind: 'prompt' }
+      busy = false
+      hook('StopFailure', JSON.stringify({ hook_event_name: 'StopFailure', error: 'unknown' }))
+      return render()
+    }
     // Two background subagents: they start, and the turn ends while they still run.
     if (cmd === 'agents') {
       background = [1, 2].map((i) => ({ id: `agent-${i}`, type: 'subagent', status: 'running', description: `Background check ${i}`, agent_type: 'general-purpose' }))
@@ -366,9 +402,13 @@ function interactive() {
     if (bg) {
       const [, kind, id, desc] = bg
       const file = join(homedir(), `${id}.output`)
-      appendFileSync(file, `${id} started\n`)
+      // A subagent's file is its transcript: one JSON entry per line, all of them side chain.
+      const entry = (type, content) => JSON.stringify({ isSidechain: true, agentId: id, uuid: randomUUID(), type, timestamp: new Date().toISOString(), message: { id: 'msg_' + randomUUID(), role: type, content } }) + '\n'
+      if (kind === 'bgagent')
+        appendFileSync(file, entry('user', 'Check the login module') + entry('assistant', [{ type: 'text', text: 'I will **read** it first.' }]) + entry('assistant', [{ type: 'tool_use', id: 'toolu_sub', name: 'Bash', input: { command: 'cat login.ts' } }]))
+      else appendFileSync(file, `${id} started\n`)
       let n = 0
-      const timer = setInterval(() => (running.has(id) ? appendFileSync(file, `${id} step ${++n}\n`) : clearInterval(timer)), 300)
+      const timer = setInterval(() => (running.has(id) ? appendFileSync(file, kind === 'bgagent' ? entry('assistant', [{ type: 'text', text: `${id} step ${++n}` }]) : `${id} step ${++n}\n`) : clearInterval(timer)), 300)
       running.add(id)
       const toolId = 'toolu_' + randomUUID().replace(/-/g, '')
       if (kind === 'bg') {
@@ -537,6 +577,32 @@ function interactive() {
     endTurn()
   }
 
+  async function slow(text, before) {
+    interrupted = false
+    for (let s = 0; s < 60 && !interrupted; s++) {
+      mode = { kind: 'working', live: ['✻ Doodling…'] }
+      render()
+      await sleep(200)
+    }
+    mode = { kind: 'prompt' }
+    busy = false
+    if (!interrupted) {
+      assistant([{ type: 'text', text: 'Slow reply.' }])
+      return endTurn()
+    }
+    if (queue.length) {
+      user([{ type: 'text', text: '[Request interrupted by user]' }])
+      history.push('  ⎿  Interrupted · What should Claude do instead?')
+      return takeQueue()
+    }
+    // The next message takes the place of this one, except after the first of the session, that hangs from it.
+    parent = before ?? parent
+    // Nothing is written: the message goes back to the prompt box and leaves the screen.
+    history.splice(history.lastIndexOf(`❯ ${text}`), 1)
+    input = text
+    render()
+  }
+
   async function work() {
     interrupted = false
     const todo = (done) => ['  ⎿  ' + (done > 0 ? '☒' : '☐') + ' Read the code', '     ' + (done > 1 ? '☒' : '☐') + ' Run the tests', '', '  ● Explore(Find components) · 3 tool uses']
@@ -556,6 +622,7 @@ function interactive() {
       history.push('  ⎿  Interrupted · What should Claude do instead?')
       mode = { kind: 'prompt' }
       busy = false
+      if (queue.length) return takeQueue()
       return render()
     }
     history.push('● All 42 tests pass.')
@@ -670,31 +737,54 @@ function interactive() {
     }
     if (mode.kind === 'working') {
       if (k === 'esc') interrupted = true
+      else if (k === 'enter' && input.trim() && !input.endsWith('\\')) {
+        queue.push(input.trim())
+        log({ ev: 'queued', text: input.trim() })
+        input = ''
+      } else if (k === 'send-now') {
+        if (input.trim()) queue.push(input.trim())
+        input = ''
+        interrupted = queue.length > 0
+      } else return edit(k)
+      return render()
+    }
+    if (k === 'enter' || k === 'send-now') {
+      // A backslash before Enter is a line break.
+      if (input.endsWith('\\')) {
+        input = input.slice(0, -1) + '\n'
+        return render()
+      }
+      if (input.trim() && !busy) void submit(input.trim())
       return
     }
-    if (k === 'enter') {
-      if (input.trim() && !busy) void submit(input)
-      return
-    }
-    if (k === 'backspace') input = input.slice(0, -1)
+    return edit(k)
+  }
+
+  function edit(k) {
+    // A lone "?" typed in the empty box opens the shortcuts.
+    if (k.text === '?' && !input && !k.pasted) return
+    if (k === 'clear') input = ''
+    else if (k === 'space') input += ' '
+    else if (k === 'backspace') input = input.slice(0, -1)
     else if (k.text) input += k.text
     render()
   }
 
-  const KEYS = { '\x1b[A': 'up', '\x1b[B': 'down', '\x1b[C': 'right', '\x1b[D': 'left', '\r': 'enter', '\x7f': 'backspace', ' ': 'space', '\x1b': 'esc', '\t': 'tab' }
+  const KEYS = { '\x1b[A': 'up', '\x1b[B': 'down', '\x1b[C': 'right', '\x1b[D': 'left', '\r': 'enter', '\x7f': 'backspace', ' ': 'space', '\x1b': 'esc', '\t': 'tab', '\x15': 'clear', '\x13': 'send-now' }
   if (process.stdin.isTTY) process.stdin.setRawMode(true)
   process.stdin.setEncoding('utf8')
   // Como una terminal real, varias teclas pueden llegar juntas en un mismo bloque: se separan en secuencias.
-  const TOKEN = /\x1b\[200~[\s\S]*?\x1b\[201~|\x1b\[[0-9;]*[A-Za-z~]|\x1b|\r|\x7f|\t|\x03|[^\x1b\r\x7f\t\x03]+/g
+  const TOKEN = /\x1b\[200~[\s\S]*?\x1b\[201~|\x1b\[[0-9;]*[A-Za-z~]|\x1b|\r|\x7f|\t|\x03|\x13|\x15|\x18|[^\x1b\r\x7f\t\x03\x13\x15\x18]+/g
   process.stdin.on('data', (data) => {
     log({ ev: 'input', data })
     for (const tok of data.match(TOKEN) ?? []) onToken(tok)
   })
   function onToken(data) {
+    if (data === '\x18') return
     if (data === '\x03') return log({ ev: 'ctrl-c' })
     // Pegado (bracketed paste): llega como texto.
     const pasted = /^\x1b\[200~([\s\S]*)\x1b\[201~$/.exec(data)
-    if (pasted) return key({ text: pasted[1] })
+    if (pasted) return key({ text: pasted[1], pasted: true })
     if (KEYS[data]) return key(mode.kind === 'prompt' && data === ' ' ? { text: ' ' } : KEYS[data])
     if (data === ' ' && mode.kind === 'form') return key('space')
     key({ text: data })

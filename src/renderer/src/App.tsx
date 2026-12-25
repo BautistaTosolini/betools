@@ -27,6 +27,7 @@ const CodeEditor = lazy(() => import('./components/CodeEditor').then((m) => ({ d
 import logo from './assets/logo.svg'
 import { stepZoom, zoomKeyDir } from './zoom'
 import { getDraft, setDraft } from './drafts'
+import { clearPrompt, flatMessage, lastSent, typePrompt } from './send-prompt'
 import { readCliInput } from './term-registry'
 import { EnvDialog } from './components/EnvDialog'
 import { CommandsDialog } from './components/CommandsDialog'
@@ -225,15 +226,17 @@ export function App() {
     if (to === 'claude') {
       const draft = getDraft(id).replace(/\s+$/, '')
       if (!draft) return
-      api.input(id, draft.includes('\n') ? `\x1b[200~${draft}\x1b[201~` : draft)
+      typePrompt(id, draft)
       setDraft(id, '')
     } else if (from === 'claude') {
       const cli = readCliInput(id)
       if (!cli?.text || cli.collapsed) return
       const prev = getDraft(id)
-      setDraft(id, prev ? `${prev}\n${cli.text}` : cli.text)
-      // Ctrl+U borra hasta el inicio de la línea; dos por línea cubren también los saltos.
-      api.input(id, '\x15'.repeat(cli.lines * 2 + 2))
+      // The screen wraps long lines: if it is a message sent from here (cancelled, or back from the history), its own text.
+      const own = lastSent(id)?.text
+      const text = own && flatMessage(own) === flatMessage(cli.text) ? own : cli.text
+      setDraft(id, prev ? `${prev}\n${text}` : text)
+      clearPrompt(id, cli.lines)
       // Si no se pudo vaciar (p. ej. el cursor no estaba al final), se deja el texto en la CLI.
       setTimeout(() => {
         const after = readCliInput(id)

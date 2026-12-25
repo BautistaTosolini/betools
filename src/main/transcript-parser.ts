@@ -1,9 +1,9 @@
 // Parser incremental del transcript .jsonl de Claude Code. Sin dependencias de Electron
 // para poder probarlo aislado. El formato es interno de Claude Code: se toleran campos
 // desconocidos y líneas que no parsean.
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, extname, isAbsolute, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { toolFiles } from './tool-files'
 import type { Artifact, ArtifactSource, ConversationItem, PrLink } from '../shared/types'
 
@@ -20,6 +20,17 @@ export const DOCUMENT_EXTS = new Set([
 // (pandoc, playwright, scripts de reportes) y que no se ven como Write/Edit.
 const BASH_EXTS = ['pdf', 'html', 'htm', 'docx', 'xlsx', 'pptx', 'odt', 'png', 'jpg', 'jpeg', 'svg', 'csv', 'drawio', 'md']
 const BASH_PATH_RE = new RegExp(`(?:^|[\\s'"=>(])((?:~|\\.{1,2})?/?[\\w@%+.,/~-]*\\.(?:${BASH_EXTS.join('|')}))(?=$|[\\s'";)|&<>])`, 'gi')
+
+// The same paths in what a command prints ("Wrote out.pdf: 10 pages"), where punctuation can follow them.
+const OUTPUT_PATH_RE = new RegExp(`(?:^|[\\s'"=>(\`:\\[])((?:~|\\.{1,2})?/?[\\w@%+.,/~-]*\\.(?:${BASH_EXTS.join('|')}))(?=$|[\\s'";)|&<>\`:,.\\]])`, 'gi')
+const OUTPUT_SCAN_MAX = 20_000
+// Files a script writes without naming them anywhere are looked for next to it, and where the command ran. Not .md:
+// people write those by hand, and one saved while a command runs is not Claude's.
+const GENERATED_EXTS = new Set(BASH_EXTS.filter((e) => e !== 'md').map((e) => `.${e}`))
+const CD_RE = /(?:^|[;&|(\n])\s*cd\s+(?:"([^"\n]+)"|'([^'\n]+)'|([^\s;&|)]+))/g
+const SCRIPT_RE = /(?:^|[\s'"])([\w@%+.,/~-]+\.(?:py|js|mjs|cjs|ts|sh|rb|R))(?=$|[\s'";)|&<>])/g
+// Clocks and file systems do not agree to the millisecond.
+const SLACK_MS = 2000
 
 // Escrituras internas de Claude Code (memoria, etc.) que no son artefactos de la sesión.
 const IGNORED_PREFIXES = [resolve(homedir(), '.claude', 'projects')]
@@ -50,6 +61,10 @@ export class TranscriptParser {
   private readonly artifacts = new Map<string, Mutable>()
   // tool_use_id → operaciones, para descartar las que terminaron en error.
   private readonly pending = new Map<string, Op[]>()
+  // Bash commands still running: what they wrote is only known when they end.
+  private readonly commands = new Map<string, { command: string; cwd: string | undefined; at: string }>()
+  // Generated files of a folder (path → mtime) as they were at `readAt`.
+  private readonly folders = new Map<string, { readAt: number; files: [string, number][] }>()
   private customTitle: string | null = null
   private aiTitle: string | null = null
   // Modelo de la última respuesta (id, p. ej. "claude-opus-5-5"); "<synthetic>" son mensajes internos.
@@ -69,6 +84,71 @@ export class TranscriptParser {
   private readonly toolIndex = new Map<string, number>()
   // Server tool calls still without a result, with the id of the response they belong to.
   private readonly serverTools = new Map<string, string | undefined>()
+
+  // Your messages (transcript id and index of their item) and the parent of every entry, to know which messages are no
+  // longer part of the conversation.
+  private readonly prompts: { uuid: string; at: number }[] = []
+  private readonly parents = new Map<string, string | null>()
+
+  // sidechain: the file is a subagent's own transcript, where every entry is marked as a side chain.
+  // dropped: ids of messages known to be cancelled (see withdrawLast), from an earlier run of the app.
+  constructor(
+    private readonly sidechain = false,
+    private readonly dropped: Set<string> = new Set()
+  ) {}
+
+  // A new message of yours hangs from the last entry that is still valid. If that leaves out some earlier messages
+  // (cancelled before a reply, or undone with Rewind), those and what followed them are withdrawn.
+  private withdrawBranch(parent: unknown): void {
+    if (typeof parent !== 'string' || !this.prompts.length) return
+    const index = new Map(this.prompts.map((p, i) => [p.uuid, i]))
+    let cur: string | null | undefined = parent
+    while (cur) {
+      const i = index.get(cur)
+      if (i !== undefined) {
+        // Only when it takes the exact place of the dropped one. When a session resumes, entries written at the same time
+        // can also fork the chain, and there nobody took anything back: in doubt, the messages stay.
+        const next = this.prompts[i + 1]
+        if (!next || this.parents.get(next.uuid) !== parent) return
+        this.prompts.splice(i + 1)
+        this.withdrawFrom(next.at)
+        return
+      }
+      cur = this.parents.get(cur)
+    }
+  }
+
+  private withdrawFrom(at: number): void {
+    for (let i = at; i < this.items.length; i++) this.items[i] = { ...this.items[i], withdrawn: true }
+    this.touch(at)
+  }
+
+  // The last message was cancelled before any reply (seen on the screen: the transcript does not say it).
+  // count: how many, when it was a few from the queue. Returns the first one changed, or -1. Their ids go to dropped.
+  withdrawLast(count = 1): number {
+    let first = -1
+    for (let i = this.items.length - 1; i >= 0 && count > 0 && this.items[i].kind === 'user' && !this.items[i].withdrawn; i--, count--) {
+      this.items[i] = { ...this.items[i], withdrawn: true }
+      for (const p of this.prompts) if (p.at === i) this.dropped.add(p.uuid)
+      first = i
+    }
+    return first
+  }
+
+  // Claude answered a message taken as cancelled: it was not. It shows again.
+  private revive(parent: unknown): void {
+    if (!this.dropped.size || typeof parent !== 'string') return
+    const at = new Map(this.prompts.map((p) => [p.uuid, p.at]))
+    for (let cur: string | null | undefined = parent; cur; cur = this.parents.get(cur)) {
+      const i = at.get(cur)
+      if (i === undefined) continue
+      if (this.dropped.delete(cur) && this.items[i]?.withdrawn) {
+        this.items[i] = { ...this.items[i], withdrawn: undefined }
+        this.touch(i)
+      }
+      return
+    }
+  }
 
   takeChangedFrom(): number {
     const v = this.changedFrom
@@ -144,7 +224,10 @@ export class TranscriptParser {
       return false
     }
     if (typeof d?.cwd === 'string') this.cwds.add(d.cwd)
-    if (!d?.isSidechain) this.conversation(d)
+    if (!d?.isSidechain || this.sidechain) {
+      if (typeof d?.uuid === 'string') this.parents.set(d.uuid, typeof d.parentUuid === 'string' ? d.parentUuid : null)
+      this.conversation(d)
+    }
     let modelChanged = false
     const m = d?.type === 'assistant' ? d.message?.model : undefined
     if (typeof m === 'string' && m && !m.startsWith('<') && m !== this.lastModel) {
@@ -160,6 +243,7 @@ export class TranscriptParser {
     for (const c of content) {
       if (c?.type === 'tool_use' && d.type === 'assistant') {
         const ops = this.opsFor(c, cwd, at)
+        if (c.name === 'Bash' && typeof c.input?.command === 'string') this.commands.set(c.id, { command: c.input.command, cwd, at })
         if (ops.length) {
           this.pending.set(c.id, ops)
           for (const op of ops) this.add(op)
@@ -171,6 +255,15 @@ export class TranscriptParser {
         if (ops && c.is_error) {
           for (const op of ops) this.undo(op)
           changed = true
+        }
+        const run = this.commands.get(c.tool_use_id)
+        this.commands.delete(c.tool_use_id)
+        if (run && !c.is_error) {
+          for (const op of this.written(run, resultText(c, d.toolUseResult), at)) {
+            if (ops?.some((o) => o.path === op.path)) continue
+            this.add(op)
+            changed = true
+          }
         }
       }
     }
@@ -198,17 +291,7 @@ export class TranscriptParser {
     const item = this.items[i]
     if (!item?.tool) return
     this.toolIndex.delete(c.tool_use_id)
-    const raw =
-      typeof c.content === 'string'
-        ? c.content
-        : Array.isArray(c.content)
-          ? c.content.map((b: any) => (b?.type === 'text' ? b.text : b?.type === 'image' ? '[image]' : '')).join('\n')
-          : ''
-    // Bash trae stdout y stderr por separado en toolUseResult; si no, el contenido del resultado.
-    const tur = d.toolUseResult
-    // A command sent to the background has an empty stdout: its result is the content, which says where its output goes.
-    const out = tur && typeof tur === 'object' && typeof tur.stdout === 'string' ? [tur.stdout, tur.stderr].filter((x: string) => x && x.trim()).join('\n') : ''
-    const text = out || raw
+    const text = resultText(c, d.toolUseResult)
     this.items[i] = { ...item, tool: { ...item.tool, result: clip(stripTags(text), RESULT_MAX), error: !!c.is_error, done: true } }
     this.touch(i)
   }
@@ -249,7 +332,8 @@ export class TranscriptParser {
     // Mensaje que mandaste mientras Claude trabajaba y que tomó a mitad del turno.
     const att = d.type === 'attachment' ? d.attachment : null
     if (att?.type === 'queued_command' && typeof att.prompt === 'string' && (att.origin?.kind === 'human' || att.humanTurn)) {
-      return this.push_({ kind: 'user', text: att.prompt.trim(), at })
+      if (typeof d.uuid === 'string') this.prompts.push({ uuid: d.uuid, at: this.items.length })
+      return this.push_({ kind: 'user', text: att.prompt.trim(), at, ...(this.dropped.has(d.uuid) ? { withdrawn: true } : {}) })
     }
     // Respuestas a AskUserQuestion (vienen con estructura en toolUseResult.answers).
     const answers = d.type === 'user' ? d.toolUseResult?.answers : null
@@ -278,6 +362,7 @@ export class TranscriptParser {
           )
         : []
       const before = this.items.length
+      const gone = this.dropped.has(d.uuid) ? { withdrawn: true } : {}
       for (const raw of texts) {
         const t = raw.trim()
         if (!t) continue
@@ -310,7 +395,11 @@ export class TranscriptParser {
           this.push_({ kind: 'summary', text: INTERRUPTED, at })
           continue
         }
-        this.push_({ kind: 'user', text: t, at })
+        if (typeof d.uuid === 'string' && this.prompts.at(-1)?.uuid !== d.uuid) {
+          this.withdrawBranch(d.parentUuid)
+          this.prompts.push({ uuid: d.uuid, at: this.items.length })
+        }
+        this.push_({ kind: 'user', text: t, at, ...gone })
       }
       if (images.length) {
         const i = this.items.length - 1
@@ -318,11 +407,12 @@ export class TranscriptParser {
         if (own?.kind === 'user') {
           this.items[i] = { ...own, images: [...(own.images ?? []), ...images] }
           this.touch(i)
-        } else this.push_({ kind: 'user', text: '', at, images })
+        } else this.push_({ kind: 'user', text: '', at, images, ...gone })
       }
       return
     }
     if (d.type === 'assistant' && Array.isArray(content)) {
+      this.revive(d.parentUuid)
       const msgId: string | undefined = d.message?.id
       // A server tool (advisor, web_search…) runs inside one API response: once another response starts, one
       // still without a result is over (the response was cut, e.g. by a message sent mid-turn).
@@ -357,6 +447,15 @@ export class TranscriptParser {
       const p = this.normalize(input.file_path ?? input.notebook_path, cwd)
       return p ? [{ path: p, source: fileSource, at }] : []
     }
+    // Files Claude hands to the user, whatever made them.
+    if (c.name === 'SendUserFile' && Array.isArray(input.files)) {
+      const paths = new Set<string>()
+      for (const f of input.files) {
+        const p = this.normalize(f, cwd)
+        if (p) paths.add(p)
+      }
+      return [...paths].map((path) => ({ path, source: 'SendUserFile', at }))
+    }
     if (c.name === 'Bash' && typeof input.command === 'string') {
       // Heurística: rutas con extensión de documento que existen y se modificaron
       // después de que se lanzó el comando (descarta los archivos que solo se leen).
@@ -374,6 +473,66 @@ export class TranscriptParser {
       return ops
     }
     return []
+  }
+
+  // Documents a command that just ended left behind: the ones it names, the ones its output names, and the generated ones
+  // next to its scripts and in the folders it ran in. Only files last written while it ran count.
+  private written(run: { command: string; cwd: string | undefined; at: string }, output: string, end: string): Op[] {
+    const from = Date.parse(run.at) - SLACK_MS
+    const to = Date.parse(end) + SLACK_MS
+    const during = (mtime: number) => mtime >= from && mtime <= to
+    const bases: (string | undefined)[] = [run.cwd]
+    for (const m of run.command.matchAll(CD_RE)) {
+      const dir = this.normalize(m[1] ?? m[2] ?? m[3], bases[bases.length - 1])
+      if (dir) bases.push(dir)
+    }
+    const found = new Set<string>()
+    const check = (name: string) => {
+      for (const base of bases) {
+        const p = this.normalize(name, base)
+        if (!p || found.has(p)) continue
+        try {
+          if (during(statSync(p).mtimeMs)) found.add(p)
+        } catch {
+          // not there: it was not written, or not in this folder
+        }
+      }
+    }
+    for (const m of run.command.matchAll(BASH_PATH_RE)) check(m[1])
+    for (const m of output.slice(0, OUTPUT_SCAN_MAX).matchAll(OUTPUT_PATH_RE)) check(m[1])
+    const dirs = new Set(bases.filter((b): b is string => !!b))
+    for (const m of run.command.matchAll(SCRIPT_RE)) {
+      for (const base of bases) {
+        const p = this.normalize(m[1], base)
+        if (p) dirs.add(dirname(p))
+      }
+    }
+    for (const dir of dirs) for (const [path, mtime] of this.generated(dir, to)) if (during(mtime)) found.add(path)
+    return [...found].map((path) => ({ path, source: 'Bash', at: end }))
+  }
+
+  // A folder read after `until` serves every command that ended before: opening a long transcript reads each one once.
+  private generated(dir: string, until: number): [string, number][] {
+    const known = this.folders.get(dir)
+    if (known && known.readAt >= until) return known.files
+    const readAt = Date.now()
+    const files: [string, number][] = []
+    try {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (!e.isFile() || !GENERATED_EXTS.has(extname(e.name).toLowerCase())) continue
+        const path = this.normalize(join(dir, e.name), undefined)
+        if (!path) continue
+        try {
+          files.push([path, statSync(path).mtimeMs])
+        } catch {
+          // deleted meanwhile
+        }
+      }
+    } catch {
+      // no such folder, or not readable
+    }
+    this.folders.set(dir, { readAt, files })
+    return files
   }
 
   private normalize(p: unknown, cwd: string | undefined): string | null {
@@ -404,6 +563,17 @@ export class TranscriptParser {
     a.ops--
     if (a.ops <= 0) this.artifacts.delete(op.path)
   }
+}
+
+// What a tool answered, as text.
+function resultText(c: any, tur: any): string {
+  // Bash trae stdout y stderr por separado en toolUseResult; si no, el contenido del resultado.
+  // A command sent to the background has an empty stdout: its result is the content, which says where its output goes.
+  const out = tur && typeof tur === 'object' && typeof tur.stdout === 'string' ? [tur.stdout, tur.stderr].filter((x: string) => x && x.trim()).join('\n') : ''
+  if (out) return out
+  if (typeof c.content === 'string') return c.content
+  if (!Array.isArray(c.content)) return ''
+  return c.content.map((b: any) => (b?.type === 'text' ? b.text : b?.type === 'image' ? '[image]' : '')).join('\n')
 }
 
 const RESULT_MAX = 6000

@@ -94,6 +94,9 @@ const api = {
   onDaily: (cb: (daily: DailyTokens) => void) => on('usage:daily', cb),
 
   getConversation: (id: string): Promise<ConversationItem[]> => ipcRenderer.invoke('conversation:get', id),
+  // What Claude's screen shows and no hook tells: whether it works, and a message cancelled before any reply.
+  screenStatus: (id: string, state: 'idle' | 'working') => ipcRenderer.send('status:screen', id, state),
+  cancelledMessage: (id: string, count: number) => ipcRenderer.send('conversation:cancelled', id, count),
   conversationFiles: (id: string): Promise<ConversationItem[]> => ipcRenderer.invoke('conversation:files', id),
   onConversation: (cb: (id: string, start: number, items: ConversationItem[]) => void) => on('conversation:changed', cb),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('shell:openExternal', url),

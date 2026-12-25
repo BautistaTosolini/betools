@@ -302,6 +302,31 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.32.0 — Cancelled messages, screen sync, subagent chat, files from commands
+
+- Claude Code tells nobody when a message is cancelled before any reply: no hook, no transcript line; it only puts the
+  text back in its prompt box. `screen-sync.ts` reads the screen every 100 ms and `judge` (pure, unit tested) decides:
+  `cancelled`, `restored` (Rewind), `idle` or `working`. Each has to hold for a while before acting. The footer hint
+  ("esc to interrupt") is cut in narrow windows, so its absence only counts if it was seen during that turn.
+- Dropped messages are marked `withdrawn` and hidden, not removed: other panels refer to items by position. The parser
+  marks them when a new prompt has the same `parentUuid` as an earlier one. A looser rule (any fork of the chain) hid
+  answered messages: resuming a session can fork it with entries written at the same time.
+- When the first message of a session is cancelled, the next one descends from it, so the transcript does not show it was
+  dropped. The ids seen as cancelled are kept in `userData/cancelled/<session>.json`; if Claude answers one after all,
+  it shows again.
+- Slow hooks: during the Stop hooks the session is already "done" and the screen still works, so work after "done" only
+  counts once the screen was quiet. During UserPromptSubmit hooks the message is not in the transcript yet.
+- `send-prompt.ts` types in pieces of 200 characters: longer bursts and bracketed pastes reach the model wrapped in
+  `<pasted_content>`. A tab, a lone `?` and more than 4000 characters still go as a paste.
+- The hook `StopFailure` (API error) ends the turn; `Stop` does not fire there.
+- A subagent's output file is a side-chain transcript: `watchAgent` parses it and Monitors draws it with the blocks of
+  Rendered.
+- Artifacts from Bash are looked for when the command's result arrives (`written()` in `transcript-parser.ts`), among the
+  files last written between its start and its end: named in the command, named in its output, or of a generated type
+  (not `.md`) in the cwd, the `cd` targets and the folders of its scripts, not recursive. Known limits: a background
+  command returns before it writes, and two sessions in one folder can both list the same file.
+- `SendUserFile` is an artifact source (`input.files`).
+
 ### v0.31.2 — Follow the Claude session after /clear
 
 - `/clear` makes Claude Code start a new session id with its own transcript, with no reference to the previous one.

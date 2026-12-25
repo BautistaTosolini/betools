@@ -1,11 +1,12 @@
 import { execFile } from 'node:child_process'
-import { mkdirSync, watch, type FSWatcher } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import * as pty from 'node-pty'
 import type { AuthState, LoginStep } from '../shared/types'
 import { claudeBin } from './claude-paths'
 import { cleanEnv } from './pty-manager'
+import { watchFolder } from './files'
 
 // Sign-in state of Claude Code, from `claude auth status` (no model call, ~0.1 s), and sign-in with
 // `claude auth login`. betools never reads the credentials file: it only watches it to know when to ask again.
@@ -50,7 +51,7 @@ export class ClaudeAuth {
   private current: AuthState | null = null
   private checking: Promise<AuthState> | null = null
   private lastCheck = 0
-  private watcher: FSWatcher | null = null
+  private watcher: { close(): void } | null = null
   private timer: NodeJS.Timeout | undefined
   private login: pty.IPty | null = null
   private step: LoginStep = { step: 'idle' }
@@ -112,10 +113,9 @@ export class ClaudeAuth {
   watch(): void {
     try {
       mkdirSync(configDir(), { recursive: true })
-      this.watcher = watch(configDir(), (_e, name) => {
+      this.watcher = watchFolder(configDir(), (name) => {
         if (name?.startsWith('.credentials.json')) this.checkSoon()
       })
-      this.watcher.on('error', () => this.watcher?.close())
     } catch {
       // no watch: it is also checked when the window gets the focus
     }

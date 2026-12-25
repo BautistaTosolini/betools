@@ -42,7 +42,7 @@ Each session has three tabs:
 - **Rendered**: the formatted conversation, with text, reasoning, tools and their results, code blocks and the local images Claude puts in its replies (`![](path)`; click to see them large). You write, attach and answer from here.
 - **Terminal**: a shell in the session folder, with the session variables.
 - **CLI**: the Claude Code TUI as is, for anything else.
-- **Monitors** (only while there are some): live progress commands Claude registered for the session (a build or progress script, a watch, a `tail -f`). Each runs in its own terminal in the session folder, and its tab shows with a dot whether it still runs, finished or failed. Claude is told to register them in `$BETOOLS_MONITORS` instead of asking you to open a terminal. Claude Code's own background tasks (a command run in the background, a background subagent) show up there by themselves too, following their output until they end; finished ones leave after 30 minutes, and one you remove does not come back.
+- **Monitors** (only while there are some): live progress commands Claude registered for the session (a build or progress script, a watch, a `tail -f`). Each runs in its own terminal in the session folder, and its tab shows with a dot whether it still runs, finished or failed. Claude is told to register them in `$BETOOLS_MONITORS` instead of asking you to open a terminal. Claude Code's own background tasks (a command run in the background, a background subagent) show up there by themselves too, following their output until they end (a subagent shows as a chat: its task, replies and tools); finished ones leave after 30 minutes, and one you remove does not come back.
 
 **Variables** (the session variables) and **Commands** (saved commands) sit in the footer of the message box in Rendered, left of Image and Send, and as two icon-only buttons at the end of the tab bar in every other tab. The look can be switched in **Settings** (header button or the gear in the sessions panel) between **Industrial dark** (default) and **Industrial light**.
 
@@ -130,7 +130,8 @@ Monaco, the editor behind VS Code:
 ### Artifacts and Markdown editor
 
 - The right panel has two tabs:
-  - **Artifacts** lists the files Claude created or edited in the session, with a search box that finds them by name or folder.
+  - **Artifacts** lists the files Claude created, edited or sent you in the session, also the documents its commands
+    generate, with a search box that finds them by name or folder.
   - **Files** shows the session folder as a tree, with the git branch and the changes of each file and folder,
     and a search by name. Files that are not Markdown open in an editor tab (Monaco, the editor behind VS Code)
     with syntax colors: edit and save with Ctrl+S, follow changes Claude makes on disk, and compare with git

@@ -9,7 +9,7 @@ import { PtyManager } from './pty-manager'
 import { SHELL_PREFIX, ShellManager } from './shell-manager'
 import { MONITOR_PREFIX, MonitorStore, backgroundTasks, monitorKey, parseMonitorKey } from './monitors'
 import { SessionStore } from './session-store'
-import { TranscriptWatcher } from './transcript-watcher'
+import { CancelledStore, TranscriptWatcher } from './transcript-watcher'
 import { openArtifact, revealArtifact } from './artifact-opener'
 import { readImageFile } from './images'
 import { isImagePath } from '../shared/file-kinds'
@@ -55,6 +55,7 @@ let ptys: PtyManager
 let auth: ClaudeAuth
 let shells: ShellManager
 let monitors: MonitorStore
+let cancelled: CancelledStore
 let watcher: TranscriptWatcher
 let status: StatusTracker
 let titles: TabTitles
@@ -676,7 +677,18 @@ function registerIpc(): void {
   ipcMain.handle('auth:code', (_e, code: string) => auth.sendCode(String(code)))
   ipcMain.handle('auth:cancel', () => auth.cancelLogin())
   ipcMain.handle('sessions:pendingRestart', () => [...pendingRestart])
-  ipcMain.handle('conversation:get', (_e, id: string) => watcher.conversation(id))
+  ipcMain.handle('conversation:get', (_e, id: string) => {
+    // A monitor's key: the chat of a subagent, followed from the first time it is opened.
+    const k = parseMonitorKey(id)
+    const file = k ? monitors.find(k.sessionId, k.name)?.auto?.chat : undefined
+    if (file) watcher.watchAgent(id, file)
+    return watcher.conversation(id)
+  })
+  // What the renderer reads on Claude's screen and no hook or transcript line tells.
+  ipcMain.on('status:screen', (_e, id: string, state: 'idle' | 'working') => {
+    if (state === 'idle' || state === 'working') status.fromScreen(id, state)
+  })
+  ipcMain.on('conversation:cancelled', (_e, id: string, count: number) => watcher.withdrawLast(id, count))
   // Versión liviana para el panel Files: mismo largo (los índices coinciden con conversation:changed) pero sin textos
   // ni imágenes, solo los archivos que tocó cada herramienta. La conversación entera puede pesar decenas de MB.
   ipcMain.handle('conversation:files', (_e, id: string) =>
@@ -712,8 +724,12 @@ function registerIpc(): void {
     status.forget(id)
     notices.dismiss(id)
     lines.forget(id)
-    for (const m of monitors.list(id)) shells.kill(monitorKey(id, m.name))
+    for (const m of monitors.list(id)) {
+      shells.kill(monitorKey(id, m.name))
+      watcher.unwatch(monitorKey(id, m.name))
+    }
     monitors.forget(id)
+    cancelled.forget(id)
     clearTimeout(restartTimers.get(id))
     restartTimers.delete(id)
     pendingRestart.delete(id)
@@ -957,6 +973,7 @@ app.whenReady().then(() => {
     // A monitor that left the list (removed, or a task finished long ago) stops.
     const keep = new Set(list.map((m) => monitorKey(id, m.name)))
     for (const k of shells.keys(monitorKey(id, ''))) if (!keep.has(k)) shells.kill(k)
+    for (const k of watcher.agentKeys()) if (k.startsWith(monitorKey(id, '')) && !keep.has(k)) watcher.unwatch(k)
   })
   ptys = new PtyManager({
     monitorsFile: (id) => monitors.watch(id),
@@ -987,17 +1004,27 @@ app.whenReady().then(() => {
     (id) => send('session:meta', id, metaOf(id)),
     (limits) => send('usage:limits', limits)
   )
+  cancelled = new CancelledStore(join(app.getPath('userData'), 'cancelled'))
   watcher = new TranscriptWatcher(
-    (id, artifacts) => send('artifacts:changed', id, artifacts),
-    (id) => onTranscriptTitle(id),
-    (id) => send('session:meta', id, metaOf(id)),
+    // A subagent's chat (a monitor's key) only has a conversation: no artifacts, title or model of its own.
+    (id, artifacts) => parseMonitorKey(id) ?? send('artifacts:changed', id, artifacts),
+    (id) => parseMonitorKey(id) ?? onTranscriptTitle(id),
+    (id) => parseMonitorKey(id) ?? send('session:meta', id, metaOf(id)),
     (id, start, items) => {
       send('conversation:changed', id, start, items)
+      if (parseMonitorKey(id)) return // a subagent's chat
       monitors.setAuto(id, backgroundTasks(watcher.conversation(id)))
       // Solo interrupciones recientes: al cargar el transcript entero aparecen también las viejas.
       if (start > 0 && items.some((it) => it.kind === 'summary' && it.text === INTERRUPTED && Date.now() - Date.parse(it.at ?? '') < 60_000))
-        status.interrupted(id)
-    }
+        // With messages waiting in the queue, Claude goes on with them right after the interruption, and their lines
+        // come next to this one: then it is still working.
+        setTimeout(() => {
+          const all = watcher.conversation(id)
+          const last = [...all].reverse().find((it) => it.kind === 'user' || (it.kind === 'summary' && it.text === INTERRUPTED))
+          if (last?.kind !== 'user') status.interrupted(id)
+        }, 250)
+    },
+    cancelled
   )
   daily = new DailyTokenCounter((t) => send('usage:daily', t))
   titles = new TabTitles((id) => {

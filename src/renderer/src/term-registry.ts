@@ -72,7 +72,10 @@ export function readCliInput(id: string): CliInput | null {
   const dim = dimMask(id, p)
   const first = lines[p]
   let anyBright = false
-  for (let x = 2; x < first.length; x++) if (first[x] !== ' ' && !dim[x]) anyBright = true
+  // The cursor sits on the first letter of the example and is drawn inverted, not dimmed: it does not count if all that
+  // follows is dim.
+  const from = first.slice(3).trim() ? 3 : 2
+  for (let x = from; x < first.length; x++) if (first[x] !== ' ' && !dim[x]) anyBright = true
   if (!anyBright && out.length === 1) return { text: '', lines: 1, collapsed: false }
   const text = out.join('\n').replace(/\s+$/, '')
   return { text, lines: out.length, collapsed: /\[(Pasted text|Image) #\d+/.test(text) }
@@ -126,6 +129,28 @@ export function readActivity(id: string): Activity | null {
   return null
 }
 
+// Signs that Claude is working, or null while a dialog or a panel replaces the prompt box. footer: "esc to interrupt"
+// in the footer (not there with text in the prompt box, nor whole in a narrow window). spinner: its activity line, right
+// above the box (not there while a reply is being written).
+export interface WorkSigns {
+  footer: boolean
+  spinner: boolean
+}
+export function readWork(id: string): WorkSigns | null {
+  const lines = screenLines(id)
+  const p = promptRow(lines)
+  if (p < 0) return null
+  let close = p + 1
+  while (close < lines.length && !RULE.test(lines[close])) close++
+  const footer = lines.slice(close + 1).some((l) => /\besc to interrupt\b/i.test(l))
+  let spinner = false
+  for (let i = p - 2; i >= 0 && !spinner; i--) {
+    if (TURN_DONE.test(lines[i]) || /^\S\s+Interrupted\b|^\s*⎿\s+Interrupted\b/.test(lines[i])) break
+    spinner = /^[·*✢✳✶✻✽∗]\s/.test(lines[i]) && ACTIVITY.test(lines[i])
+  }
+  return { footer, spinner }
+}
+
 // Todo lo que la CLI dibuja en vivo y no está en el transcript:
 // - lines: lo que hay entre la línea de actividad y la caja del prompt (lista de tareas, subagentes, tareas en
 //   segundo plano, progreso de herramientas), sin el tip ni los mensajes encolados.
@@ -154,6 +179,8 @@ const UPDATE: [UpdateNotice['kind'], RegExp][] = [
 // Right-aligned status row (as opposed to a task or a subagent, which hang from the left margin).
 function isStatusRow(line: string, cols: number): boolean {
   const indent = line.length - line.trimStart().length
+  // In a narrow window it is cut and starts at the margin: "◐ medium ·…".
+  if (/^\s*[◐◑◒◓]\s+\w+(\s·|…|$)/.test(line)) return true
   return indent >= cols * 0.3 || (line.length >= cols - 4 && /\s·\s\/[a-z]/.test(line))
 }
 

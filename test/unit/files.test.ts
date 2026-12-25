@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { findFiles, gitInfo, headContent, inside, listDir, parseNumstat, parseStatus } from '../../src/main/files'
+import { findFiles, gitInfo, headContent, inside, listDir, parseNumstat, parseStatus, watchFolder } from '../../src/main/files'
 
 describe('inside', () => {
   it('resolves paths in the folder and refuses the ones that leave it', () => {
@@ -86,5 +86,28 @@ describe('listDir, gitInfo and findFiles on a real repo', () => {
     expect(await findFiles(repo, 'eks')).toEqual(['infra/modules/eks/main.tf', 'infra/modules/eks/variables.tf'])
     expect(await findFiles(repo, 'ROOT')).toEqual(['infra/root.hcl'])
     expect(await findFiles(repo, 'lock')).toEqual([])
+  })
+})
+
+describe('watchFolder', () => {
+  const denied = (code: string) => (() => {
+    throw Object.assign(new Error(code), { code })
+  }) as never
+
+  it('with no watchers left in the system, still tells what changes, and stops when closed', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'betools-watch-'))
+    writeFileSync(join(dir, 'a.txt'), 'a')
+    const seen: (string | null)[] = []
+    const w = watchFolder(dir, (n) => seen.push(n), denied('EMFILE'))
+    writeFileSync(join(dir, 'b.txt'), 'b')
+    await expect.poll(() => seen, { timeout: 5000 }).toEqual(['b.txt'])
+    w.close()
+    writeFileSync(join(dir, 'c.txt'), 'c')
+    await new Promise((r) => setTimeout(r, 2300))
+    expect(seen).toEqual(['b.txt'])
+  }, 10_000)
+
+  it('any other failure (the folder is gone) is the caller\'s', () => {
+    expect(() => watchFolder('/nowhere', () => {}, denied('ENOENT'))).toThrow('ENOENT')
   })
 })
