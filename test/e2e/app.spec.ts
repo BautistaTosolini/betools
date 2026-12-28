@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
+import { type Locator, _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -62,6 +62,7 @@ interface LaunchOpts {
   globalCommands?: { id: string; name: string; command: string }[]
   // Electron's --password-store: "basic" keeps the test off the system keyring (encrypted values are then refused).
   passwordStore?: string
+  memoryLimitGb?: number
   // Name of the test session (default "e2e").
   sessionName?: string
 }
@@ -100,7 +101,7 @@ async function launch(opts: LaunchOpts = {}): Promise<Ctx> {
     for (const [name, at] of [['two', 'project/two'], ['three', 'project/three'], ['other', 'initech']]) sessions.push({ ...session, id: randomUUID(), name, cwd: dir(at) })
   }
   writeFileSync(join(ud, 'sessions.json'), JSON.stringify({ folders, sessions, selectedId: id, commands: opts.globalCommands ?? [] }))
-  writeFileSync(join(ud, 'settings.json'), JSON.stringify({ closeToTray: false, autostart: false, notifications: false, eagerStart: false, remoteControl: false }))
+  writeFileSync(join(ud, 'settings.json'), JSON.stringify({ closeToTray: false, autostart: false, notifications: false, eagerStart: false, remoteControl: false, ...(opts.memoryLimitGb ? { memoryLimitGb: opts.memoryLimitGb } : {}) }))
   if (opts.history !== false) {
     const dir = join(home, '.claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
     mkdirSync(dir, { recursive: true })
@@ -176,6 +177,8 @@ async function confirmUi(p: Page, text: string | RegExp): Promise<void> {
   await expect(d).toContainText(text)
   await d.locator('.actions button').last().click()
 }
+
+const GIF = 'R0lGODlhQAHIAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAAQAHIAAAI/wABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtKnTp1CjSp1KtarVq1izat3KtavXr2DDih1LtqzZs2jTql3Ltq3bt3Djyp1Lt67du3jz6t3Lt6/fv4ADCx5MuLDhw4gTK17MuLHjx5AjS55MubLly5gza97MubPnz6BDix5NurTp06hTq17NurXr17Bjy55Nu7bt27hz697Nu7fv38CDCx9OvLjx48iTK1/OvLnz59CjS59Ovbr169iza9/Ovbv37+DDi6MfT768+fPo06tfz769+/fw48ufT7++/fv48+vfz7+///8ABijggAQWaOCBCCao4IIMNujggxBGKOGEFFZo4YUYZqjhhhx26OGHIIYo4ogklmjiiSimqOKKLLbo4oswxijjjDTWaOONOOao44489ujjj0AGKeSQRBZp5JFIJqnkkkw26eSTUEYp5ZRUVmnllVhmqeWWXHbp5ZdghinmmGSWGVZAACH5BAEUAAEALAAAAABAAcgAgQAA/wAAAAAAAAAAAAj/AAEIHEiwoMGDCBMqXMiwocOHECNKnEixosWLGDNq3Mixo8ePIEOKHEmypMmTKFOqXMmypcuXMGPKnEmzps2bOHPq3Mmzp8+fQIMKHUq0qNGjSJMqXcq0qdOnUKNKnUq1qtWrWLNq3cq1q9evYMOKHUu2rNmzaNOqXcu2rdu3cOPKnUu3rt27ePPq3cu3r9+/gAMLHky4sOHDiBMrXsy4sePHkCNLnky5suXLmDNr3sy5s+fPoEOLHk26tOnTqFOrXs26tevXsGPLnk27tu3buHPr3s27t+/fwIMLH068uPHjyJMrX868ufPn0KNLn069uvXr2LNr3869u/fv4MOLox9Pvrz58+jTq1/Pvr379/Djy59Pv779+/jz69/Pv7///wAGKOCABBZo4IEIJqjgggw26OCDEEYo4YQUVmjhhRhmqOGGHHbo4YcghijiiCSWaOKJKKao4oostujiizDGKOOMNNZo44045qjjjjz26OOPQAYp5JBEFmnkkUgmqeSSTDbp5JNQRinllFRWaeWVWGap5ZZcdunll2CGKeaYZJYZVkAAOw=='
 
 test.describe('Rendered: history from the transcript', () => {
   test('shows tools with their result, errors, edits, thinking and notices', async () => {
@@ -753,6 +756,7 @@ test('the ⋮ menus of the sidebar open whole, inside the window', async () => {
 
 test.describe('Images in Rendered', () => {
   // PNG de 1×1 (fijo, sin datos reales).
+  const MP4 = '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'
   const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
   const pastes = (c: Ctx) =>
     events(c)
@@ -835,6 +839,76 @@ test.describe('Images in Rendered', () => {
     await p.keyboard.press('Escape')
     await expect(p.locator('.lightbox')).toHaveCount(0)
     // El Esc no llegó a Claude.
+    expect(events(ctx).some((e) => e.ev === 'input' && e.data === '\x1b')).toBe(false)
+  })
+
+  test('files Claude sends show in the conversation: an animated GIF moves, and opens in a tab', async () => {
+    ctx = await launch({ history: false })
+    // Two frames of 320×200, red and blue, 200 ms each, forever.
+    const gif = join(ctx.cwd, 'walk.gif')
+    writeFileSync(gif, Buffer.from(GIF, 'base64'))
+    writeFileSync(join(ctx.cwd, 'report.pdf'), 'x')
+    const dir = join(ctx.home, '.claude', 'projects', ctx.cwd.replace(/[^a-zA-Z0-9]/g, '-'))
+    mkdirSync(dir, { recursive: true })
+    const base = { sessionId: ctx.id, cwd: ctx.cwd, timestamp: new Date().toISOString() }
+    const files = [gif, 'report.pdf', 'gone.png']
+    const lines = [
+      { ...base, type: 'assistant', uuid: randomUUID(), message: { id: 'm1', role: 'assistant', content: [{ type: 'tool_use', id: 's1', name: 'SendUserFile', input: { files, caption: 'The walk cycle', status: 'normal', display: 'render' } }] } },
+      { ...base, type: 'user', uuid: randomUUID(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 's1', content: 'sent' }] } }
+    ]
+    writeFileSync(join(dir, `${ctx.id}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\n')
+    const p = ctx.page
+    const sent = p.locator('.msg.sent')
+    await expect(sent).toContainText('Claude sent you 3 files')
+    await expect(sent).toContainText('The walk cycle')
+    await expect(sent.locator('.sent-name')).toHaveText(['walk.gif', 'report.pdf', 'gone.png'])
+    await expect(sent).toContainText('The file no longer exists')
+    const moves = async (img: Locator) => {
+      // Its own size, on a window whose zoom is not always 100%.
+      await expect.poll(async () => (await img.boundingBox())?.width ?? 0).toBeGreaterThan(280)
+      const seen = new Set<string>()
+      await expect.poll(async () => seen.add((await img.screenshot({ animations: 'allow' })).toString('base64')).size, { intervals: [130] }).toBeGreaterThan(1)
+    }
+    await moves(sent.locator('img'))
+    await sent.locator('img').click()
+    await moves(p.locator('.img-view .img-pic'))
+  })
+
+  test('a video Claude sends plays in the conversation, can be moved along, and Esc in full screen does not reach Claude', async () => {
+    ctx = await launch({ history: false })
+    // Two seconds of 320×200: red, then blue.
+    writeFileSync(join(ctx.cwd, 'walk 1.mp4'), Buffer.from(MP4, 'base64'))
+    writeFileSync(join(ctx.cwd, 'broken.mp4'), 'not a video')
+    const p = ctx.page
+    await prompt(ctx, 'slow 60')
+    await expect(p.locator('.activity')).toBeVisible()
+    const dir = join(ctx.home, '.claude', 'projects', ctx.cwd.replace(/[^a-zA-Z0-9]/g, '-'))
+    mkdirSync(dir, { recursive: true })
+    const base = { sessionId: ctx.id, cwd: ctx.cwd, timestamp: new Date().toISOString() }
+    const lines = [
+      { ...base, type: 'assistant', uuid: randomUUID(), message: { id: 'm1', role: 'assistant', content: [{ type: 'tool_use', id: 's1', name: 'SendUserFile', input: { files: ['walk 1.mp4', 'broken.mp4', 'gone.mp4'], status: 'normal' } }] } },
+      { ...base, type: 'user', uuid: randomUUID(), message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 's1', content: 'sent' }] } }
+    ]
+    writeFileSync(join(dir, `${ctx.id}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\n', { flag: 'a' })
+    const files = p.locator('.msg.sent .sent-file')
+    await expect(files.nth(1)).toContainText('Cannot be played here')
+    await expect(files.nth(2)).toContainText('The file no longer exists')
+    const video = files.nth(0).locator('video')
+    const state = () => video.evaluate((v: HTMLVideoElement) => ({ at: v.currentTime, length: v.duration, w: v.videoWidth, ended: v.ended }))
+    await expect.poll(async () => (await state()).length).toBeCloseTo(2, 0)
+    expect((await state()).w).toBe(320)
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.currentTime = 1.5
+      return v.play()
+    })
+    await expect.poll(async () => (await state()).ended).toBe(true)
+    await p.evaluate(() => document.addEventListener('fullscreenchange', () => ((window as any).fs = !!document.fullscreenElement)))
+    // Asked from a real click, as the button of the player.
+    await video.evaluate((v: HTMLVideoElement) => v.addEventListener('click', () => void v.requestFullscreen(), { once: true }))
+    await video.click({ position: { x: 40, y: 40 } })
+    await expect.poll(() => p.evaluate(() => (window as any).fs)).toBe(true)
+    await p.keyboard.press('Escape')
+    await p.waitForTimeout(300)
     expect(events(ctx).some((e) => e.ev === 'input' && e.data === '\x1b')).toBe(false)
   })
 
@@ -1177,6 +1251,140 @@ test.describe('Rendered scroll', () => {
     await expect.poll(() => p.locator('.conversation').evaluate((el) => el.scrollTop)).toBeGreaterThan(top - 5)
     expect(await p.locator('.conversation').evaluate((el) => el.scrollTop)).toBeLessThan(top + 5)
   })
+
+  test('coming back from another tab you are at the message you were reading, with images above and new messages', async () => {
+    ctx = await launch({ history: false })
+    const dir = join(ctx.home, '.claude', 'projects', ctx.cwd.replace(/[^a-zA-Z0-9]/g, '-'))
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, `${ctx.id}.jsonl`)
+    const at = Date.now()
+    const line = (i: number, type: string, content: unknown) =>
+      JSON.stringify({ type, sessionId: ctx.id, cwd: ctx.cwd, uuid: randomUUID(), timestamp: new Date(at + i * 1000).toISOString(), message: { id: `m${i}`, role: type, content } }) + '\n'
+    const reply = (i: number) => line(i, 'assistant', [{ type: 'text', text: `Reply ${i}. ${'Some long text. '.repeat(30)}` }])
+    // More than a page of messages, then images (no height until they load), then what you read, close to the end.
+    const names = Array.from({ length: 6 }, (_, i) => `shot-${i}.gif`)
+    for (const n of names) writeFileSync(join(ctx.cwd, n), Buffer.from(GIF, 'base64'))
+    let text = ''
+    for (let i = 0; i < 230; i++) text += i % 2 ? reply(i) : line(i, 'user', `Question ${i}`)
+    names.forEach((n, i) => {
+      text += line(300 + i, 'assistant', [{ type: 'tool_use', id: `s${i}`, name: 'SendUserFile', input: { files: [n], status: 'normal' } }])
+      text += line(300 + i, 'user', [{ type: 'tool_result', tool_use_id: `s${i}`, content: 'sent' }])
+    })
+    for (let i = 400; i < 408; i++) text += line(i, 'user', `Question ${i}`) + reply(i)
+    writeFileSync(file, text)
+    const p = ctx.page
+    const conv = p.locator('.conversation')
+    await expect(p.locator('.sent-file img')).toHaveCount(6, { timeout: 10000 })
+    const gap = () => conv.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
+    await expect.poll(gap).toBeLessThan(5)
+    const frames = () => p.evaluate(() => new Promise((r) => setTimeout(r, 400)))
+    // How far a message is from the top of the view.
+    const place = (t: string) =>
+      conv.evaluate((el, t) => {
+        const m = [...el.querySelectorAll('.msg')].find((x) => x.textContent!.includes(t))
+        return m ? Math.round(m.getBoundingClientRect().top - el.getBoundingClientRect().top) : null
+      }, t)
+    const read = async (t: string) => {
+      await conv.evaluate((el, t) => {
+        const m = [...el.querySelectorAll<HTMLElement>('.msg')].find((x) => x.textContent!.includes(t))!
+        el.scrollTop += m.getBoundingClientRect().top - el.getBoundingClientRect().top + 20
+      }, t)
+      await frames()
+      return (await place(t))!
+    }
+    const same = async (t: string, was: number) => {
+      await frames()
+      expect(Math.abs((await place(t))! - was)).toBeLessThan(4)
+    }
+    let was = await read('Reply 402.')
+    expect(await gap()).toBeGreaterThan(60)
+    await tab(p, 'CLI')
+    await tab(p, 'Rendered')
+    await same('Reply 402.', was)
+    // Again without scrolling in between, with new messages meanwhile: they push the oldest ones out of the page.
+    await tab(p, 'CLI')
+    let more = ''
+    for (let i = 500; i < 520; i++) more += line(i, 'user', `Question ${i}`) + reply(i)
+    writeFileSync(file, more, { flag: 'a' })
+    await p.waitForTimeout(1500)
+    await tab(p, 'Rendered')
+    await expect(p.locator('.msg', { hasText: 'Reply 519.' })).toHaveCount(1)
+    await same('Reply 402.', was)
+    // Among the messages shown with "Show earlier messages".
+    await p.locator('.earlier').click()
+    await expect(p.locator('.earlier')).toHaveCount(0)
+    was = await read('Reply 21.')
+    await tab(p, 'CLI')
+    await tab(p, 'Rendered')
+    await same('Reply 21.', was)
+    // At the end it still follows the end.
+    await conv.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await frames()
+    await tab(p, 'CLI')
+    await tab(p, 'Rendered')
+    await frames()
+    expect(await gap()).toBeLessThan(5)
+  })
+})
+
+test.describe('Memory', () => {
+  const scopes = () => {
+    try {
+      execFileSync('systemd-run', ['--user', '--scope', '--quiet', '--collect', '-p', 'OOMPolicy=continue', 'true'], { stdio: 'ignore' })
+      return true
+    } catch {
+      return false
+    }
+  }
+  const groupOf = (pid: number) => readFileSync(`/proc/${pid}/cgroup`, 'utf8').trim().split('/').pop()!
+
+  test('a command that runs out of memory is stopped alone: the session goes on, and says it', async () => {
+    test.skip(!scopes(), 'needs a systemd user manager')
+    ctx = await launch({ memoryLimitGb: 0.5 })
+    const p = ctx.page
+    await prompt(ctx, 'hog')
+    await expect(p.locator('.memory-bar')).toContainText('was stopped for using too much memory (', { timeout: 20000 })
+    await expect(p.locator('.memory-bar')).toContainText('It reached the memory limit per session')
+    expect(events(ctx).find((e) => e.ev === 'hog').signal).toBe('SIGKILL')
+    await expect(p.locator('.msg.assistant').last()).toContainText('The command was killed')
+    await prompt(ctx, 'hello')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'memory.png') })
+    await p.locator('.memory-bar button').click()
+    await expect(p.locator('.memory-bar')).toHaveCount(0)
+    // Claude and the shell are out of the group of the app, each in its own.
+    const app = groupOf(ctx.app.process().pid!)
+    const claude = groupOf(events(ctx).find((e) => e.ev === 'start').pid)
+    expect(claude).toMatch(/^betools-session-\w+\.scope$/)
+    expect(claude).not.toBe(app)
+    await p.locator('.tabbar .tab', { hasText: /^(Shell|Terminal)$/ }).click()
+    const out = join(ctx.cwd, 'group')
+    await expect(async () => {
+      await p.keyboard.type(`cat /proc/self/cgroup > '${out}'\n`)
+      await expect.poll(() => existsSync(out) && readFileSync(out, 'utf8').length > 0, { timeout: 2000 }).toBe(true)
+    }).toPass({ timeout: 15000 })
+    const shell = readFileSync(out, 'utf8').trim().split('/').pop()!
+    expect(shell).toMatch(/^betools-session-\w+\.scope$/)
+    expect(shell).not.toBe(claude)
+  })
+
+  test('the memory limit is set in Settings, and a wrong value is not saved', async () => {
+    ctx = await launch({ memoryLimitGb: 12 })
+    const p = ctx.page
+    const saved = () => JSON.parse(readFileSync(join(ctx.home, '..', 'userdata', 'settings.json'), 'utf8')).memoryLimitGb
+    await p.locator('header button', { hasText: 'Settings' }).click()
+    const input = p.getByTestId('setting-memoryLimitGb')
+    await expect(input).toHaveValue('12')
+    await input.fill('8')
+    await input.press('Enter')
+    await expect.poll(saved).toBe(8)
+    await input.fill('-3')
+    await input.press('Enter')
+    await expect(input).toHaveValue('8')
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'memory-settings.png') })
+    await input.fill('0')
+    await input.press('Enter')
+    await expect.poll(saved).toBe(0)
+  })
 })
 
 // Behaviour captured from Claude Code 2.1.356.
@@ -1263,6 +1471,8 @@ test.describe('Cancelling messages', () => {
     const p = ctx.page
     await prompt(ctx, 'slow base')
     await expect(p.locator('.activity')).toBeVisible()
+    // Until the transcript has the first one, it can show as queued too.
+    await expect(mine(p, 'slow base')).toHaveCount(1)
     await composer(p).fill('slow queued')
     await composer(p).press('Enter')
     await expect(p.locator('.msg.queued')).toContainText('slow queued')

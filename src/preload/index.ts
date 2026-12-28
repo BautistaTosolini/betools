@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron'
-import type { Monitor, Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, AuthState, LoginStep, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo, GitRepo, PrLink, PrView, FileChange } from '../shared/types'
+import type { MemoryKill, Monitor, Artifact, ConversationItem, SlashCommand, DailyTokens, PlanLimits, SessionMeta, DiscoveredSession, SavedCommand, EnvScope, EnvSource, EnvVarMeta, Folder, FolderSuggestion, SessionStatus, AuthState, LoginStep, Session, Settings, StoreState, HandoffState, FileEntry, GitInfo, GitRepo, PrLink, PrView, FileChange } from '../shared/types'
 
 function on<T extends unknown[]>(channel: string, cb: (...args: T) => void): () => void {
   const listener = (_e: IpcRendererEvent, ...args: unknown[]) => cb(...(args as T))
@@ -55,6 +55,8 @@ const api = {
   resize: (id: string, cols: number, rows: number) => ipcRenderer.send('pty:resize', id, cols, rows),
   onData: (cb: (id: string, data: string) => void) => on('pty:data', cb),
   onExit: (cb: (id: string, code: number) => void) => on('pty:exit', cb),
+  // The kernel killed a process of the session for lack of memory.
+  onMemoryKill: (cb: (id: string, kill: MemoryKill) => void) => on('session:memory', cb),
   onStatus: (cb: (id: string, status: SessionStatus) => void) => on('session:status', cb),
   // Subagents still running in the session.
   listMonitors: (id: string): Promise<Monitor[]> => ipcRenderer.invoke('monitors:list', id),
@@ -149,6 +151,7 @@ const api = {
   writeClipboard: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
   saveAttachment: (bytes: Uint8Array, mime: string): Promise<string> => ipcRenderer.invoke('attachments:save', bytes, mime),
   // Imagen local de una respuesta de Claude, como data URL.
+  fileExists: (path: string): Promise<boolean> => ipcRenderer.invoke('file:exists', path),
   readImage: (path: string): Promise<string> => ipcRenderer.invoke('image:read', path),
   // Visor de imágenes: la imagen con tamaño y fecha, y copiarla al portapapeles.
   openImage: (path: string): Promise<{ url: string; size: number; mtime: number }> => ipcRenderer.invoke('image:open', path),

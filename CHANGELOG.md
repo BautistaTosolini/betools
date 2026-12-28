@@ -8,6 +8,23 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-28
+
+### Added
+
+- Rendered: the files Claude sends you show in the conversation, with its caption, instead of a folded tool line. Images
+  show at a readable size and animated GIFs move; click one to open it in a tab with zoom. Videos (MP4, WebM, MOV) play
+  right there, with full screen. Other files open with a click.
+- Memory limit per session, in Settings: half of the computer's memory by default, 0 for none. When a process is stopped
+  for using too much memory, a notice in its session says which one and how much it used.
+
+### Fixed
+
+- A command that used up the memory closed betools with every session. Each session, terminal and monitor now runs in its
+  own systemd scope: only that command is stopped. Without systemd they start as before.
+- Rendered: coming back from another tab or session could take you to the end of the conversation. It now stays on the
+  message you were reading, also with images or diagrams above it, new messages, or earlier messages loaded.
+
 ## [0.32.0] - 2026-12-25
 
 ### Added
@@ -781,7 +798,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/BautistaTosolini/betools/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/BautistaTosolini/betools/compare/v0.31.2...v0.32.0
 [0.31.2]: https://github.com/BautistaTosolini/betools/compare/v0.31.1...v0.31.2
 [0.31.1]: https://github.com/BautistaTosolini/betools/compare/v0.31.0...v0.31.1

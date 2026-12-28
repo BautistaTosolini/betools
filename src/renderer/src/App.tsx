@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Folder, HandoffState, Monitor, SavedCommand, SessionStatus, Session } from '../../shared/types'
+import type { Folder, HandoffState, MemoryKill, Monitor, SavedCommand, SessionStatus, Session } from '../../shared/types'
 import { Sidebar } from './components/Sidebar'
 import { TerminalView } from './components/TerminalView'
 import { MonitorsPanel } from './components/MonitorsPanel'
@@ -15,6 +15,7 @@ import { StatusBar } from './components/StatusBar'
 import { SettingsDialog } from './components/SettingsDialog'
 import { useSettings } from './settings'
 import { ConversationView } from './components/ConversationView'
+import { MemoryBar } from './components/MemoryBar'
 import { ZoomControl } from './components/ZoomControl'
 import { DocView, dropDraft } from './components/DocView'
 import { ImageViewer } from './components/ImageViewer'
@@ -116,6 +117,8 @@ export function App() {
   const [status, setStatus] = useState<Record<string, SessionStatus>>({})
   const [agents, setAgents] = useState<Record<string, number>>({})
   const [monitors, setMonitors] = useState<Record<string, Monitor[]>>({})
+  const [memoryKills, setMemoryKills] = useState<Record<string, MemoryKill | null>>({})
+  useEffect(() => api.onMemoryKill?.((id, kill) => setMemoryKills((prev) => ({ ...prev, [id]: kill }))), [])
   const [folders, setFolders] = useState<Folder[]>([])
   const [titles, setTitles] = useState<Record<string, string | null>>({})
   // undefined = cerrado; null = sesión sin carpeta; Folder = sesión en esa carpeta
@@ -724,6 +727,9 @@ export function App() {
               {tabOf(selected.id) !== 'rendered' && tools('icon')}
             </div>
           )}
+          {selected && memoryKills[selected.id] && (
+            <MemoryBar kill={memoryKills[selected.id]!} onClose={() => setMemoryKills((prev) => ({ ...prev, [selected.id]: null }))} />
+          )}
           <div className="terminals">
             {sessions.map((s) => (
               <TerminalView key={s.id} id={s.id} visible={s.id === selectedId && tabOf(s.id) === 'claude'} active={s.id === selectedId} />
@@ -765,6 +771,7 @@ export function App() {
                 visible={tabOf(selected.id) === 'rendered'}
                 status={status[selected.id] ?? 'stopped'}
                 onReply={() => showTab(selected.id, 'claude')}
+                onOpenFile={async (p) => (isMarkdown(p) || isImagePath(p) ? openDoc(selected.id, p) : api.openArtifact(p))}
                 tools={tools('chip')}
               />
             )}

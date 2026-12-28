@@ -5,7 +5,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { toolFiles } from './tool-files'
-import type { Artifact, ArtifactSource, ConversationItem, PrLink } from '../shared/types'
+import type { Artifact, ArtifactSource, ConversationItem, PrLink, ToolCall } from '../shared/types'
 
 export const INTERRUPTED = 'Interrupted by user'
 
@@ -433,7 +433,7 @@ export class TranscriptParser {
             text: toolSummary(c.name, input),
             at,
             msgId,
-            tool: { id: c.id, name: c.name, input: clip(toolInput(c.name, input), INPUT_MAX), done: false, edits: toolEdits(c.name, input), files: toolFiles(c.name, input, d.cwd) }
+            tool: { id: c.id, name: c.name, input: clip(toolInput(c.name, input), INPUT_MAX), done: false, edits: toolEdits(c.name, input), files: toolFiles(c.name, input, d.cwd), sent: this.sentFiles(c.name, input, d.cwd) }
           })
         }
       }
@@ -448,14 +448,8 @@ export class TranscriptParser {
       return p ? [{ path: p, source: fileSource, at }] : []
     }
     // Files Claude hands to the user, whatever made them.
-    if (c.name === 'SendUserFile' && Array.isArray(input.files)) {
-      const paths = new Set<string>()
-      for (const f of input.files) {
-        const p = this.normalize(f, cwd)
-        if (p) paths.add(p)
-      }
-      return [...paths].map((path) => ({ path, source: 'SendUserFile', at }))
-    }
+    const sent = this.sentFiles(c.name, input, cwd)
+    if (sent) return sent.files.map((path) => ({ path, source: 'SendUserFile', at }))
     if (c.name === 'Bash' && typeof input.command === 'string') {
       // Heurística: rutas con extensión de documento que existen y se modificaron
       // después de que se lanzó el comando (descarta los archivos que solo se leen).
@@ -473,6 +467,18 @@ export class TranscriptParser {
       return ops
     }
     return []
+  }
+
+  private sentFiles(name: string, input: any, cwd: string | undefined): ToolCall['sent'] {
+    if (name !== 'SendUserFile' || !Array.isArray(input.files)) return undefined
+    const files = new Set<string>()
+    for (const f of input.files) {
+      const p = this.normalize(f, cwd)
+      if (p) files.add(p)
+    }
+    if (!files.size) return undefined
+    const caption = typeof input.caption === 'string' ? input.caption.trim() : ''
+    return { files: [...files], ...(caption ? { caption } : {}) }
   }
 
   // Documents a command that just ended left behind: the ones it names, the ones its output names, and the generated ones

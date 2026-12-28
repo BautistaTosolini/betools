@@ -4,8 +4,9 @@ import { sameMessage, sameTail, tailOf, useScreenSync } from '../screen-sync'
 import { getDraft, setDraft } from '../drafts'
 import { headerParts } from '../menu-header'
 import { applySlash, slashAt } from '../slash-token'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Markdown } from './Markdown'
+import { isImagePath, isVideoPath, mediaUrl } from '../../../shared/file-kinds'
 import type { ConversationItem, SessionStatus, SlashCommand, ToolCall } from '../../../shared/types'
 import { onScreen, screenLines } from '../term-registry'
 import { highlightLang, langLabel } from '../highlight'
@@ -100,7 +101,8 @@ function toBlocks(items: ConversationItem[], offset: number): Block[] {
   items.forEach((item, i) => {
     if (item.withdrawn) return
     const last = out[out.length - 1]
-    if (item.kind === 'tool') {
+    // Files Claude sent are for you to see, not one more folded tool.
+    if (item.kind === 'tool' && !(item.tool?.sent && item.tool.done && !item.tool.error)) {
       if (last?.kind === 'tools') last.items.push(item)
       else out.push({ kind: 'tools', items: [item], key: offset + i })
     } else out.push({ kind: 'item', item, key: offset + i })
@@ -756,6 +758,8 @@ function Composer({ id, status, visible, onOpenCli, tools }: { id: string; statu
     const onKey = (e: KeyboardEvent) => {
       const k = keys.current
       if (!k.visible || e.ctrlKey || e.altKey || e.metaKey) return
+      // A video in full screen: Esc leaves full screen, it does not stop Claude.
+      if (document.fullscreenElement) return
       const t = e.target as HTMLElement | null
       const inChat = !t || t === document.body || t === ref.current || !!t.closest?.('.conversation-wrap')
       const blocked = !inChat || !!document.querySelector('[role="dialog"], .modal, .dialog, .kebab .menu')
@@ -1093,7 +1097,7 @@ function useLive(id: string): Live | null {
 }
 
 // Herramientas seguidas: plegadas en una línea (la última y el total); abiertas mientras alguna corre.
-function ToolGroup({ items }: { items: ConversationItem[] }) {
+function ToolGroup({ items, k }: { items: ConversationItem[]; k: number }) {
   const running = items.some((t) => t.tool && !t.tool.done)
   const errors = items.filter((t) => t.tool?.error).length
   const last = items[items.length - 1]
@@ -1102,7 +1106,7 @@ function ToolGroup({ items }: { items: ConversationItem[] }) {
     if (running) setOpen(true)
   }, [running])
   return (
-    <details className="msg tools" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details className="msg tools" data-k={k} open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>
         {running ? <span className="tool-state running" /> : '⚙'} {last.text}
         {items.length > 1 && <span className="muted"> (+{items.length - 1} more)</span>}
@@ -1184,15 +1188,79 @@ function useQueued(id: string): string[] {
   return q
 }
 
+// Opens a file of the conversation: in a tab of betools where there are tabs, with its program otherwise.
+const OpenFile = createContext<(path: string) => Promise<void>>((path) => api.openArtifact(path))
+
+const baseName = (p: string) => p.slice(p.lastIndexOf('/') + 1)
+const errText = (e: unknown) => (e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+
+// Files Claude sent you (SendUserFile): images show here, animated if they are, and videos play; the rest as a row that
+// opens them.
+function SentFiles({ sent, k }: { sent: NonNullable<ToolCall['sent']>; k: number }) {
+  return (
+    <div className="msg sent" data-k={k}>
+      <div className="msg-head">Claude sent you {sent.files.length === 1 ? 'a file' : `${sent.files.length} files`}</div>
+      {sent.caption && <div className="msg-text">{sent.caption}</div>}
+      <div className="sent-files">
+        {sent.files.map((p) => (
+          <SentFile key={p} path={p} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SentFile({ path }: { path: string }) {
+  const openFile = useContext(OpenFile)
+  const image = isImagePath(path)
+  const video = isVideoPath(path)
+  const [src, setSrc] = useState<string | null>(null)
+  const [note, setNote] = useState('')
+  const open = () => void openFile(path).catch((e) => setNote(errText(e)))
+  useEffect(() => {
+    if (!image) return
+    let on = true
+    api.readImage(path).then(
+      (u) => on && setSrc(u),
+      (e) => on && setNote(/ENOENT/.test(errText(e)) ? 'The file no longer exists' : `Not shown here: ${errText(e)}`)
+    )
+    return () => {
+      on = false
+    }
+  }, [path, image])
+  return (
+    <figure className="sent-file">
+      {src && !note && (
+        <img src={src} alt={baseName(path)} title="Click to open" onClick={open} onError={() => setNote('Not shown here: the image cannot be read')} />
+      )}
+      {video && !note && (
+        <video
+          src={mediaUrl(path)}
+          controls
+          controlsList="nodownload noremoteplayback"
+          preload="metadata"
+          onError={() => void api.fileExists(path).then((there) => setNote(there ? 'Cannot be played here: click its name to open it' : 'The file no longer exists'))}
+        />
+      )}
+      <figcaption>
+        <button className="sent-name" title={`Open ${path}`} onClick={open}>
+          {baseName(path)}
+        </button>
+        {note && <span className="muted">{note}</span>}
+      </figcaption>
+    </figure>
+  )
+}
+
 // The messages, tools and notices of a conversation. who: who writes the messages that are not Claude's.
 function Blocks({ blocks, fresh, who = 'You' }: { blocks: Block[]; fresh(key: number, at: string): boolean; who?: string }) {
   return (
     <>
       {blocks.map((b) =>
           b.kind === 'tools' ? (
-            <ToolGroup key={b.key} items={b.items} />
+            <ToolGroup key={b.key} k={b.key} items={b.items} />
           ) : b.item.kind === 'user' ? (
-            <div key={b.key} className="msg user">
+            <div key={b.key} data-k={b.key} className="msg user">
               <div className="msg-head">
                 {who} <span className="muted">{time(b.item.at)}</span>
               </div>
@@ -1200,22 +1268,24 @@ function Blocks({ blocks, fresh, who = 'You' }: { blocks: Block[]; fresh(key: nu
               {b.item.images?.length ? <Thumbs urls={b.item.images} /> : null}
             </div>
           ) : b.item.kind === 'assistant' ? (
-            <div key={b.key} className={`msg assistant${fresh(b.key, b.item.at) ? ' fresh' : ''}`}>
+            <div key={b.key} data-k={b.key} className={`msg assistant${fresh(b.key, b.item.at) ? ' fresh' : ''}`}>
               <Markdown text={b.item.text} />
             </div>
           ) : b.item.kind === 'thinking' ? (
-            <details key={b.key} className="msg thinking">
+            <details key={b.key} data-k={b.key} className="msg thinking">
               <summary>✻ Thinking</summary>
               <Markdown text={b.item.text} />
             </details>
+          ) : b.item.tool?.sent ? (
+            <SentFiles key={b.key} k={b.key} sent={b.item.tool.sent} />
           ) : b.item.kind === 'notice' ? (
             // A finished background task without a summary is only there for the Monitors tab.
-            !b.item.text ? null : <div key={b.key} className={`msg notice ${b.item.level ?? 'info'}`}>
+            !b.item.text ? null : <div key={b.key} data-k={b.key} className={`msg notice ${b.item.level ?? 'info'}`}>
               <span className="notice-icon">{NOTICE_ICON[b.item.level ?? 'info']}</span>
               <span>{b.item.text}</span>
             </div>
           ) : b.item.kind === 'answers' ? (
-            <div key={b.key} className="msg answers">
+            <div key={b.key} data-k={b.key} className="msg answers">
               <div className="msg-head">You answered Claude's questions</div>
               {(JSON.parse(b.item.text) as { q: string; a: string }[]).map((x, i) => (
                 <div key={i} className="answer">
@@ -1225,7 +1295,7 @@ function Blocks({ blocks, fresh, who = 'You' }: { blocks: Block[]; fresh(key: nu
               ))}
             </div>
           ) : b.item.kind === 'command' ? (
-            <div key={b.key} className="msg command">
+            <div key={b.key} data-k={b.key} className="msg command">
               {b.item.text.includes('\u0000') ? (
                 <details>
                   <summary>
@@ -1238,7 +1308,7 @@ function Blocks({ blocks, fresh, who = 'You' }: { blocks: Block[]; fresh(key: nu
               )}
             </div>
           ) : (
-            <div key={b.key} className="msg summary">
+            <div key={b.key} data-k={b.key} className="msg summary">
               — {b.item.text} —
             </div>
           )
@@ -1324,7 +1394,39 @@ export function AgentChat({ id, visible, running }: { id: string; visible: boole
   )
 }
 
-const convScroll = new Map<string, { stick: boolean; top: number }>()
+// Where you were reading in each session: the block at the top of the view and how far into it, not pixels. When the view
+// is mounted again its images, videos and diagrams have no height yet, and there may be new messages.
+// from: the first message that was shown, so the block is still there.
+type ReadingAt = { k: number; into: number; from: number }
+const convScroll = new Map<string, { stick: boolean; at: ReadingAt | null }>()
+
+function readingAt(el: HTMLElement, inner: HTMLElement, from: number): ReadingAt | null {
+  let found: ReadingAt | null = null
+  for (const c of inner.children as HTMLCollectionOf<HTMLElement>) {
+    if (c.dataset.k === undefined) continue
+    const into = el.scrollTop - (c.offsetTop - inner.offsetTop)
+    if (found && into < 0) break
+    found = { k: Number(c.dataset.k), into, from }
+  }
+  return found
+}
+
+function scrollToReading(el: HTMLElement, inner: HTMLElement, at: ReadingAt): void {
+  let block: HTMLElement | null = null
+  let next: HTMLElement | null = null
+  for (const c of inner.children as HTMLCollectionOf<HTMLElement>) {
+    if (c.dataset.k === undefined) continue
+    if (block && Number(c.dataset.k) > at.k) {
+      next = c
+      break
+    }
+    block = c
+  }
+  if (!block) return
+  // A block that is shorter now (a tool group that was open) does not push you into the next ones.
+  const room = next ? next.offsetTop - block.offsetTop : block.offsetHeight
+  el.scrollTop = block.offsetTop - inner.offsetTop + Math.min(at.into, room)
+}
 
 export function ConversationView({
   id,
@@ -1332,6 +1434,7 @@ export function ConversationView({
   active,
   status,
   onReply,
+  onOpenFile,
   tools
 }: {
   id: string
@@ -1339,6 +1442,7 @@ export function ConversationView({
   active: boolean
   status: SessionStatus
   onReply(): void
+  onOpenFile(path: string): Promise<void>
   // Variables / Commands controls, shown in the composer footer.
   tools?: ReactNode
 }) {
@@ -1354,8 +1458,10 @@ export function ConversationView({
   // Se recuerdan por sesión: al cambiar de sesión la vista se desmonta y, al volver, quedaba al final aunque
   // estuvieras leyendo más arriba.
   const stick = useRef(convScroll.get(id)?.stick ?? true)
-  const lastTop = useRef(convScroll.get(id)?.top ?? 0)
-  const restorePending = useRef(!stick.current)
+  const reading = useRef(convScroll.get(id)?.at ?? null)
+  const lastTop = useRef(0)
+  // Back in the view: it is kept on what you were reading, while things above get their height, until you scroll.
+  const holding = useRef(!stick.current)
   const chatZoom = useZoom('chat')
   const onScreenQueue = useQueued(id)
   // Solo el último es seguro que está en cola; los otros, salvo que Claude ya los haya tomado (están en la conversación).
@@ -1400,6 +1506,15 @@ export function ConversationView({
   // termina de cargar, o el área visible que se achica porque aparece el menú o la línea de actividad (al volver
   // de otra pestaña pasaba eso y la conversación quedaba arriba).
   const innerRef = useRef<HTMLDivElement>(null)
+  const place = useCallback(() => {
+    const el = scrollRef.current
+    const inner = innerRef.current
+    if (!el || !inner) return
+    if (stick.current) el.scrollTop = el.scrollHeight
+    else if (holding.current && reading.current) scrollToReading(el, inner, reading.current)
+    else return
+    lastTop.current = el.scrollTop
+  }, [])
   // Buscador (Ctrl+F) sobre la conversación cargada; se cierra al salir de Rendered (el resaltado es global).
   const [find, setFind] = useState(0)
   useFindKey(visible, () => setFind((n) => n + 1))
@@ -1410,20 +1525,15 @@ export function ConversationView({
     const el = scrollRef.current
     const inner = innerRef.current
     if (!el || !inner || !visible) return
-    const follow = () => {
-      if (!stick.current) return
-      el.scrollTop = el.scrollHeight
-      lastTop.current = el.scrollTop
-    }
     // Al volver de otra pestaña la vista se monta de nuevo (arriba de todo): si no seguías el final, vuelve a
     // donde estabas.
-    if (stick.current) follow()
-    else el.scrollTop = lastTop.current
-    const ro = new ResizeObserver(follow)
+    holding.current = !stick.current
+    place()
+    const ro = new ResizeObserver(place)
     ro.observe(el)
     ro.observe(inner)
     return () => ro.disconnect()
-  }, [visible])
+  }, [visible, place])
 
   useEffect(
     () =>
@@ -1437,32 +1547,32 @@ export function ConversationView({
 
   // Si estabas al final, se sigue el final cuando llegan mensajes nuevos.
   useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (!el || !visible) return
-    if (restorePending.current) {
-      if (items === null) return
-      restorePending.current = false
-      el.scrollTop = lastTop.current
-      return
-    }
-    if (!stick.current) return
-    el.scrollTop = el.scrollHeight
-    lastTop.current = el.scrollTop
-  }, [items, visible])
+    if (visible) place()
+  }, [items, visible, place])
 
   // El final se suelta solo cuando se sube a mano. El evento de scroll llega un cuadro después del salto al final: si en el
   // medio el contenido creció (una vista previa, una imagen, al volver de otra pestaña), mirar solo la distancia
   // al final lo tomaba como que habías subido y la conversación quedaba arriba.
   const onScroll = () => {
     const el = scrollRef.current
-    if (!el) return
+    const inner = innerRef.current
+    if (!el || !inner) return
+    // Its own jump back to what you were reading: near the end only because the rest has no height yet.
+    if (holding.current && Math.abs(el.scrollTop - lastTop.current) <= 1) return
+    holding.current = false
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) stick.current = true
     else if (el.scrollTop < lastTop.current - 1) stick.current = false
     lastTop.current = el.scrollTop
-    convScroll.set(id, { stick: stick.current, top: lastTop.current })
+    reading.current = stick.current ? null : readingAt(el, inner, from)
+    convScroll.set(id, { stick: stick.current, at: reading.current })
   }
 
-  const from = Math.max(0, (items?.length ?? 0) - shown)
+  // While you read above, new messages do not take the first ones out.
+  const from = Math.max(0, Math.min((items?.length ?? 0) - shown, reading.current?.from ?? Infinity))
+  const showEarlier = () => {
+    if (reading.current) reading.current = { ...reading.current, from: Math.max(0, from - PAGE) }
+    setShown((items?.length ?? 0) - from + PAGE)
+  }
   const blocks = useMemo(() => (items ? toBlocks(items.slice(from), from) : []), [items, from])
   // Las respuestas de Claude que llegan con la conversación abierta entran con una animación corta. Las que ya
   // estaban al abrirla no, y tampoco al volver a mostrarla más tarde (solo las de los últimos segundos).
@@ -1478,11 +1588,13 @@ export function ConversationView({
         {items === null && <p className="muted pad">Loading…</p>}
         {items?.length === 0 && <p className="muted pad">No messages yet. Write your first prompt below.</p>}
         {from > 0 && (
-          <button className="btn-sm earlier" onClick={() => setShown((n) => n + PAGE)}>
+          <button className="btn-sm earlier" onClick={showEarlier}>
             Show earlier messages ({from})
           </button>
         )}
-        <Blocks blocks={blocks} fresh={fresh} />
+        <OpenFile.Provider value={onOpenFile}>
+          <Blocks blocks={blocks} fresh={fresh} />
+        </OpenFile.Provider>
         {queued.map((q, i) => (
           <div key={'q' + i} className="msg user queued">
             <div className="msg-head">

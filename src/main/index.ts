@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, Notification, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, Notification, protocol, shell, Tray } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -6,12 +6,15 @@ import { basename, extname, join } from 'node:path'
 import { AUTH_VARS, ClaudeAuth } from './auth'
 import { choosePasswordStore, currentDesktop, readKeyring } from './keyring'
 import { PtyManager } from './pty-manager'
+import { MemoryWatcher, removeEmptyScopes } from './memory-scope'
 import { SHELL_PREFIX, ShellManager } from './shell-manager'
 import { MONITOR_PREFIX, MonitorStore, backgroundTasks, monitorKey, parseMonitorKey } from './monitors'
 import { SessionStore } from './session-store'
 import { CancelledStore, TranscriptWatcher } from './transcript-watcher'
 import { openArtifact, revealArtifact } from './artifact-opener'
 import { readImageFile } from './images'
+import { mediaResponse } from './media'
+import { MEDIA_SCHEME } from '../shared/file-kinds'
 import { isImagePath } from '../shared/file-kinds'
 import { StatusTracker } from './status-tracker'
 import { NoticeBoard } from './notices'
@@ -437,8 +440,19 @@ function notify(id: string, next: SessionStatus): void {
   if (!session) return
   // No se avisa de la sesión que estás mirando.
   if (win?.isVisible() && win.isFocused() && store.get().selectedId === id) return
-  const body = next === 'waiting' ? 'Needs your input' : 'Done'
-  const n = new Notification({ title: labelOf(session), body, icon: ICON, urgency: next === 'waiting' ? 'critical' : 'normal' })
+  showNotice(session, next === 'waiting' ? 'Needs your input' : 'Done', next === 'waiting' ? 'critical' : 'normal')
+}
+
+function notifyMemory(id: string, name: string | null): void {
+  if (!settings.get().notifications || !Notification.isSupported()) return
+  const session = store.find(id)
+  if (!session || (win?.isVisible() && win.isFocused() && store.get().selectedId === id)) return
+  showNotice(session, `${name ?? 'A process'} was stopped for using too much memory`, 'normal')
+}
+
+function showNotice(session: Session, body: string, urgency: 'critical' | 'normal'): void {
+  const id = session.id
+  const n = new Notification({ title: labelOf(session), body, icon: ICON, urgency })
   n.on('click', () => selectFromOutside(id))
   notices.show(id, n)
   n.show()
@@ -775,6 +789,7 @@ function registerIpc(): void {
     if (path.startsWith('~/')) path = join(homedir(), path.slice(2))
     return readImageFile(path).url
   })
+  ipcMain.handle('file:exists', (_e, path: string) => existsSync(String(path)))
   // Visor de imágenes: lo mismo con el tamaño y la fecha, y copiar la imagen al portapapeles.
   ipcMain.handle('image:open', (_e, path: string) => {
     try {
@@ -943,7 +958,11 @@ function registerIpc(): void {
 
 app.on('second-instance', showWindow)
 
+// Videos of the conversation (media.ts). Schemes are declared before the app is ready.
+protocol.registerSchemesAsPrivileged([{ scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true } }])
+
 app.whenReady().then(() => {
+  protocol.handle(MEDIA_SCHEME, mediaResponse)
   migrateLegacyData()
   store = new SessionStore()
   settings = new SettingsStore()
@@ -975,6 +994,16 @@ app.whenReady().then(() => {
     for (const k of shells.keys(monitorKey(id, ''))) if (!keep.has(k)) shells.kill(k)
     for (const k of watcher.agentKeys()) if (k.startsWith(monitorKey(id, '')) && !keep.has(k)) watcher.unwatch(k)
   })
+  void removeEmptyScopes()
+  const isolation = {
+    limitGb: () => settings.get().memoryLimitGb,
+    watcher: new MemoryWatcher((key, kill) => {
+      const id = parseMonitorKey(key)?.sessionId ?? (key.startsWith(SHELL_PREFIX) ? key.slice(SHELL_PREFIX.length) : key)
+      // Closing a shell is not the end of the session.
+      send('session:memory', id, { ...kill, self: kill.self && key === id })
+      notifyMemory(id, kill.name)
+    })
+  }
   ptys = new PtyManager({
     monitorsFile: (id) => monitors.watch(id),
     onSpawn: (id) => {
@@ -993,12 +1022,12 @@ app.whenReady().then(() => {
     // con la conversación.
     remoteControlName: (session) => (settings.get().remoteControl ? displayTitle(session.id) ?? '' : null),
     displayName: (session) => titles.get(session.id) ?? session.name
-  })
+  }, isolation)
   shells = new ShellManager({
     onData: (key, data) => send('pty:data', key, data),
     onExit: (key, code) => send('pty:exit', key, code),
     resolveEnv: (session) => resolveEnv(envLayers(session), secrets)
-  })
+  }, isolation)
   lines = new StatusLineWatcher(
     join(app.getPath('userData'), 'plan-limits.json'),
     (id) => send('session:meta', id, metaOf(id)),

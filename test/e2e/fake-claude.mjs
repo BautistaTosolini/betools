@@ -15,7 +15,7 @@
 //   slow  → works without answering until Esc (cancelled before any reply: nothing is written, as in Claude Code).
 //   fail  → the turn ends with an API error (StopFailure hook).
 //   otro  → responde "Echo: <texto>".
-import { execSync } from 'node:child_process'
+import { execSync, spawn } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -66,7 +66,7 @@ function interactive() {
   let sessionId = flag('--resume') ?? flag('--session-id') ?? randomUUID()
   const settings = JSON.parse(flag('--settings') ?? '{}')
   log({
-    ev: 'start',
+    ev: 'start', pid: process.pid,
     args: args.filter((a) => !a.startsWith('{')),
     sessionId,
     statusFile: !!process.env.CLAWHIP_STATUS_FILE,
@@ -364,6 +364,12 @@ function interactive() {
     }
     if (cmd === 'work') return work()
     if (cmd.startsWith('slow')) return slow(text, before)
+    // A command that eats memory: the kernel kills it at the limit of the session. It stops by itself at 900 MB.
+    if (cmd === 'hog') {
+      await new Promise((done) => spawn(process.execPath, ['-e', 'const b=[];const t=setInterval(()=>{b.push(Buffer.alloc(3e7,1));if(b.length>30)clearInterval(t)},30)'], { stdio: 'ignore' }).on('exit', (code, signal) => (log({ ev: 'hog', code, signal }), done())))
+      assistant([{ type: 'text', text: 'The command was killed.' }])
+      return endTurn()
+    }
     if (cmd === 'fail') {
       assistant([{ type: 'text', text: 'API Error: 400 lab error' }])
       history.push('● API Error: 400 lab error')

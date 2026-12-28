@@ -767,6 +767,7 @@ describe('artifacts list()', () => {
     const p = parse(sent)
     expect(p.list().map((a) => a.path).sort()).toEqual(['/p/report.pdf', join(dir, 'notes.txt')].sort())
     expect(p.list()[0].sources).toEqual(['SendUserFile'])
+    expect(p.items[0].tool?.sent).toEqual({ files: ['/p/report.pdf', join(dir, 'notes.txt')], caption: 'x' })
     expect(parse(sent, user([{ type: 'tool_result', tool_use_id: 's', content: 'x', is_error: true }])).list()).toEqual([])
     expect(parse(w('s', 'SendUserFile', {})).list()).toEqual([])
   })

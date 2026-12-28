@@ -424,6 +424,10 @@ kbd { font-family: var(--mono); font-size: 10px; padding: 0 4px; border: 1px sol
 .update-bar .tb-icon { stroke: var(--link); }
 .update-bar.failed { border-left-color: var(--waiting); }
 .update-bar.failed .tb-icon { stroke: var(--waiting); }
+.memory-bar { flex: none; display: flex; align-items: center; gap: 9px; padding: 6px 8px 6px 14px; border-bottom: 1px solid var(--border); border-left: 2px solid var(--waiting); background: var(--card); font-size: 12.5px; min-width: 0; }
+.memory-bar .tb-icon { stroke: var(--waiting); flex: none; }
+.memory-bar .update-note { white-space: normal; }
+.memory-bar button { flex: none; }
 .update-title { font-weight: 500; color: var(--text); white-space: nowrap; }
 .update-note { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .update-bar button { flex: none; }
@@ -862,6 +866,14 @@ button.danger.solid { background: var(--danger); border-color: var(--danger); co
 .md-local-img img { max-width: 100%; max-height: 420px; object-fit: contain; align-self: flex-start; border-radius: 6px; box-shadow: 0 0 0 1px var(--border); cursor: zoom-in; }
 .md-img-caption { font-size: 11.5px; color: var(--muted); }
 .md-local-img.missing { font-size: 11.5px; color: var(--muted); font-style: italic; }
+/* sent files */
+.sent-files { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; }
+.sent-file { margin: 0; display: flex; flex-direction: column; gap: 4px; max-width: 100%; }
+.sent-file img { max-width: 100%; max-height: 480px; object-fit: contain; align-self: flex-start; box-shadow: 0 0 0 1px var(--border); cursor: zoom-in; }
+.sent-file video { max-width: 100%; max-height: 480px; min-width: 240px; align-self: flex-start; background: #000; box-shadow: 0 0 0 1px var(--border); }
+.sent-file figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 11.5px; }
+.sent-name { padding: 0; border: none; background: none; box-shadow: none; color: var(--text-2); font-family: var(--mono); font-size: 11.5px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.sent-name:hover { color: var(--text); text-decoration: underline; }
 
 /* Panel Artifacts: filas de una línea, ícono con tinte, etiqueta de qué hizo Claude, acciones flotantes */
 .artifacts .seg { border-radius: 6px; overflow: hidden; }
@@ -948,6 +960,9 @@ li:has(> .md-check), li:has(> p > .md-check) { list-style: none; margin-left: -1
 .theme-pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .theme-pick-label { font-size: 12.5px; color: var(--text-2); }
 .theme-pick .seg { flex: none; }
+.modal.settings-dialog label.setting-number { display: flex; flex-direction: row; font-weight: 400; color: var(--text); align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: 13px; }
+.setting-number small { display: block; font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.modal.settings-dialog .setting-number input { width: 72px; margin: 0; flex: none; }
 
 /* Respuesta de Claude recién llegada: aparece en 180 ms, una sola vez. */
 .msg.assistant.fresh { animation: msg-in 0.18s ease-out both; }

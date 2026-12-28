@@ -17,3 +17,17 @@ export function imageExt(path: string): string {
 }
 
 export const isImagePath = (path: string): boolean => imageExt(path) in IMAGE_MIME
+
+// Videos Chromium can play inside betools. Others (.mkv, .avi…) open with the system player.
+export const VIDEO_MIME: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.mov': 'video/mp4',
+  '.webm': 'video/webm',
+  '.ogv': 'video/ogg'
+}
+
+export const isVideoPath = (path: string): boolean => imageExt(path) in VIDEO_MIME
+
+export const MEDIA_SCHEME = 'betools-media'
+export const mediaUrl = (path: string): string => `${MEDIA_SCHEME}://local${path.split('/').map(encodeURIComponent).join('/')}`

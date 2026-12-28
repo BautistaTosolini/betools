@@ -97,6 +97,18 @@ export interface Settings {
   usageSession: boolean
   usageLimits: boolean
   usageToday: boolean
+  // Memory limit of each session and shell, in GB. 0 = none. Needs systemd.
+  memoryLimitGb: number
+}
+
+// A process of a session killed by the kernel for lack of memory. null: the kernel log could not be read.
+export interface MemoryKill {
+  name: string | null
+  bytes: number | null
+  // By the limit of the session (true) or because the whole computer ran out (false).
+  limit: boolean | null
+  // It was Claude (or the shell) itself, so the session ended.
+  self: boolean
 }
 
 export interface DiscoveredSession {
@@ -195,6 +207,8 @@ export interface ToolCall {
   edits?: { old: string; new: string }[]
   // Archivos y carpetas que toca (rutas absolutas): para mostrar en el panel Files qué está leyendo o cambiando.
   files?: ToolFile[]
+  // SendUserFile: the files Claude sent you (absolute paths) and its words about them.
+  sent?: { files: string[]; caption?: string }
 }
 
 // Comando o skill para el autocompletado de "/" en Rendered.

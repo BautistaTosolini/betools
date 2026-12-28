@@ -72,6 +72,26 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <section>
           <h3>General</h3>
           {toggles(GENERAL)}
+          <label className="setting-number">
+            <span>
+              Memory limit per session (GB)
+              <small>Over it, only the process that uses the most is stopped, not betools. 0 = no limit. Needs systemd. Applies on (re)start</small>
+            </span>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              data-testid="setting-memoryLimitGb"
+              defaultValue={s.memoryLimitGb}
+              onBlur={(e) => {
+                const n = Number(e.target.value)
+                // Claude alone needs more than half a GB.
+                if (e.target.value === '' || !(n === 0 || n >= 1)) e.target.value = String(s.memoryLimitGb)
+                else void updateSettings({ memoryLimitGb: n })
+              }}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
+          </label>
         </section>
         <p className="muted small">
           Shortcuts: Ctrl+1..9 go to session · Ctrl+Tab next · Ctrl+Shift+N new · Alt+Shift+↑/↓ move the session · Ctrl+Shift+C/V copy/paste · Shift+Enter newline · Ctrl+Enter send now (skip the queue)

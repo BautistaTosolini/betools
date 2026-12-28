@@ -1,11 +1,11 @@
 import { app } from 'electron'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import type { Settings } from '../shared/types'
 
 const DEFAULTS: Settings = { closeToTray: true, autostart: false, notifications: true, eagerStart: false, remoteControl: true, theme: 'industrial',
-  usageSession: true, usageLimits: true, usageToday: true }
+  usageSession: true, usageLimits: true, usageToday: true, memoryLimitGb: Math.max(2, Math.round(totalmem() / 1024 ** 3 / 2)) }
 const AUTOSTART_FILE = join(homedir(), '.config', 'autostart', 'betools.desktop')
 // Entrada de autoarranque del nombre anterior de la app.
 const LEGACY_AUTOSTART = join(homedir(), '.config', 'autostart', 'clawhip.desktop')
@@ -38,6 +38,7 @@ export class SettingsStore {
   }
 
   update(patch: Partial<Settings>): Settings {
+    if (patch.memoryLimitGb !== undefined && !(patch.memoryLimitGb >= 0)) delete patch.memoryLimitGb
     this.state = { ...this.state, ...patch }
     if (patch.autostart !== undefined) setAutostart(patch.autostart)
     writeFileSync(this.file, JSON.stringify(this.state, null, 2))

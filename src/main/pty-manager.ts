@@ -4,6 +4,7 @@ import { claudeBin, transcriptExists } from './claude-paths'
 import { buildSettings, userStatusLine } from './status-tracker'
 import { MONITORS_PROMPT } from './monitors'
 import type { ResolvedEnv } from './env-core'
+import { isolate, type Isolated, type Isolation } from './memory-scope'
 import { claudeIdOf, type Session } from '../shared/types'
 
 // Máximo de salida guardada por sesión para poder redibujar la terminal si el renderer se recarga.
@@ -74,7 +75,10 @@ export class PtyManager {
   // Primer mensaje de una sesión nueva (p. ej. el traspaso de otra sesión): va como prompt inicial de claude.
   private readonly firstPrompt = new Map<string, string>()
 
-  constructor(private readonly events: PtyEvents) {}
+  constructor(
+    private readonly events: PtyEvents,
+    private readonly isolation?: Isolation
+  ) {}
 
   setFirstPrompt(id: string, text: string): void {
     this.firstPrompt.set(id, text)
@@ -120,6 +124,7 @@ export class PtyManager {
     } catch (e) {
       resolved.errors.push(e instanceof Error ? e.message : String(e))
     }
+    const wrap = await isolate(this.isolation)
     const size = this.starting.get(session.id)
     this.starting.delete(session.id)
     // Se cerró la sesión mientras se resolvían las variables.
@@ -131,10 +136,10 @@ export class PtyManager {
         `\x1b[33mSome environment variables could not be loaded (the session starts without them):\r\n${lines}\x1b[0m\r\n\r\n`
       )
     }
-    this.spawn(session, size.cols, size.rows, resolved)
+    this.spawn(session, size.cols, size.rows, resolved, wrap)
   }
 
-  private spawn(session: Session, cols: number, rows: number, resolved: ResolvedEnv): void {
+  private spawn(session: Session, cols: number, rows: number, resolved: ResolvedEnv, wrap: (file: string, args: string[]) => Isolated): void {
     // Sesión con historial → --resume. Sesión nueva (o sin mensajes todavía) → --session-id.
     const cid = claudeIdOf(session)
     const resume = transcriptExists(session.cwd, cid)
@@ -155,7 +160,8 @@ export class PtyManager {
     if (rc !== null) args.push('--remote-control', ...(rc ? [rc] : []))
     const statusFile = this.events.onSpawn(session.id)
 
-    const proc = pty.spawn(claudeBin(), args, {
+    const cmd = wrap(claudeBin(), args)
+    const proc = pty.spawn(cmd.file, cmd.args, {
       name: 'xterm-256color',
       cols,
       rows,
@@ -179,13 +185,15 @@ export class PtyManager {
 
     const entry: Entry = { proc, buffer: '' }
     this.entries.set(session.id, entry)
+    cmd.started(session.id, proc.pid)
 
     proc.onData((data) => {
       entry.buffer += data
       if (entry.buffer.length > BUFFER_LIMIT) entry.buffer = entry.buffer.slice(-BUFFER_LIMIT)
       this.events.onData(session.id, data)
     })
-    proc.onExit(({ exitCode }) => {
+    proc.onExit(({ exitCode, signal }) => {
+      cmd.ended(session.id, this.entries.get(session.id) === entry ? signal : undefined)
       // Si se mató a propósito (cerrar/reiniciar), la entrada ya no es esta: no se avisa.
       if (this.entries.get(session.id) !== entry) return
       this.entries.delete(session.id)

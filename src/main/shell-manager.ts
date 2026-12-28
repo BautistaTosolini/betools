@@ -2,6 +2,7 @@ import * as pty from 'node-pty'
 import { existsSync } from 'node:fs'
 import { cleanEnv } from './pty-manager'
 import type { ResolvedEnv } from './env-core'
+import { isolate, type Isolation } from './memory-scope'
 import type { Session } from '../shared/types'
 
 const BUFFER_LIMIT = 1024 * 1024
@@ -24,7 +25,10 @@ export class ShellManager {
   private readonly entries = new Map<string, Entry>()
   private readonly starting = new Map<string, { cols: number; rows: number; queued: string[] }>()
 
-  constructor(private readonly events: ShellEvents) {}
+  constructor(
+    private readonly events: ShellEvents,
+    private readonly isolation?: Isolation
+  ) {}
 
   isRunning(key: string): boolean {
     return this.entries.has(key)
@@ -66,6 +70,7 @@ export class ShellManager {
     } catch (e) {
       resolved.errors.push(e instanceof Error ? e.message : String(e))
     }
+    const wrap = await isolate(this.isolation)
     const pending = this.starting.get(key)
     this.starting.delete(key)
     if (!pending) return
@@ -73,7 +78,8 @@ export class ShellManager {
       this.events.onData(key, `\x1b[33mSome variables could not be loaded:\r\n${resolved.errors.map((e) => `  · ${e}`).join('\r\n')}\x1b[0m\r\n`)
     }
     const shell = process.env.SHELL || '/bin/bash'
-    const proc = pty.spawn(shell, command ? ['-lc', command] : ['-l'], {
+    const cmd = wrap(shell, command ? ['-lc', command] : ['-l'])
+    const proc = pty.spawn(cmd.file, cmd.args, {
       name: 'xterm-256color',
       cols: pending.cols,
       rows: pending.rows,
@@ -82,12 +88,14 @@ export class ShellManager {
     })
     const entry: Entry = { proc, buffer: '' }
     this.entries.set(key, entry)
+    cmd.started(key, proc.pid)
     proc.onData((data) => {
       entry.buffer += data
       if (entry.buffer.length > BUFFER_LIMIT) entry.buffer = entry.buffer.slice(-BUFFER_LIMIT)
       this.events.onData(key, data)
     })
-    proc.onExit(({ exitCode }) => {
+    proc.onExit(({ exitCode, signal }) => {
+      cmd.ended(key, this.entries.get(key) === entry ? signal : undefined)
       if (this.entries.get(key) !== entry) return
       this.entries.delete(key)
       this.events.onExit(key, exitCode)

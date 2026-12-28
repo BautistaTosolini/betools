@@ -302,6 +302,25 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.33.0 — Files Claude sends, reading position, memory isolation
+
+- `SendUserFile` sets `tool.sent` (absolute paths and caption). Once it succeeds, `toBlocks` takes it out of the tool
+  group and `SentFiles` draws it. Images go through `image:read` (data URL, 10 MB limit); an `<img>` plays GIFs by itself.
+- Videos play in a `<video>` fed by the `betools-media:` protocol (`src/main/media.ts`): streamed by Range, so any size
+  works and seeking is immediate. It only serves video extensions, and the page policy only allows it as media. What
+  Chromium cannot decode (H.265, some .mov) shows a note and opens with the system player.
+
+- Reading position in Rendered: the block at the top (`data-k`) and how far into it, not pixels. The view is mounted again
+  on every return and its images have no height yet, so pixels got clamped and read as "at the end". It is held on that
+  block while things load, until you scroll. While you read above, new messages do not drop the first ones shown.
+- Memory (`src/main/memory-scope.ts`): desktops start an app in one systemd scope with `OOMPolicy=stop`, so one process
+  killed for memory stopped betools and all its sessions. Each session, shell and monitor is started with
+  `systemd-run --user --scope -p OOMPolicy=continue` (it becomes the command: same pid, terminal and environment), with
+  `MemoryMax` and little swap. It is probed once; where it fails, commands start as before. Kills are seen in the scope's
+  `memory.events`, every 2 s, and the kernel log gives the process and its size when the user can read it.
+- Not done: a scope per command (Claude Code starts them, not betools). The kernel picks the biggest process of the scope,
+  so it can be Claude itself; systemd-oomd, under pressure, can stop a whole session.
+
 ### v0.32.0 — Cancelled messages, screen sync, subagent chat, files from commands
 
 - Claude Code tells nobody when a message is cancelled before any reply: no hook, no transcript line; it only puts the
