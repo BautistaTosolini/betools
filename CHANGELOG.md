@@ -8,6 +8,13 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-28
+
+### Fixed
+
+- Git tab: when the system had no file watchers left (a limit shared by every program), commits, pushes and checkouts made
+  elsewhere did not show until Refresh or coming back to the window. betools now checks every 2 seconds in that case.
+
 ## [0.33.0] - 2026-12-28
 
 ### Added
@@ -798,7 +805,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.33.1...HEAD
+[0.33.1]: https://github.com/BautistaTosolini/betools/compare/v0.33.0...v0.33.1
 [0.33.0]: https://github.com/BautistaTosolini/betools/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/BautistaTosolini/betools/compare/v0.31.2...v0.32.0
 [0.31.2]: https://github.com/BautistaTosolini/betools/compare/v0.31.1...v0.31.2

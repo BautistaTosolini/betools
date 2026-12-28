@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process'
-import { watch, type FSWatcher } from 'node:fs'
+import { watch } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { GitRepo } from '../shared/types'
-import { git, gitInfo } from './files'
+import { git, gitInfo, watchFolder } from './files'
 import { askGh } from './pull-requests'
 
 // Git panel: what a session did in its repositories, only to look at it and open it in the browser. Everything is read
@@ -197,14 +197,17 @@ export const dirsOf = (cwd: string, cwds: string[], files: string[]): string[] =
 // Watches the git folders of some repositories (commits, pushes, fetches and checkouts made anywhere, such as the
 // Terminal tab). The files of the working tree are not watched.
 export class GitWatcher {
-  private readonly repos = new Map<string, FSWatcher[]>()
+  private readonly repos = new Map<string, { close(): void }[]>()
   private timer: NodeJS.Timeout | undefined
 
-  constructor(private readonly onChange: () => void) {}
+  constructor(
+    private readonly onChange: () => void,
+    private readonly start: typeof watch = watch
+  ) {}
 
-  private ping = (_ev: string, name: string | Buffer | null): void => {
+  private ping = (name: string | null): void => {
     // Locks come and go while git works: the final file counts.
-    if (name && String(name).endsWith('.lock')) return
+    if (name?.endsWith('.lock')) return
     clearTimeout(this.timer)
     this.timer = setTimeout(this.onChange, 500)
   }
@@ -217,18 +220,16 @@ export class GitWatcher {
       }
     for (const top of tops) {
       if (this.repos.has(top)) continue
-      const ws: FSWatcher[] = []
+      const ws: { close(): void }[] = []
       this.repos.set(top, ws)
       // In a worktree, HEAD and the index are its own and the branches belong to the main repository.
       const [own, common] = (await tryGit(top, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'])).split('\n')
       if (this.repos.get(top) !== ws || !own) continue
       for (const [dir, recursive] of [[own, false], ...(common !== own ? [[common, false] as const] : []), [join(common, 'refs'), true]] as const) {
         try {
-          const w = watch(dir, { recursive }, this.ping)
-          w.on('error', () => w.close())
-          ws.push(w)
+          ws.push(watchFolder(dir, this.ping, this.start, recursive))
         } catch {
-          // not there, or no more watches available: the panel still reads on focus and after Claude works
+          // not there: the panel still reads on focus and after Claude works
         }
       }
     }

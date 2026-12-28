@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { branchUrl, commitUrl, compareUrl, sessionRepos, webUrl } from '../../src/main/git-panel'
+import { branchUrl, commitUrl, compareUrl, GitWatcher, sessionRepos, webUrl } from '../../src/main/git-panel'
 
 it.each([
   ['git@github.com:acme/api.git', 'https://github.com/acme/api'],
@@ -114,4 +114,35 @@ describe('sessionRepos', () => {
   })
 
   it('a folder outside git gives nothing', async () => expect(await sessionRepos([tmpdir()], LONG_AGO)).toEqual([]))
+})
+
+describe('GitWatcher', () => {
+  // The inotify limits are per user and shared by every program, so any watch can be refused.
+  const denied = (() => {
+    throw Object.assign(new Error('EMFILE'), { code: 'EMFILE' })
+  }) as never
+
+  it('with no watchers left in the system, still notices commits, also on a nested branch, and stops when closed', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'betools-gitwatch-'))
+    const g = (...a: string[]) =>
+      execFileSync('git', ['-c', 'user.email=me@acme.example', '-c', 'user.name=Me', '-c', 'commit.gpgsign=false', ...a], { cwd: dir, stdio: 'pipe' }).toString().trim()
+    g('init', '-q', '-b', 'main')
+    g('commit', '-q', '--allow-empty', '-m', 'First')
+    let changes = 0
+    const w = new GitWatcher(() => changes++, denied)
+    await w.set([dir])
+    g('commit', '-q', '--allow-empty', '-m', 'Second')
+    await expect.poll(() => changes, { timeout: 5000 }).toBeGreaterThan(0)
+    // Only a file inside refs/ changes here, two folders down.
+    await new Promise((r) => setTimeout(r, 2600))
+    changes = 0
+    g('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    await expect.poll(() => changes, { timeout: 5000 }).toBeGreaterThan(0)
+    w.close()
+    changes = 0
+    g('commit', '-q', '--allow-empty', '-m', 'Third')
+    await new Promise((r) => setTimeout(r, 2700))
+    expect(changes).toBe(0)
+    rmSync(dir, { recursive: true, force: true })
+  }, 20_000)
 })

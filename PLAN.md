@@ -302,6 +302,12 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.33.1 — Git tab without file watchers
+
+- `GitWatcher` called `fs.watch` directly and dropped EMFILE/ENOSPC. It now goes through `watchFolder`, which gained a
+  `recursive` option for `refs/` and polls every 2 s when a watch is refused.
+- On Linux the usual limit is `fs.inotify.max_user_instances` (per user); raising it with sysctl avoids the fallback.
+
 ### v0.33.0 — Files Claude sends, reading position, memory isolation
 
 - `SendUserFile` sets `tool.sent` (absolute paths and caption). Once it succeeds, `toBlocks` takes it out of the tool

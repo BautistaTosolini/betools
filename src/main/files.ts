@@ -240,14 +240,14 @@ export async function findFiles(root: string, query: string): Promise<string[]> 
 // Watches a folder like fs.watch, and when the system has no watchers left (EMFILE / ENOSPC: the inotify limits are per
 // user and shared by every program) looks at it every few seconds instead of leaving the panel without updates.
 const POLL_MS = 2000
-export function watchFolder(path: string, onChange: (name: string | null) => void, start: typeof watch = watch): { close(): void } {
+export function watchFolder(path: string, onChange: (name: string | null) => void, start: typeof watch = watch, recursive = false): { close(): void } {
   let timer: ReturnType<typeof setInterval> | null = null
   let w: FSWatcher | null = null
   let closed = false
   const look = (): Map<string, string> => {
     const seen = new Map<string, string>()
     try {
-      for (const name of readdirSync(path)) {
+      for (const name of readdirSync(path, { recursive, encoding: 'utf8' })) {
         try {
           const st = lstatSync(join(path, name))
           seen.set(name, `${st.mtimeMs} ${st.size}`)
@@ -276,7 +276,7 @@ export function watchFolder(path: string, onChange: (name: string | null) => voi
     if (noneLeft(e)) poll()
   }
   try {
-    w = start(path, (_ev, name) => onChange(name === null ? null : String(name)))
+    w = start(path, { recursive }, (_ev, name) => onChange(name === null ? null : String(name)))
     w.on('error', failed)
   } catch (e) {
     if (!noneLeft(e)) throw e
