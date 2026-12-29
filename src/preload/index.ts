@@ -13,8 +13,8 @@ const api = {
   listSessions: (): Promise<
     StoreState & { status: Record<string, SessionStatus>; agents?: Record<string, number>; titles: Record<string, string | null> }
   > => ipcRenderer.invoke('sessions:list'),
-  createSession: (cwd: string, name: string, title?: string): Promise<Session> =>
-    ipcRenderer.invoke('sessions:create', cwd, name, title),
+  createSession: (cwd: string, name: string, title?: string, folderId?: string): Promise<Session> =>
+    ipcRenderer.invoke('sessions:create', cwd, name, title, folderId),
   setTitle: (id: string, title: string): Promise<void> => ipcRenderer.invoke('sessions:setTitle', id, title),
   handoff: (fromId: string, focus: string, title: string): Promise<void> => ipcRenderer.invoke('sessions:handoff', fromId, focus, title),
   cancelHandoff: (fromId: string): Promise<void> => ipcRenderer.invoke('sessions:handoffCancel', fromId),
@@ -40,6 +40,7 @@ const api = {
   moveFolder: (id: string, delta: -1 | 1): Promise<void> => ipcRenderer.invoke('folders:move', id, delta),
   closeSession: (id: string): Promise<void> => ipcRenderer.invoke('sessions:close', id),
   renameSession: (id: string, name: string): Promise<void> => ipcRenderer.invoke('sessions:rename', id, name),
+  setSessionFolder: (id: string, folderId: string): Promise<void> => ipcRenderer.invoke('sessions:setFolder', id, folderId),
   selectSession: (id: string): Promise<void> => ipcRenderer.invoke('sessions:select', id),
   discoverSessions: (): Promise<DiscoveredSession[]> => ipcRenderer.invoke('sessions:discover'),
   importSession: (id: string, cwd: string, name: string): Promise<Session> =>

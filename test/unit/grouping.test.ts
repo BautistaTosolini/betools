@@ -18,6 +18,14 @@ describe('folders', () => {
     expect(folderFor(session('e', '/w/clients'), folders)?.id).toBe('clients')
   })
 
+  it('a session stays in the folder it was created in or moved to, whatever its path; without that folder, the path decides', () => {
+    const nested = { ...session('a', '/w/clients/acme/api'), folderId: 'clients' }
+    expect(folderFor(nested, folders)?.id).toBe('clients')
+    expect(folderFor({ ...session('b', '/tmp'), folderId: 'acme' }, folders)?.id).toBe('acme')
+    expect(folderFor({ ...nested, folderId: 'deleted' }, folders)?.id).toBe('acme')
+    expect(groupSessions([nested], folders).find((g) => g.sessions.length)?.folder?.id).toBe('clients')
+  })
+
   it('returns the base path used for the relative display', () => {
     expect(basePathFor('/w/infra/acme/tf', acme)).toBe('/w/infra/acme')
     expect(basePathFor('/w/clients/acme', acme)).toBe('/w/clients/acme')

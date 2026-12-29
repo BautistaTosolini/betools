@@ -66,6 +66,16 @@ describe('backgroundTasks (automatic monitors)', () => {
       expect(backgroundTasks([...items, end('b9xtvz120', s)], NOW, files())[0].auto?.state).toBe('failed')
   })
 
+  it('a task also ends when only the queue says it, and news without a status is not an end', () => {
+    const items = [bash('Run the full suite', 'npm test', 'b9xtvz120', '/tmp/tasks/b9xtvz120.output')]
+    const state = (its: ConversationItem[], ended?: Map<string, { status: string; at: string }>) => backgroundTasks(its, NOW, files(), ended)[0]?.auto?.state
+    expect(state(items, new Map([['b9xtvz120', { status: 'failed', at: at(1) }]]))).toBe('failed')
+    expect(state(items, new Map([['another', { status: 'failed', at: at(1) }]]))).toBe('running')
+    expect(state([...items, end('b9xtvz120', '')])).toBe('running')
+    // Like the others, it leaves the list 30 minutes after its end.
+    expect(backgroundTasks(items, NOW, files(), new Map([['b9xtvz120', { status: 'completed', at: at(45) }]]))).toEqual([])
+  })
+
   it('finds background subagents and other tools by their output file and id, in text or JSON', () => {
     // As Claude Code writes it: "agentId" shows up in a sentence before the real one.
     const agent = tool('Agent', '{\n  "description": "Review the module",\n  "prompt": "…"\n}', 'Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: a1b2c3d4 (internal ID - do not mention to user.)\nThe agent is working in the background.\noutput_file: /tmp/tasks/a1b2c3d4.output\nDo NOT Read or tail this file via the shell tool.')

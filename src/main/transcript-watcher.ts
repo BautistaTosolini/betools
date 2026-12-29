@@ -57,11 +57,17 @@ export class TranscriptWatcher {
     private readonly onModel: (id: string, model: string | null) => void = () => {},
     // start: desde qué índice reemplazar (0 si se releyó el archivo desde cero).
     private readonly onConversation: (id: string, start: number, items: ConversationItem[]) => void = () => {},
-    private readonly cancelled?: CancelledStore
+    private readonly cancelled?: CancelledStore,
+    // A background task ended.
+    private readonly onTaskEnd: (id: string) => void = () => {}
   ) {}
 
   conversation(id: string): ConversationItem[] {
     return this.watched.get(id)?.parser.items ?? []
+  }
+
+  taskEnds(id: string): ReadonlyMap<string, { status: string; at: string }> {
+    return this.watched.get(id)?.parser.taskEnds ?? new Map()
   }
 
   model(id: string): string | null {
@@ -188,6 +194,7 @@ export class TranscriptWatcher {
     let changed = false
     const items = w.parser.items
     const countBefore = items.length
+    const endsBefore = w.parser.taskEnds.size
     const titleBefore = w.parser.title()
     const modelBefore = w.parser.model()
     const fd = openSync(w.file, 'r')
@@ -212,6 +219,7 @@ export class TranscriptWatcher {
       const start = Math.min(w.parser.takeChangedFrom(), countBefore)
       if (now.length > start) this.onConversation(id, start, now.slice(start))
     }
+    if (w.parser.taskEnds.size !== endsBefore) this.onTaskEnd(id)
     if (w.parser.title() !== titleBefore) this.onTitle(id, w.parser.title())
     if (w.parser.model() !== modelBefore) this.onModel(id, w.parser.model())
   }

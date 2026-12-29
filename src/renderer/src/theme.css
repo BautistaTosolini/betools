@@ -1096,9 +1096,24 @@ li:has(> .md-check), li:has(> p > .md-check) { list-style: none; margin-left: -1
 .line-tabs button.on { color: var(--text); border-bottom-color: var(--link); }
 .line-tabs .n { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
 
-/* Monitors tab: a bar with each monitor, then its terminal below. */
-.monitors { position: absolute; inset: 0; display: flex; flex-direction: column; }
-.monitors-bar { flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px 0 8px; border-bottom: 1px solid var(--divider); }
+/* Monitors tab: the list on the left when there are several, and the chosen one with its bar. */
+.monitors { position: absolute; inset: 0; display: flex; flex-wrap: wrap; container: monitors / inline-size; }
+.mon-main { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; }
+.mon-list { flex: none; width: 240px; height: 100%; overflow-y: auto; padding: 6px; border-right: 1px solid var(--divider); scrollbar-gutter: stable; }
+.mon-list button { display: flex; align-items: flex-start; gap: 9px; width: 100%; height: auto; padding: 7px 8px; border: none; border-radius: 3px; background: transparent; color: var(--muted); font-size: 12.5px; font-weight: 500; line-height: 1.35; text-align: left; cursor: pointer; }
+.mon-list button:hover { background: var(--hover); color: var(--text); }
+.mon-list button.on { background: var(--card-2); box-shadow: inset 0 0 0 1px var(--border); color: var(--text); }
+.mon-list .mon-dot { margin-top: 5px; }
+.mon-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.mon-list .mon-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.monitors-bar .mon-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+@container monitors (max-width: 620px) { .mon-list { width: 170px; } }
+/* No room for both side by side: the list goes on top. */
+@container monitors (max-width: 420px) {
+  .mon-list { width: 100%; height: 38%; border-right: none; border-bottom: 1px solid var(--divider); }
+  .mon-list + .mon-main { flex: 1 0 100%; height: 62%; }
+}
+.monitors-bar { flex: none; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px 0 16px; border-bottom: 1px solid var(--divider); }
 .mon-state { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 .mon-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--ok); }
 .mon-dot.running { background: var(--working); animation: pulse 1.1s ease-in-out infinite; }
@@ -1146,3 +1161,15 @@ li:has(> .md-check), li:has(> p > .md-check) { list-style: none; margin-left: -1
 .artifact-search { flex: none; padding: 8px 12px 2px; }
 .menu-command-cut { margin: 0; padding: 6px 14px 0; font-size: 11.5px; color: var(--muted); }
 @media (max-width: 760px) { .doc-body.with-comments .doc-scroll { margin-right: 0; } .doc-body.with-comments .doc-toc { display: none; } }
+
+/* Session menu (move to another folder): like the close button, it shows on hover, focus or while open. */
+.session-menu { margin: -3px 0; visibility: hidden; }
+.session:hover .session-menu, .session:focus .session-menu, .session:focus-within .session-menu { visibility: visible; }
+
+/* Long names are cut, never pushed out of their panel; the whole text is in the tooltip. */
+.group-name, .folder-tag, .center-meta .center-cwd { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-header .caret, .group-header .folder-dot, .group-count, .folder-actions { flex: none; }
+.folder-tag { max-width: 220px; }
+.center-meta .folder-tag { flex: 0 1 auto; }
+.center-meta .center-cwd { flex: 0 1 auto; }
+.session .summary, .center-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

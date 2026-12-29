@@ -462,7 +462,7 @@ export function App() {
   }, [])
 
   const create = async (cwd: string, name: string, title: string) => {
-    const s = await api.createSession(cwd, name, title)
+    const s = await api.createSession(cwd, name, title, newIn?.id)
     setNewIn(undefined)
     setSessions((prev) => [...prev, s])
     setSelectedId(s.id)
@@ -559,6 +559,7 @@ export function App() {
         {leftOpen ? (
           <Sidebar
             groups={groups}
+            folders={folders}
             selectedId={selectedId}
             status={status}
             agents={agents}
@@ -578,6 +579,10 @@ export function App() {
             onCollapse={() => setLeftOpen(false)}
             onSettings={() => setShowSettings(true)}
             onReorder={reorder}
+            onMoveSession={async (id, f) => {
+              await api.setSessionFolder(id, f.id)
+              await refresh()
+            }}
             onMoveFolder={async (f, d) => {
               await api.moveFolder(f.id, d)
               await refresh()
@@ -640,11 +645,11 @@ export function App() {
                       {k}
                     </span>
                   ))}
-                  <h2 className="center-summary">{selTitle.summary ?? selected.name}</h2>
+                  <h2 className="center-summary" title={selTitle.summary ?? selected.name}>{selTitle.summary ?? selected.name}</h2>
                 </div>
                 <div className="center-meta">
-                  {selFolder && <span className="folder-tag">{selFolder.name}</span>}
-                  <span>{selected.cwd.replace(/^\/home\/[^/]+/, '~')}</span>
+                  {selFolder && <span className="folder-tag" title={selFolder.name}>{selFolder.name}</span>}
+                  <span className="center-cwd" title={selected.cwd}>{selected.cwd.replace(/^\/home\/[^/]+/, '~')}</span>
                   {handoffs[selected.id] && <HandoffChip id={selected.id} h={handoffs[selected.id]} />}
                   {pending.has(selected.id) && (
                     <span className="txt-waiting" title="Environment variables changed while Claude was busy">

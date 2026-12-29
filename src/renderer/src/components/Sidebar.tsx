@@ -8,6 +8,8 @@ import { Kebab } from './Kebab'
 
 interface Props {
   groups: Group[]
+  // Every folder, also the ones not shown when one is expanded.
+  folders: Folder[]
   selectedId: string | null
   status: Record<string, SessionStatus>
   // Subagents running, per session.
@@ -31,6 +33,7 @@ interface Props {
   onSettings(): void
   // Nuevo orden de las sesiones de una carpeta, o de las carpetas.
   onReorder?(kind: 'sessions' | 'folders', ids: string[]): void
+  onMoveSession(id: string, folder: Folder): void
   onMoveFolder(folder: Folder, delta: -1 | 1): void
   onDeleteFolder(folder: Folder): void
   onFolderEnv(folder: Folder): void
@@ -62,7 +65,7 @@ export function Sidebar(props: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
 
-  // Arrastrar para ordenar: una sesión dentro de su carpeta (la carpeta sale de su ruta, no se elige) o una carpeta
+  // Arrastrar para ordenar: una sesión dentro de su carpeta (a otra se pasa con su menú) o una carpeta
   // entre las demás. `list` es la lista en la que se puede soltar.
   type Kind = 'sessions' | 'folders'
   const [drag, setDrag] = useState<{ kind: Kind; id: string; list: string } | null>(null)
@@ -184,7 +187,7 @@ export function Sidebar(props: Props) {
                 aria-label={`${folder?.name ?? 'No folder'}, ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}`}
                 aria-expanded={folder ? !collapsed : undefined}
                 tabIndex={!hasSelected && gi === 0 ? 0 : -1}
-                {...(folder ? source('folders', folder.id, 'folders') : {})} onClick={() => folder && props.onToggleFolder(folder)} title={folder ? folder.path : undefined}>
+                {...(folder ? source('folders', folder.id, 'folders') : {})} onClick={() => folder && props.onToggleFolder(folder)} title={folder ? `${folder.name}\n${folder.path}` : undefined}>
                 <span className="caret">{folder && <Icon name="chevron" className={collapsed ? '' : 'open'} />}</span>
                 <span className="folder-dot" />
                 <span className="group-name">{folder?.name ?? 'No folder'}</span>
@@ -246,7 +249,7 @@ export function Sidebar(props: Props) {
                           setEditing(s.id)
                           setDraft(titles[s.id] ?? '')
                         }}
-                        title={`${s.cwd}\n${STATUS_LABEL[st]}${ag > 0 ? `\n${agLabel}` : ''}${n !== null ? `\nCtrl+${n} to open` : ''}\nDouble-click (or F2) to edit ticket and summary`}
+                        title={`${[...tickets, summary ?? s.name].join(' ')}\n${s.cwd}\n${STATUS_LABEL[st]}${ag > 0 ? `\n${agLabel}` : ''}${n !== null ? `\nCtrl+${n} to open` : ''}\nDouble-click (or F2) to edit ticket and summary`}
                       >
                         <span className={`dot ${shown}`}>{st === 'waiting' ? '!' : ''}</span>
                         <div className="session-body">
@@ -289,6 +292,19 @@ export function Sidebar(props: Props) {
                           {sub && <span className="session-cwd">{sub}</span>}
                         </div>
                         <div className="session-side">
+                          {props.folders.some((f) => f.id !== folder?.id) && (
+                            <div className="session-menu" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                              <Kebab
+                                title="Session actions"
+                                items={[
+                                  { label: 'Move to folder', heading: true, onClick: () => {} },
+                                  ...props.folders
+                                    .filter((f) => f.id !== folder?.id)
+                                    .map((f) => ({ label: f.name, onClick: () => props.onMoveSession(s.id, f) }))
+                                ]}
+                              />
+                            </div>
+                          )}
                           <button
                             className="icon-btn close"
                             title="Close session"

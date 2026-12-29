@@ -8,6 +8,8 @@ export interface Session {
   // Claude session the process is on when it is not `id` (after /clear, Claude Code moves to a new one, with its own
   // transcript). Used for the transcript and --resume.
   claudeId?: string
+  // Folder it was created in or moved to. Without one, the folder comes from the cwd (see folderFor).
+  folderId?: string
 }
 
 export const claudeIdOf = (s: Pick<Session, 'id' | 'claudeId'>): string => s.claudeId ?? s.id

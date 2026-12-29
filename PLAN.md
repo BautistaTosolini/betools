@@ -302,6 +302,16 @@ User-facing changes are in [CHANGELOG.md](CHANGELOG.md); these are the technical
   it only goes up; readings from an expired window are ignored; a new window replaces it.
 - Today's tokens: scan every 10 s (before 30 s).
 
+### v0.34.0 — Folder of a session, monitors in a list, copied files
+
+- A session stores its folder (`Session.folderId`). `folderFor` (`src/shared/folders.ts`) uses it in the sidebar and for the
+  variables; without it, or if that folder was deleted, the longest path that contains the cwd decides, as before.
+  `sessions:setFolder` restarts the process only when one of the two folders has variables.
+- The end of a background task is read from the `queue-operation` / `enqueue` rows of the transcript
+  (`TranscriptParser.taskEnds`): when Claude is working, it never becomes a user message.
+- `written()` writes out the variables a command sets itself and works out the destination of `cp`, `mv` and `install`. Only
+  for those exact files the ctime counts too, since `cp -p` and `mv` keep the old mtime. `$(…)` stays unresolved.
+
 ### v0.33.1 — Git tab without file watchers
 
 - `GitWatcher` called `fs.watch` directly and dropped EMFILE/ENOSPC. It now goes through `watchFolder`, which gained a

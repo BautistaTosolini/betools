@@ -296,14 +296,14 @@ test.describe('Rendered: live work', () => {
     const tab = p.locator('.tabbar .tab', { hasText: 'Monitors' })
     await expect(tab).toContainText('1', { timeout: 5000 })
     await tab.click()
-    const on = p.locator('.monitors-bar .line-tabs button.on')
+    const on = p.locator('.monitors-bar .mon-name')
     await expect(on).toHaveText('progress')
     await expect(on).toHaveAttribute('title', /echo tick-\$i/)
     await expect(p.locator('.monitors .terminal-wrap:visible .xterm-rows')).toContainText('monitor-finished', { timeout: 15_000 })
     await expect(p.locator('.monitors .exit-banner')).toContainText('The monitor ended (code 0)')
     // Its tab says it finished.
-    await expect(on.locator('.mon-dot')).toHaveClass(/done/)
-    await expect(p.locator('.mon-state')).toHaveText('Finished')
+    await expect(p.locator('.monitors-bar .mon-dot')).toHaveClass(/done/)
+    await expect(p.locator('.monitors-bar .mon-state')).toHaveText('Finished')
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'monitors.png') })
     await p.locator('.monitors-bar button', { hasText: 'Remove' }).click()
     await expect(tab).toHaveCount(0)
@@ -318,11 +318,11 @@ test.describe('Rendered: live work', () => {
     await prompt(ctx, 'bg build01 Build the app')
     await expect(tab).toContainText('1', { timeout: 8000 })
     await tab.click()
-    const on = p.locator('.monitors-bar .line-tabs button.on')
+    const on = p.locator('.monitors-bar .mon-name')
     await expect(on).toHaveText('Build the app')
     await expect(on).toHaveAttribute('title', /Background task of Claude Code/)
-    await expect(on.locator('.mon-dot')).toHaveClass(/running/)
-    await expect(p.locator('.mon-state')).toHaveText('Running')
+    await expect(p.locator('.monitors-bar .mon-dot')).toHaveClass(/running/)
+    await expect(p.locator('.monitors-bar .mon-state')).toHaveText('Running')
     // The output grows while it runs, and the terminal follows it.
     const term = p.locator('.monitors .terminal-wrap:visible .xterm-rows')
     await expect(term).toContainText('build01 started', { timeout: 10_000 })
@@ -331,8 +331,8 @@ test.describe('Rendered: live work', () => {
     await p.locator('.tabbar .tab', { hasText: /^Rendered$/ }).click()
     await prompt(ctx, 'bgend build01 completed')
     await tab.click()
-    await expect(p.locator('.mon-state')).toHaveText('Finished', { timeout: 8000 })
-    await expect(on.locator('.mon-dot')).toHaveClass(/done/)
+    await expect(p.locator('.monitors-bar .mon-state')).toHaveText('Finished', { timeout: 8000 })
+    await expect(p.locator('.monitors-bar .mon-dot')).toHaveClass(/done/)
     await expect(term).toContainText('build01 completed', { timeout: 10_000 })
   })
 
@@ -340,7 +340,8 @@ test.describe('Rendered: live work', () => {
     ctx = await launch()
     let p = ctx.page
     const tab = () => p.locator('.tabbar .tab', { hasText: 'Monitors' })
-    const names = () => p.locator('.monitors-bar .line-tabs button')
+    const rows = () => p.locator('.mon-list [role="tab"]')
+    const names = () => p.locator('.mon-list .mon-name')
     await prompt(ctx, 'bg task0001 Run the tests')
     await prompt(ctx, 'bgagent ag01 Review the module')
     await prompt(ctx, 'bg task0002 Deploy to staging')
@@ -350,8 +351,8 @@ test.describe('Rendered: live work', () => {
     await p.locator('.tabbar .tab', { hasText: /^Rendered$/ }).click()
     await prompt(ctx, 'bgend task0001 failed')
     await tab().click()
-    await expect(names().filter({ hasText: 'Run the tests' }).locator('.mon-dot')).toHaveClass(/failed/, { timeout: 8000 })
-    await names().filter({ hasText: 'Review the module' }).click()
+    await expect(rows().filter({ hasText: 'Run the tests' }).locator('.mon-dot')).toHaveClass(/failed/, { timeout: 8000 })
+    await rows().filter({ hasText: 'Review the module' }).click()
     // A subagent reads as its chat, growing, not as the raw JSON of its transcript.
     const chat = p.locator('.monitors .agent-chat:visible')
     await expect(chat.locator('.msg.user')).toContainText('Task from Claude')
@@ -370,7 +371,7 @@ test.describe('Rendered: live work', () => {
     await expect(tab()).toContainText('2', { timeout: 10_000 })
     await tab().click()
     await expect(names()).toHaveText(['Run the tests', 'Deploy to staging'])
-    await expect(names().filter({ hasText: 'Run the tests' }).locator('.mon-dot')).toHaveClass(/failed/)
+    await expect(rows().filter({ hasText: 'Run the tests' }).locator('.mon-dot')).toHaveClass(/failed/)
   })
 
   test('a task that ended more than 30 minutes ago leaves; Claude\'s own monitors stay first', async () => {
@@ -381,12 +382,42 @@ test.describe('Rendered: live work', () => {
     await prompt(ctx, 'bg oldjob01 Old job')
     await expect(tab).toContainText('2', { timeout: 8000 })
     await tab.click()
-    await expect(p.locator('.monitors-bar .line-tabs button')).toHaveText(['progress', 'Old job'])
+    await expect(p.locator('.mon-list .mon-name')).toHaveText(['progress', 'Old job'])
     await p.locator('.tabbar .tab', { hasText: /^Rendered$/ }).click()
     await prompt(ctx, 'bgend oldjob01 completed 45')
     await tab.click()
-    await expect(p.locator('.monitors-bar .line-tabs button')).toHaveText(['progress'], { timeout: 8000 })
+    await expect(p.locator('.monitors-bar .mon-name')).toHaveText('progress', { timeout: 8000 })
+    await expect(p.locator('.mon-list')).toHaveCount(0)
     await expect(tab).toContainText('1')
+  })
+
+  test('many monitors show in a list that scrolls and follows the arrows; an end that only the queue has shows too', async () => {
+    ctx = await launch()
+    const p = ctx.page
+    const count = 14
+    for (let i = 1; i <= count; i++) await prompt(ctx, `bg many${String(i).padStart(2, '0')} Job ${i} with a name long enough to need more than one line in the list`)
+    const tab = p.locator('.tabbar .tab', { hasText: 'Monitors' })
+    await expect(tab).toContainText(String(count), { timeout: 10_000 })
+    await prompt(ctx, 'bgqueue many02 failed')
+    await tab.click()
+    const list = p.locator('.mon-list')
+    const rows = list.locator('[role="tab"]')
+    await expect(rows).toHaveCount(count)
+    await expect(rows.nth(1).locator('.mon-state')).toHaveText('Failed', { timeout: 8000 })
+    await expect(rows.nth(0).locator('.mon-state')).toHaveText('Running')
+    expect(await list.evaluate((el) => [el.scrollHeight > el.clientHeight, el.scrollWidth <= el.clientWidth])).toEqual([true, true])
+    await expect(rows.nth(count - 1)).not.toBeInViewport()
+    await rows.nth(0).click()
+    await p.keyboard.press('ArrowDown')
+    await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true')
+    // The terminal of the chosen one does not take the focus from the list.
+    await expect(rows.nth(1)).toBeFocused()
+    await p.keyboard.press('End')
+    await expect(rows.nth(count - 1)).toBeFocused()
+    await expect(rows.nth(count - 1)).toBeInViewport()
+    await expect(p.locator('.monitors-bar .mon-name')).toContainText(`Job ${count} `)
+    await p.keyboard.press('Home')
+    await expect(rows.nth(0)).toBeFocused()
   })
 
   test('a permission whose long command does not fit shows the end of it as a block, with the question and options in view', async () => {
@@ -1345,7 +1376,8 @@ test.describe('Memory', () => {
     await prompt(ctx, 'hog')
     await expect(p.locator('.memory-bar')).toContainText('was stopped for using too much memory (', { timeout: 20000 })
     await expect(p.locator('.memory-bar')).toContainText('It reached the memory limit per session')
-    expect(events(ctx).find((e) => e.ev === 'hog').signal).toBe('SIGKILL')
+    // The notice can come before the fake Claude logs how its command ended.
+    await expect.poll(() => events(ctx).find((e) => e.ev === 'hog')?.signal).toBe('SIGKILL')
     await expect(p.locator('.msg.assistant').last()).toContainText('The command was killed')
     await prompt(ctx, 'hello')
     if (process.env.E2E_SHOTS) await p.screenshot({ path: join(process.env.E2E_SHOTS, 'memory.png') })
@@ -1878,7 +1910,7 @@ test('sessions and folders are reordered by dragging, and the order is kept', as
   expect(await names()).toEqual(['one', 'two', 'three', 'other'])
   await p.locator('.session').nth(2).dragTo(p.locator('.session').nth(0), { targetPosition: { x: 60, y: 4 } })
   expect(await names()).toEqual(['three', 'one', 'two', 'other'])
-  // A otra carpeta no: la carpeta sale de la ruta de la sesión.
+  // Not to another folder: that is done from the menu of the session.
   await p.locator('.session').nth(0).dragTo(p.locator('.session').nth(3))
   expect(await names()).toEqual(['three', 'one', 'two', 'other'])
   await p.locator('.group-header').nth(1).dragTo(p.locator('.group-header').nth(0), { targetPosition: { x: 60, y: 2 } })
@@ -1890,6 +1922,64 @@ test('sessions and folders are reordered by dragging, and the order is kept', as
   p = ctx.page
   expect(await folders()).toEqual(['Initech', 'Acme'])
   expect(await names()).toEqual(['other', 'one', 'three', 'two'])
+})
+
+test('a new session stays in the folder it was created from, and the session menu moves it to another, also after a restart', async () => {
+  ctx = await launch({ sidebar: true })
+  let p = ctx.page
+  const inFolder = (name: string) => p.locator('.group', { has: p.locator('.group-name', { hasText: new RegExp(`^${name}$`) }) }).locator('.session .summary')
+  await expect(inFolder('Initech')).toHaveText(['other'])
+  // Created from Initech, with a directory that is inside Acme's path.
+  await p.locator('.group-header', { hasText: 'Initech' }).hover()
+  await p.locator('button[title="New session in Initech"]').click()
+  await p.locator('.modal input').nth(0).fill('nested one')
+  await p.locator('.modal input').nth(1).fill(ctx.cwd)
+  await p.locator('.modal button', { hasText: 'Create' }).click()
+  await expect(inFolder('Initech')).toHaveText(['other', 'nested one'])
+  const row = p.locator('.session', { hasText: 'nested one' })
+  await row.hover()
+  await row.locator('.session-menu .kebab > button').click()
+  // Its own folder is not offered.
+  await expect(p.locator('.menu .menu-item')).toHaveText(['Acme'])
+  await p.locator('.menu .menu-item', { hasText: 'Acme' }).click()
+  await expect(inFolder('Initech')).toHaveText(['other'])
+  await expect(inFolder('Acme')).toContainText(['nested one'])
+  // And one that goes by its path.
+  const two = p.locator('.session', { hasText: 'two' })
+  await two.hover()
+  await two.locator('.session-menu .kebab > button').click()
+  await p.locator('.menu .menu-item', { hasText: 'Initech' }).click()
+  await expect(inFolder('Initech')).toContainText(['two'])
+  ctx = await restartApp(ctx)
+  p = ctx.page
+  await expect(inFolder('Initech')).toContainText(['two'])
+  await expect(inFolder('Acme')).toContainText(['nested one'])
+})
+
+test('very long names are cut and stay inside the sidebar and the header', async () => {
+  const long = 'averyveryverylongnamewithoutspaces'.repeat(8)
+  ctx = await launch({ sidebar: true, sessionName: long })
+  await ctx.app.close()
+  const store = join(ctx.home, '..', 'userdata', 'sessions.json')
+  const st = JSON.parse(readFileSync(store, 'utf8'))
+  st.folders[0].name = long
+  st.sessions.find((s: { id: string }) => s.id === ctx.id).name = `${long} ${long}`
+  writeFileSync(store, JSON.stringify(st))
+  ctx = await start({ ...ctx, ud: join(ctx.home, '..', 'userdata') })
+  const p = ctx.page
+  await expect(p.locator('.session .summary').first()).toContainText('averyvery')
+  await p.locator('.group-header').first().hover()
+  const out = await p.evaluate(() => {
+    const bar = document.querySelector('.sidebar')!.getBoundingClientRect()
+    return [...document.querySelectorAll('.sidebar .group-header, .sidebar .folder-actions button, .sidebar .session, .sidebar .session button, .sidebar .summary')]
+      .filter((el) => el.getBoundingClientRect().right > bar.right + 1)
+      .map((el) => el.className)
+  })
+  expect(out).toEqual([])
+  expect(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  // The title in two lines at most, not a dozen.
+  expect((await p.locator('.session').first().boundingBox())!.height).toBeLessThan(110)
+  await expect(p.locator('.group-header').first()).toHaveAttribute('title', new RegExp(long))
 })
 
 test.describe('Saved commands', () => {

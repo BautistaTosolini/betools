@@ -65,10 +65,14 @@ export function backgroundTasks(
     } catch {
       return null
     }
-  }
+  },
+  // The ends the transcript records apart from the conversation (see TranscriptParser.taskEnds).
+  ended: ReadonlyMap<string, { status: string; at: string }> = new Map()
 ): Monitor[] {
   const ends = new Map<string, { status: string; at: number }>()
-  for (const it of items) if (it.kind === 'notice' && it.task) ends.set(it.task.id, { status: it.task.status, at: Date.parse(it.at) || now })
+  for (const [id, e] of ended) ends.set(id, { status: e.status, at: Date.parse(e.at) || now })
+  // One with no status is news from a task that goes on, not its end.
+  for (const it of items) if (it.kind === 'notice' && it.task?.status) ends.set(it.task.id, { status: it.task.status, at: Date.parse(it.at) || now })
   const out: Monitor[] = []
   const names = new Set<string>()
   for (const it of items) {

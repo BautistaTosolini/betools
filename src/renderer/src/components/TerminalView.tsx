@@ -187,7 +187,8 @@ export function TerminalView({ id, visible, active = visible }: Props) {
       } else {
         api.resize(id, t.term.cols, t.term.rows)
       }
-      if (visible) t.term.focus()
+      // Not while the arrows go through the list of monitors: the next key is for the list.
+      if (visible && !document.activeElement?.closest('.mon-list')?.matches(':has(:focus-visible)')) t.term.focus()
     })
     return () => cancelAnimationFrame(raf)
   }, [visible, active, id])

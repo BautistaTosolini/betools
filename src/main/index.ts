@@ -34,6 +34,7 @@ import { ChangeTracker, FileWatcher, findFiles, gitInfo, headContent, listDir } 
 import { dirsOf, GitWatcher, sessionRepos } from './git-panel'
 import { PR_VARS, pullRequests, type PrEnv } from './pull-requests'
 import { contextMenuTemplate } from './context-menu'
+import { folderFor } from '../shared/folders'
 import { claudeIdOf, type EnvScope, type EnvSource, type Folder, type FolderSuggestion, type SavedCommand, type Session, type SessionMeta, type SessionStatus, type Settings } from '../shared/types'
 
 // Dos instancias reanudarían las mismas sesiones y escribirían el mismo transcript.
@@ -116,7 +117,11 @@ function sessionsUsing(scope: EnvScope): Session[] {
 }
 
 function envChanged(scope: EnvScope): void {
-  for (const s of sessionsUsing(scope)) {
+  restartForEnv(sessionsUsing(scope))
+}
+
+function restartForEnv(sessions: Session[]): void {
+  for (const s of sessions) {
     // Sin proceso no hay nada que reiniciar: toma las variables al arrancar.
     if (!ptys.isRunning(s.id)) continue
     clearTimeout(restartTimers.get(s.id))
@@ -162,19 +167,8 @@ function metaOf(id: string): SessionMeta {
 }
 
 // Capas de variables de una sesión: primero las de su carpeta, después las propias (pisan).
-// La carpeta se calcula igual que en la interfaz: el path (principal o adicional) más largo.
 function envLayers(session: Session): { scope: EnvScope; vars: import('../shared/types').EnvVarMeta[] }[] {
-  let folder: Folder | undefined
-  let best = -1
-  for (const f of store.get().folders) {
-    for (const p of [f.path, ...(f.extraPaths ?? [])]) {
-      const base = p.replace(/\/+$/, '')
-      if ((session.cwd === base || session.cwd.startsWith(base + '/')) && base.length > best) {
-        folder = f
-        best = base.length
-      }
-    }
-  }
+  const folder = folderFor(session, store.get().folders)
   const layers: { scope: EnvScope; vars: import('../shared/types').EnvVarMeta[] }[] = []
   if (folder) layers.push({ scope: { kind: 'folder', id: folder.id }, vars: store.envOf({ kind: 'folder', id: folder.id }) })
   layers.push({ scope: { kind: 'session', id: session.id }, vars: store.envOf({ kind: 'session', id: session.id }) })
@@ -478,10 +472,11 @@ function registerIpc(): void {
   }
 
   // title: "<TICKET> <resumen>" opcional; se guarda en ~/.claude/tab-titles (lo escribe también session-title.sh).
-  ipcMain.handle('sessions:create', (_e, cwd: string, name: string, title?: string): Session => {
+  ipcMain.handle('sessions:create', (_e, cwd: string, name: string, title?: string, folderId?: string): Session => {
     assertDir(cwd)
+    const folder = store.get().folders.find((f) => f.id === folderId)
     const now = new Date().toISOString()
-    const session = addSession({ id: randomUUID(), name: name.trim() || basename(cwd), cwd, createdAt: now, lastActiveAt: now })
+    const session = addSession({ id: randomUUID(), name: name.trim() || basename(cwd), cwd, createdAt: now, lastActiveAt: now, ...(folder ? { folderId: folder.id } : {}) })
     if (title?.trim()) titles.set(session.id, title)
     return session
   })
@@ -556,7 +551,7 @@ function registerIpc(): void {
     const now = new Date().toISOString()
     ptys.setFirstPrompt(id, handoffPrompt({ from: fromLabel, focus: job.focus, text, file }))
     const title = handoffTitle(job.title, job.focus, summary)
-    const session = addSession({ id, name: title, cwd: from.cwd, createdAt: now, lastActiveAt: now })
+    const session = addSession({ id, name: title, cwd: from.cwd, createdAt: now, lastActiveAt: now, folderId: store.find(fromId)?.folderId })
     titles.set(id, title)
     handoffs.delete(fromId)
     emitHandoff(fromId)
@@ -753,6 +748,16 @@ function registerIpc(): void {
   ipcMain.handle('sessions:rename', (_e, id: string, name: string) => {
     store.rename(id, name.trim())
     updateTray()
+  })
+  // Moves a session to another folder. Its process restarts only if the variables of either folder apply to it.
+  ipcMain.handle('sessions:setFolder', (_e, id: string, folderId: string) => {
+    const session = store.find(id)
+    if (!session) return
+    const vars = () => envLayers(session).some((l) => l.scope.kind === 'folder' && l.vars.length > 0)
+    const before = folderFor(session, store.get().folders)?.id
+    const had = vars()
+    store.setFolder(id, folderId)
+    if (folderFor(session, store.get().folders)?.id !== before && (had || vars())) restartForEnv([session])
   })
   ipcMain.handle('sessions:select', (_e, id: string) => {
     store.select(id)
@@ -1034,6 +1039,7 @@ app.whenReady().then(() => {
     (limits) => send('usage:limits', limits)
   )
   cancelled = new CancelledStore(join(app.getPath('userData'), 'cancelled'))
+  const updateTasks = (id: string) => monitors.setAuto(id, backgroundTasks(watcher.conversation(id), undefined, undefined, watcher.taskEnds(id)))
   watcher = new TranscriptWatcher(
     // A subagent's chat (a monitor's key) only has a conversation: no artifacts, title or model of its own.
     (id, artifacts) => parseMonitorKey(id) ?? send('artifacts:changed', id, artifacts),
@@ -1042,7 +1048,7 @@ app.whenReady().then(() => {
     (id, start, items) => {
       send('conversation:changed', id, start, items)
       if (parseMonitorKey(id)) return // a subagent's chat
-      monitors.setAuto(id, backgroundTasks(watcher.conversation(id)))
+      updateTasks(id)
       // Solo interrupciones recientes: al cargar el transcript entero aparecen también las viejas.
       if (start > 0 && items.some((it) => it.kind === 'summary' && it.text === INTERRUPTED && Date.now() - Date.parse(it.at ?? '') < 60_000))
         // With messages waiting in the queue, Claude goes on with them right after the interruption, and their lines
@@ -1053,7 +1059,8 @@ app.whenReady().then(() => {
           if (last?.kind !== 'user') status.interrupted(id)
         }, 250)
     },
-    cancelled
+    cancelled,
+    (id) => parseMonitorKey(id) ?? updateTasks(id)
   )
   daily = new DailyTokenCounter((t) => send('usage:daily', t))
   titles = new TabTitles((id) => {
@@ -1063,7 +1070,7 @@ app.whenReady().then(() => {
   for (const s of store.get().sessions) watchSession(s)
   // Finished background tasks leave the Monitors tab after a while, even if nothing else happens.
   setInterval(() => {
-    for (const s of store.get().sessions) monitors.setAuto(s.id, backgroundTasks(watcher.conversation(s.id)))
+    for (const s of store.get().sessions) updateTasks(s.id)
   }, 60_000).unref()
 
   let started = false

@@ -8,6 +8,28 @@ no tag or release.
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-29
+
+### Added
+
+- Sidebar: the menu of a session (⋮) moves it to another folder.
+
+### Changed
+
+- Monitors: with more than one, they show in a list on the left that scrolls, each with its name and state, instead of tabs
+  that ran off the window.
+
+### Fixed
+
+- Monitors: a background task that ended while Claude was working kept showing as running, for up to 6 hours. It now shows
+  how it ended and leaves after 30 minutes, like the others.
+- Long names of folders, sessions and paths no longer run out of the sidebar or stretch the session header: they are cut, with
+  the whole text in the tooltip.
+- A new session stays in the folder it was created from. When its directory was also inside the path of another folder, it
+  went to that other folder and took its variables.
+- Artifacts: files that a command copies or moves to a folder (`cp a.png images/`, `mv`, `install`), or writes to a path kept in
+  a shell variable (`$OUT/a.png`), were missing.
+
 ## [0.33.1] - 2026-12-28
 
 ### Fixed
@@ -805,7 +827,8 @@ no tag or release.
 - `.deb` package.
 - Web version for Raspberry Pi.
 
-[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.33.1...HEAD
+[Unreleased]: https://github.com/BautistaTosolini/betools/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/BautistaTosolini/betools/compare/v0.33.1...v0.34.0
 [0.33.1]: https://github.com/BautistaTosolini/betools/compare/v0.33.0...v0.33.1
 [0.33.0]: https://github.com/BautistaTosolini/betools/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/BautistaTosolini/betools/compare/v0.31.2...v0.32.0

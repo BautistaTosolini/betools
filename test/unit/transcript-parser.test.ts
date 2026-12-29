@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -547,6 +547,22 @@ describe('title and model', () => {
   })
 })
 
+describe('ends of background tasks', () => {
+  const queue = (content: unknown, operation = 'enqueue') => ({ type: 'queue-operation', operation, timestamp: TS, content })
+  const note = (id: string, status?: string) => `<task-notification>\n<task-id>${id}</task-id>${status ? `\n<status>${status}</status>` : ''}\n<summary>x</summary>\n</task-notification>`
+
+  it('are read from the queue, with their status', () => {
+    const p = parse(queue(note('b1', 'completed')), queue(note('b2', 'failed')))
+    expect([...p.taskEnds]).toEqual([['b1', { status: 'completed', at: TS }], ['b2', { status: 'failed', at: TS }]])
+    expect(p.items).toEqual([])
+  })
+
+  it('leaves out news without a status, queued messages and what leaves the queue', () => {
+    const p = parse(queue(note('b1')), queue(`look: ${note('b2', 'completed')}`), queue(undefined), queue(note('b3', 'completed'), 'remove'))
+    expect(p.taskEnds.size).toBe(0)
+  })
+})
+
 describe('artifacts list()', () => {
   const dir = mkdtempSync(join(tmpdir(), 'part-'))
   const w = (id: string, name: string, input: object, at = TS, extra: object = {}) =>
@@ -740,6 +756,42 @@ describe('artifacts list()', () => {
     it('finds a file nobody names, next to the script or in the folder of the cd', () => {
       expect(run('python3 closing/build.py', 'done', () => put('closing', 'slides.pdf'))).toEqual([join(root, 'closing', 'slides.pdf')])
       expect(run('cd "with space" && make', '', () => put('with space', 'deck.pptx'))).toEqual([join(root, 'with space', 'deck.pptx')])
+    })
+
+    // Each in its own folder, with an original from an hour ago.
+    const copy = (name: string, command: (dir: string) => string, act: (from: string, to: string) => void = copyFileSync, output = '') => {
+      const from = put(name, 'out', 'a.png')
+      const past = new Date(Date.now() - 3_600_000)
+      utimesSync(from, past, past)
+      const to = join(root, name, 'images')
+      mkdirSync(to, { recursive: true })
+      expect(run(command(join(root, name)), output, () => act(from, join(to, 'a.png')))).toEqual([join(to, 'a.png')])
+    }
+    const keepDate = (from: string, to: string) => {
+      copyFileSync(from, to)
+      const past = new Date(Date.now() - 3_600_000)
+      utimesSync(to, past, past)
+    }
+
+    it('finds a file copied or moved to a folder, also one that keeps its old date', () => {
+      copy('c1', (d) => `cp ${d}/out/a.png ${d}/images/`)
+      copy('c2', (d) => `cd ${d} && cp -t images out/a.png 2>/dev/null`)
+      copy('c3', (d) => `install -m 644 ${d}/out/a.png ${d}/images`)
+      copy('c4', (d) => `mv ${d}/out/a.png ${d}/images`, renameSync)
+      copy('c5', (d) => `if true; then cp -p ${d}/out/a.png ${d}/images/; fi`, keepDate)
+    })
+
+    it('writes out the variables a command sets', () => {
+      copy('v1', (d) => `cd /tmp; D=${d}/images; cp ${d}/out/a.png $D/ && ls -l $D`, copyFileSync, 'a.png')
+      copy('v2', (d) => `B=${d}; D="$B/images"; cp -p $B/out/a.png "\${D}/"`, keepDate)
+      copy('v3', (d) => `D=${d}/old; D='${d}/images'; draw > $D/a.png`)
+    })
+
+    it('a command that only names an old file, or talks about copying, made nothing', () => {
+      const old = put('talk', 'images', 'a.png')
+      const past = new Date(Date.now() - 3_600_000)
+      utimesSync(old, past, past)
+      expect(run(`D=${join(root, 'talk', 'images')}; cat $D/a.png; echo cp x/a.png $D/`, 'a.png', () => {})).toEqual([])
     })
 
     it('leaves out older files, notes saved meanwhile and commands that failed', () => {

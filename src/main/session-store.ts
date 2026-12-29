@@ -53,6 +53,13 @@ export class SessionStore {
     this.save()
   }
 
+  setFolder(id: string, folderId: string): void {
+    const s = this.find(id)
+    if (!s || !this.state.folders.some((f) => f.id === folderId)) return
+    s.folderId = folderId
+    this.save()
+  }
+
   setClaudeId(id: string, claudeId: string): Session | undefined {
     const s = this.find(id)
     if (!s) return undefined

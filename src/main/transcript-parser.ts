@@ -29,6 +29,10 @@ const OUTPUT_SCAN_MAX = 20_000
 const GENERATED_EXTS = new Set(BASH_EXTS.filter((e) => e !== 'md').map((e) => `.${e}`))
 const CD_RE = /(?:^|[;&|(\n])\s*cd\s+(?:"([^"\n]+)"|'([^'\n]+)'|([^\s;&|)]+))/g
 const SCRIPT_RE = /(?:^|[\s'"])([\w@%+.,/~-]+\.(?:py|js|mjs|cjs|ts|sh|rb|R))(?=$|[\s'";)|&<>])/g
+// `NAME=value`, or a use of a variable.
+const VAR_RE = /(^|[\s;&|(])([A-Za-z_]\w*)=("[^"\n]*"|'[^'\n]*'|[^\s;&|()]*)|\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g
+const WORD_RE = /(?:"[^"]*"|'[^']*'|\\.|[^\s"'\\;&|()])+|[;&|()\n]/g
+const COPY_COMMANDS = new Set(['cp', 'mv', 'install'])
 // Clocks and file systems do not agree to the millisecond.
 const SLACK_MS = 2000
 
@@ -40,6 +44,52 @@ const FILE_TOOLS: Record<string, ArtifactSource> = {
   Edit: 'Edit',
   MultiEdit: 'MultiEdit',
   NotebookEdit: 'NotebookEdit'
+}
+
+// The command with the variables it sets itself written out. The ones it does not set, or sets from another command, stay.
+function expandVars(command: string): string {
+  const vars = new Map<string, string>([['HOME', homedir()]])
+  const use = (text: string) => text.replace(/\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g, (ref, a, b) => vars.get(a ?? b) ?? ref)
+  return command.replace(VAR_RE, (all, before, name, value, a, b) => {
+    if (name === undefined) return vars.get(a ?? b) ?? all
+    const quote = /^["']/.exec(value)?.[0]
+    const raw = quote ? value.slice(1, -1) : value
+    const text = quote === "'" ? raw : use(raw)
+    if (quote !== "'" && /[$`]/.test(text)) vars.delete(name)
+    else vars.set(name, text)
+    return `${before}${name}=${quote ?? ''}${text}${quote ?? ''}`
+  })
+}
+
+// What each cp, mv or install of a command copies, and where to.
+function copies(command: string): { sources: string[]; target: string }[] {
+  const out: { sources: string[]; target: string }[] = []
+  let words: string[] = []
+  const flush = () => {
+    const at = words.findIndex((w) => COPY_COMMANDS.has(basename(w)))
+    // Only what can come before a command: `sudo cp`, `then cp`, `A=1 cp`.
+    if (at >= 0 && words.slice(0, at).every((w) => /^(?:sudo|command|then|do|else|time|!|\{|\w+=.*)$/.test(w))) {
+      const args: string[] = []
+      let target: string | undefined
+      for (let i = at + 1; i < words.length; i++) {
+        const w = words[i]
+        const long = /^--target-directory=(.+)$/.exec(w)
+        if (long) target = long[1]
+        else if (w === '-t' || w === '--target-directory') target = words[++i]
+        else if (/^\d*[<>]+$/.test(w)) i++
+        else if (!/^(?:-|\d*[<>])/.test(w)) args.push(w)
+      }
+      target ??= args.length > 1 ? args.pop() : undefined
+      if (target && args.length) out.push({ sources: args, target })
+    }
+    words = []
+  }
+  for (const [w] of command.replace(/\\\n/g, ' ').matchAll(WORD_RE)) {
+    if (/^[;&|()\n]$/.test(w)) flush()
+    else words.push(w.replace(/"([^"]*)"|'([^']*)'|\\(.)/g, (_, a, b, c) => a ?? b ?? c))
+  }
+  flush()
+  return out
 }
 
 interface Op {
@@ -72,6 +122,9 @@ export class TranscriptParser {
   // Pull requests que Claude Code anota (los que creó o usó la sesión) y carpetas por las que pasó, para el panel Git.
   readonly prs = new Map<string, PrLink>()
   readonly cwds = new Set<string>()
+
+  // Background tasks that ended, by id: how, and when.
+  readonly taskEnds = new Map<string, { status: string; at: string }>()
 
   model(): string | null {
     return this.lastModel
@@ -221,6 +274,16 @@ export class TranscriptParser {
       // Solo enlaces web: se abren en el navegador.
       if (typeof d.prUrl !== 'string' || !/^https:\/\//.test(d.prUrl) || this.prs.has(d.prUrl)) return false
       this.prs.set(d.prUrl, { number: Number(d.prNumber) || 0, url: d.prUrl, repo: String(d.prRepository ?? ''), at: String(d.timestamp ?? '') })
+      return false
+    }
+    // The end of a background task goes through the queue. If Claude is working then, it never becomes a message of the
+    // conversation, so this entry is the only one that always says it.
+    if (d?.type === 'queue-operation') {
+      const c = d.operation === 'enqueue' && typeof d.content === 'string' ? d.content.trim() : ''
+      if (!c.startsWith('<task-notification>')) return false
+      const id = /<task-id>([^<]*)<\/task-id>/.exec(c)?.[1]?.trim()
+      const status = /<status>([^<]*)<\/status>/.exec(c)?.[1]?.trim()
+      if (id && status) this.taskEnds.set(id, { status, at: String(d.timestamp ?? '') })
       return false
     }
     if (typeof d?.cwd === 'string') this.cwds.add(d.cwd)
@@ -482,13 +545,14 @@ export class TranscriptParser {
   }
 
   // Documents a command that just ended left behind: the ones it names, the ones its output names, and the generated ones
-  // next to its scripts and in the folders it ran in. Only files last written while it ran count.
+  // next to its scripts, in the folders it ran in and in the ones it copied to. Only files last written while it ran count.
   private written(run: { command: string; cwd: string | undefined; at: string }, output: string, end: string): Op[] {
     const from = Date.parse(run.at) - SLACK_MS
     const to = Date.parse(end) + SLACK_MS
     const during = (mtime: number) => mtime >= from && mtime <= to
+    const command = expandVars(run.command)
     const bases: (string | undefined)[] = [run.cwd]
-    for (const m of run.command.matchAll(CD_RE)) {
+    for (const m of command.matchAll(CD_RE)) {
       const dir = this.normalize(m[1] ?? m[2] ?? m[3], bases[bases.length - 1])
       if (dir) bases.push(dir)
     }
@@ -504,13 +568,30 @@ export class TranscriptParser {
         }
       }
     }
-    for (const m of run.command.matchAll(BASH_PATH_RE)) check(m[1])
+    for (const m of command.matchAll(BASH_PATH_RE)) check(m[1])
     for (const m of output.slice(0, OUTPUT_SCAN_MAX).matchAll(OUTPUT_PATH_RE)) check(m[1])
     const dirs = new Set(bases.filter((b): b is string => !!b))
-    for (const m of run.command.matchAll(SCRIPT_RE)) {
+    for (const m of command.matchAll(SCRIPT_RE)) {
       for (const base of bases) {
         const p = this.normalize(m[1], base)
         if (p) dirs.add(dirname(p))
+      }
+    }
+    for (const { sources, target } of copies(command)) {
+      for (const base of bases) {
+        const to = this.normalize(target, base)
+        if (!to) continue
+        // A copy can keep the date of the original (`cp -p`, `mv`), but not the time its entry changed.
+        for (const p of [to, ...sources.map((s) => join(to, basename(s)))]) {
+          if (found.has(p) || !BASH_EXTS.includes(extname(p).slice(1).toLowerCase())) continue
+          try {
+            const st = statSync(p)
+            if (st.isFile() && (during(st.mtimeMs) || during(st.ctimeMs))) found.add(p)
+          } catch {
+            // not there
+          }
+        }
+        dirs.add(to)
       }
     }
     for (const dir of dirs) for (const [path, mtime] of this.generated(dir, to)) if (during(mtime)) found.add(path)

@@ -1,30 +1,7 @@
+import { folderFor } from '../../shared/folders'
 import type { Folder, Session } from '../../shared/types'
 
-// Carpeta de una sesión: la que tiene el path (principal o adicional) más largo que contiene su cwd.
-
-// Path de la carpeta que contiene el cwd (para mostrar la ruta relativa).
-export function basePathFor(cwd: string, folder: Folder): string | null {
-  let best: string | null = null
-  for (const p of [folder.path, ...(folder.extraPaths ?? [])]) {
-    const base = p.replace(/\/+$/, '')
-    if ((cwd === base || cwd.startsWith(base + '/')) && (!best || base.length > best.length)) best = base
-  }
-  return best
-}
-export function folderFor(session: Session, folders: Folder[]): Folder | undefined {
-  let best: Folder | undefined
-  let bestLen = -1
-  for (const f of folders) {
-    for (const p of [f.path, ...(f.extraPaths ?? [])]) {
-      const base = p.replace(/\/+$/, '')
-      if ((session.cwd === base || session.cwd.startsWith(base + '/')) && base.length > bestLen) {
-        best = f
-        bestLen = base.length
-      }
-    }
-  }
-  return best
-}
+export { basePathFor, folderFor } from '../../shared/folders'
 
 export interface Group {
   folder: Folder | null

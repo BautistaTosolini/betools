@@ -23,7 +23,7 @@ Each session runs the real `claude` CLI. Slash commands, skills, permissions, MC
 
 <img src="docs/screenshots/sidebar.png" alt="Sidebar with folders, sessions and their tickets" width="320">
 
-- Drag a session to reorder it inside its folder (or `Alt+Shift+↑/↓` for the selected one), and a folder by its header.
+- Drag a session to reorder it inside its folder (or `Alt+Shift+↑/↓` for the selected one), and a folder by its header. A new session stays in the folder you create it from, whatever its directory; its `⋮` menu moves it to another one.
 - With the keyboard, the arrows walk the sessions and the files, Enter opens, → and ← expand and collapse, and `F2` edits a session's title.
 - Sessions are restored when the app or the computer restarts (`claude --resume`).
 - A session started outside betools can be imported.

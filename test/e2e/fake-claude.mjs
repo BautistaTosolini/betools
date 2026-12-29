@@ -403,6 +403,7 @@ function interactive() {
     // output grows while it runs, and a <task-notification> says how it ended.
     //   bg <id> <description…>   starts one (Bash run_in_background) that writes "<id> step N" every 300 ms
     //   bgagent <id> <description…>   the same, as a background subagent
+    //   bgqueue <id> <status>   ends it while Claude works: only the queue says it, not the conversation
     //   bgend <id> <status> [minutes ago]   ends it with that status, its notification dated that long ago
     const bg = /^(bg|bgagent) (\S+) (.+)$/.exec(cmd)
     if (bg) {
@@ -437,6 +438,14 @@ function interactive() {
       const when = new Date(Date.now() - Number(ago ?? 0) * 60_000).toISOString()
       appendFileSync(transcript, JSON.stringify({ sessionId, cwd: process.cwd(), timestamp: when, type: 'user', message: { role: 'user', content: `<task-notification>\n<task-id>${id}</task-id>\n<output-file>${join(homedir(), id + '.output')}</output-file>\n<status>${status}</status>\n<summary>Background task ${id} ${status}</summary>\n</task-notification>` } }) + '\n')
       assistant([{ type: 'text', text: `${id} ended: ${status}.` }])
+      return endTurn()
+    }
+    const bgQueue = /^bgqueue (\S+) (\S+)$/.exec(cmd)
+    if (bgQueue) {
+      const [, id, status] = bgQueue
+      running.delete(id)
+      appendFileSync(transcript, JSON.stringify({ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), sessionId, content: `<task-notification>\n<task-id>${id}</task-id>\n<status>${status}</status>\n<summary>Background task ${id} ${status}</summary>\n</task-notification>` }) + '\n')
+      assistant([{ type: 'text', text: 'Still working.' }])
       return endTurn()
     }
     if (cmd === 'agents-done') {
